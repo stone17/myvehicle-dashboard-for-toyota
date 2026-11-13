@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from app.fetcher import ToyotaFetcherService
+from backend.fetcher import ToyotaFetcherService
 
 _close_client = ToyotaFetcherService._close_client
 
@@ -48,7 +48,7 @@ async def test_close_client_skips_closed_or_missing_session():
 async def test_close_client_logs_errors(caplog):
     client = SimpleNamespace(aclose=AsyncMock(side_effect=RuntimeError("pool broken")))
 
-    with caplog.at_level(logging.WARNING, logger="app.fetcher"):
+    with caplog.at_level(logging.WARNING, logger="backend.fetcher"):
         await _close_client(client)
 
     assert "pool broken" in caplog.text

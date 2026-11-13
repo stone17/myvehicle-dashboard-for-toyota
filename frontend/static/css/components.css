@@ -1,0 +1,250 @@
+/* --- Persistent Toast Notification System --- */
+.toast-container {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    z-index: 3000;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-width: 420px;
+    width: calc(100% - 40px);
+    pointer-events: none;
+}
+
+.toast-notification {
+    pointer-events: auto;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 16px;
+    border-radius: 8px;
+    box-shadow: var(--card-hover-shadow);
+    border-left: 5px solid transparent;
+    font-size: 0.95em;
+    line-height: 1.4;
+}
+
+.toast-notification.toast-error {
+    background-color: var(--error-bg);
+    color: var(--error-text);
+    border-left-color: #d9534f;
+}
+
+.toast-notification.toast-success {
+    background-color: var(--success-bg);
+    color: var(--success-text);
+    border-left-color: #28a745;
+}
+
+.toast-notification.toast-info {
+    background-color: var(--info-bg);
+    color: var(--info-text);
+    border-left-color: var(--accent-color);
+}
+
+.toast-message {
+    flex: 1;
+    word-break: break-word;
+}
+
+.toast-close-btn {
+    background: none;
+    border: none;
+    color: inherit;
+    font-size: 1.4em;
+    line-height: 1;
+    padding: 0 4px;
+    cursor: pointer;
+    opacity: 0.8;
+}
+
+.toast-close-btn:hover {
+    opacity: 1;
+}
+
+/* --- Common Form & Button Controls --- */
+button,
+.btn {
+    background-color: var(--header-bg);
+    color: var(--header-text);
+    border: none;
+    padding: 8px 16px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.95em;
+    text-decoration: none;
+}
+
+button.secondary-btn,
+.btn.secondary-btn {
+    background-color: var(--card-bg);
+    color: var(--text-color);
+    border: 1px solid var(--border-color);
+}
+
+button:hover,
+.btn:hover {
+    opacity: 0.9;
+}
+
+input[type="text"],
+input[type="password"],
+input[type="number"],
+input[type="time"],
+input[type="date"],
+input[type="file"],
+select {
+    background-color: var(--input-bg);
+    color: var(--input-text);
+    border: 1px solid var(--input-border);
+    border-radius: 4px;
+}
+
+.small-btn {
+    padding: 6px 10px;
+    font-size: 0.85em;
+    background-color: var(--text-subtle);
+    color: var(--header-text);
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.small-btn:hover {
+    background-color: var(--text-muted);
+}
+
+.small-btn:disabled {
+    background-color: var(--text-subtle);
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.btn-info { background-color: #5bc0de; }
+.btn-success { background-color: var(--success-text); }
+.btn-primary { background-color: #337ab7; }
+.btn-danger { background-color: #d9534f; }
+.btn-warning { background-color: #f0ad4e; }
+.btn-export { background-color: #0275d8; }
+
+.vehicle-select {
+    padding: 6px 10px;
+    border-radius: 4px;
+    background: var(--panel-bg);
+    color: var(--text-color);
+    border: 1px solid var(--border-color);
+    font-size: 1em;
+}
+
+/* --- Panels & Cards with Hover Shadow Effect --- */
+.panel,
+.settings-section,
+.collapsible-panel,
+.vehicle-wrapper {
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    box-shadow: var(--card-shadow);
+    transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+}
+
+.panel:hover,
+.settings-section:hover,
+.collapsible-panel:hover,
+.vehicle-wrapper:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--card-hover-shadow);
+}
+
+.panel {
+    flex: 1 1 0;
+    min-width: 0;
+    background: var(--panel-bg);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+}
+
+.panel .panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--border-color);
+    padding-bottom: 10px;
+    margin-bottom: 15px;
+}
+
+.panel .panel-header h3 {
+    margin: 0;
+    padding: 0;
+    border: none;
+}
+
+/* --- Collapsible Panels --- */
+.collapsible-panel {
+    flex: 1 1 300px;
+    overflow: hidden;
+}
+
+.collapsible-header {
+    background-color: var(--card-bg);
+    padding: 12px 15px;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.collapsible-header h3 {
+    margin: 0;
+    font-size: 1.1em;
+}
+
+.collapsible-content {
+    padding: 15px;
+    border-top: 1px solid var(--border-color);
+    display: none;
+}
+
+.collapsible-content.open {
+    display: block;
+}
+
+/* --- Status & Alert Messages --- */
+.status-message {
+    margin-top: 15px;
+    padding: 10px;
+    border-radius: 4px;
+    display: none;
+}
+
+.status-message.visible {
+    display: block;
+}
+
+.status-message.success {
+    background-color: var(--success-bg);
+    color: var(--success-text);
+}
+
+.status-message.error {
+    background-color: var(--error-bg);
+    color: var(--error-text);
+}
+
+.status-message.info {
+    background-color: var(--info-bg);
+    color: var(--info-text);
+}
+
+.error,
+.error-text {
+    color: var(--error-text);
+}
+
+.centered-cell {
+    text-align: center;
+    padding: 16px;
+}

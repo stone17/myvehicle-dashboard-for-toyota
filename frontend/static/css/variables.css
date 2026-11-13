@@ -1,0 +1,111 @@
+:root {
+    --bg-color: #f4f7f9;
+    --text-color: #333;
+    --text-muted: #555;
+    --text-subtle: #888;
+    --text-very-subtle: #666;
+
+    --header-bg: #00529b;
+    --header-text: white;
+    --nav-hover: rgba(255, 255, 255, 0.12);
+    --nav-active: rgba(0, 0, 0, 0.22);
+
+    --card-bg: #ffffff;
+    --panel-bg: #f9f9f9;
+    --table-stripe-bg: #f4f7f9;
+    --border-color: #e0e0e0;
+    --card-shadow: 0 4px 8px rgba(0, 0, 0, 0.08);
+    --card-hover-shadow: 0 8px 18px rgba(0, 0, 0, 0.14);
+    --accent-color: #00529b;
+
+    --input-bg: #fff;
+    --input-border: #ccc;
+    --input-text: #333;
+
+    --success-bg: #d4edda;
+    --success-text: #155724;
+    --error-bg: #f8d7da;
+    --error-text: #721c24;
+    --info-bg: #cce5ff;
+    --info-text: #004085;
+
+    --sidebar-width: 240px;
+    --sidebar-collapsed-width: 68px;
+}
+
+[data-theme="dark"] {
+    --bg-color: #0d1117;
+    --text-color: #c9d1d9;
+    --text-muted: #8b949e;
+    --text-subtle: #8b949e;
+    --text-very-subtle: #6e7681;
+
+    --header-bg: #161b22;
+    --header-text: #f0f6fc;
+    --nav-hover: rgba(177, 186, 196, 0.12);
+    --nav-active: rgba(177, 186, 196, 0.2);
+
+    --card-bg: #161b22;
+    --panel-bg: #21262d;
+    --table-stripe-bg: #1c2128;
+    --border-color: #30363d;
+    --card-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+    --card-hover-shadow: 0 12px 28px rgba(0, 0, 0, 0.75);
+    --accent-color: #58a6ff;
+
+    --input-bg: #0d1117;
+    --input-border: #30363d;
+    --input-text: #c9d1d9;
+
+    --success-bg: #1e4620;
+    --success-text: #a3cfab;
+    --error-bg: #4a1e22;
+    --error-text: #e29b9f;
+    --info-bg: #173b5c;
+    --info-text: #9bc4e2;
+}
+
+[data-theme="dim"] {
+    --bg-color: #0b1121;
+    --text-color: #e2e8f0;
+    --text-muted: #94a3b8;
+    --text-subtle: #64748b;
+    --text-very-subtle: #475569;
+
+    --header-bg: #0f172a;
+    --header-text: #f8fafc;
+    --nav-hover: rgba(148, 163, 184, 0.12);
+    --nav-active: rgba(148, 163, 184, 0.2);
+
+    --card-bg: #151e32;
+    --panel-bg: #1e293b;
+    --table-stripe-bg: #1e293b;
+    --border-color: #334155;
+    --card-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    --card-hover-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+    --accent-color: #3b82f6;
+
+    --input-bg: #0b1121;
+    --input-border: #334155;
+    --input-text: #e2e8f0;
+
+    --success-bg: #064e3b;
+    --success-text: #6ee7b7;
+    --error-bg: #7f1d1d;
+    --error-text: #fca5a5;
+    --info-bg: #1e3a8a;
+    --info-text: #93c5fd;
+}
+
+[data-theme="dark"] .leaflet-popup-content-wrapper,
+[data-theme="dark"] .leaflet-popup-tip,
+[data-theme="dim"] .leaflet-popup-content-wrapper,
+[data-theme="dim"] .leaflet-popup-tip {
+    background-color: var(--card-bg);
+    color: var(--text-color);
+}
+
+.hidden,
+.col-hidden {
+    display: none !important;
+}

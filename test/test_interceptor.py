@@ -10,20 +10,22 @@ from pytoyoda.controller import Controller
 from pytoyoda.exceptions import ToyotaApiError
 from pytoyoda.utils.helpers import generate_hmac_sha256
 
-import app.fetcher
-import app.toyota_interceptor  # Ensures monkeypatch is applied
-from app.config import config_manager
-from app.toyota_interceptor import DEFAULT_MIN_APP_VERSION, PatchedController
+import backend.toyota_interceptor  # Ensures monkeypatch is applied
+from backend.config import config_manager
+from backend.raw_archive import current_poll_id, current_poll_updates, raw_archive
+from backend.toyota_interceptor import DEFAULT_MIN_APP_VERSION, PatchedController
 
 
 @pytest.mark.asyncio
 async def test_patched_get_trips_filters_unsupported_kwargs():
     """Tests that _patched_get_trips filters out unsupported kwargs when underlying function doesn't accept them."""
-    # Create a dummy function signature without 'route'
+
     async def dummy_get_trips(self, vin, from_date, to_date, summary=True):
         return {"vin": vin, "summary": summary}
 
-    with patch.object(app.toyota_interceptor, "_orig_get_trips", autospec=dummy_get_trips) as mock_orig:
+    with patch.object(
+        backend.toyota_interceptor, "_orig_get_trips", autospec=dummy_get_trips
+    ) as mock_orig:
         mock_orig.side_effect = dummy_get_trips
         mock_api_instance = Api.__new__(Api)
 
@@ -224,18 +226,17 @@ def test_prepare_headers_caller_app_version_recomputes_client_ref(controller, to
 
 
 @pytest.mark.asyncio
-async def test_request_json_archives_apigw_403_and_reraises(controller, tmp_path, monkeypatch):
-    monkeypatch.setattr(app.fetcher, "DATA_DIR", tmp_path)
+async def test_request_json_archives_apigw_403_and_reraises(controller, test_data_dir, monkeypatch):
     monkeypatch.setitem(config_manager.settings, "save_raw_responses", True)
     monkeypatch.setattr(Controller, "request_raw", AsyncMock(side_effect=ToyotaApiError(APIGW_403_MESSAGE)))
-    app.fetcher.current_poll_id.set("20261216_070000_fetch")
+    current_poll_id.set("20261216_070000_fetch")
     updates = {"trips": [], "warnings": []}
-    app.fetcher.current_poll_updates.set(updates)
+    current_poll_updates.set(updates)
 
     with pytest.raises(ToyotaApiError, match="APIGW-403"):
         await controller.request_json("GET", "/v2/vehicle/guid")
 
-    error_files = list((tmp_path / "raw_responses" / "20261216_070000_fetch").glob("*_error.json"))
+    error_files = list((test_data_dir / "raw_responses" / "20261216_070000_fetch").glob("*_error.json"))
     assert len(error_files) == 1
     saved = json.loads(error_files[0].read_text())
     assert saved["status_code"] == 403
@@ -258,9 +259,9 @@ def test_build_error_payload_handles_non_json_and_unknown_formats():
 @pytest.mark.asyncio
 async def test_request_json_logs_archive_failure_and_still_reraises(controller, monkeypatch, caplog):
     monkeypatch.setattr(Controller, "request_raw", AsyncMock(side_effect=ToyotaApiError(APIGW_403_MESSAGE)))
-    monkeypatch.setattr(app.fetcher, "save_raw_response", AsyncMock(side_effect=OSError("disk full")))
+    monkeypatch.setattr(raw_archive, "save_raw_response", AsyncMock(side_effect=OSError("disk full")))
 
-    with caplog.at_level(logging.WARNING, logger="app.toyota_interceptor"):
+    with caplog.at_level(logging.WARNING, logger="backend.toyota_interceptor"):
         with pytest.raises(ToyotaApiError):
             await controller.request_json("GET", "/v2/vehicle/guid")
 
@@ -271,9 +272,9 @@ async def test_request_json_logs_archive_failure_and_still_reraises(controller, 
 async def test_request_json_logs_success_archive_failure(controller, monkeypatch, caplog):
     response = SimpleNamespace(content=b"{}", json=lambda: {"payload": [{"vin": "VIN1"}]})
     monkeypatch.setattr(Controller, "request_raw", AsyncMock(return_value=response))
-    monkeypatch.setattr(app.fetcher, "save_raw_response", AsyncMock(side_effect=OSError("read-only")))
+    monkeypatch.setattr(raw_archive, "save_raw_response", AsyncMock(side_effect=OSError("read-only")))
 
-    with caplog.at_level(logging.WARNING, logger="app.toyota_interceptor"):
+    with caplog.at_level(logging.WARNING, logger="backend.toyota_interceptor"):
         result = await controller.request_json("GET", "/v2/vehicle/guid")
 
     assert result == {"payload": [{"vin": "VIN1", "remoteDisplay": None}]}
@@ -283,14 +284,14 @@ async def test_request_json_logs_success_archive_failure(controller, monkeypatch
 @pytest.mark.asyncio
 async def test_request_raw_fallback_when_prepare_headers_missing(monkeypatch, caplog, toyota_api_cfg):
     """If pytoyoda ever drops _prepare_headers, headers are injected via request_raw instead."""
-    module = app.toyota_interceptor
+    module = backend.toyota_interceptor
     original_get_trips = module._orig_get_trips
     mock_request_raw = AsyncMock(return_value="response")
     monkeypatch.setattr(Controller, "request_raw", mock_request_raw)
     monkeypatch.delattr(Controller, "_prepare_headers")
     try:
         Api.get_trips = original_get_trips
-        with caplog.at_level(logging.WARNING, logger="app.toyota_interceptor"):
+        with caplog.at_level(logging.WARNING, logger="backend.toyota_interceptor"):
             fallback_module = importlib.reload(module)
         assert "_prepare_headers" in caplog.text
 

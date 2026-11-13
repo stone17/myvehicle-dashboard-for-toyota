@@ -1,0 +1,345 @@
+/* --- Dashboard (index.html) --- */
+#vehicle-container {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 20px;
+}
+
+.vehicle-wrapper {
+    padding: 20px;
+}
+
+.vehicle-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 20px;
+    border-bottom: 1px solid var(--border-color);
+    padding-bottom: 10px;
+    margin-bottom: 15px;
+}
+
+.vehicle-title-group {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    flex-wrap: wrap;
+    flex-grow: 1;
+    min-width: 0;
+}
+
+.vehicle-header .alias {
+    font-size: 1.5em;
+    color: var(--accent-color);
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.vehicle-header .alias a {
+    color: inherit;
+}
+
+.vehicle-header .model-name {
+    color: var(--text-muted);
+    margin: 0;
+}
+
+.vehicle-controls {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    flex-shrink: 0;
+}
+
+.last-updated {
+    margin: 0;
+    font-size: 0.85em;
+    color: var(--text-very-subtle);
+    white-space: nowrap;
+}
+
+.inline-trip-count {
+    display: inline;
+    margin-left: 10px;
+}
+
+.edit-stats-btn {
+    font-size: 0.8em;
+    cursor: pointer;
+    background-color: var(--text-subtle);
+    color: var(--header-text);
+    border: none;
+    border-radius: 4px;
+    padding: 4px 8px;
+}
+
+.edit-stats-btn:hover {
+    background-color: var(--text-muted);
+}
+
+.vehicle-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background-color: var(--border-color);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    overflow: hidden;
+    margin-bottom: 20px;
+}
+
+.stat {
+    padding: 12px 15px;
+    background-color: var(--panel-bg);
+}
+
+.stat.span-two-cols {
+    grid-column: span 2;
+}
+
+.stat h3 {
+    margin: 0 0 4px 0;
+    font-size: 0.8em;
+    color: var(--text-very-subtle);
+    text-transform: uppercase;
+}
+
+.stat p {
+    margin: 0;
+    font-size: 1.3em;
+    font-weight: bold;
+}
+
+.battery-range-ac-span {
+    font-size: 0.7em;
+    color: var(--text-very-subtle);
+}
+
+.vehicle-stats.edit-mode .stat {
+    cursor: move;
+    position: relative;
+    padding-left: 35px;
+    opacity: 1;
+    background-color: var(--panel-bg);
+    border: 1px dashed var(--border-color);
+}
+
+.vehicle-stats.edit-mode .stat.disabled {
+    opacity: 0.5;
+    background-color: var(--table-stripe-bg);
+}
+
+.vehicle-stats.edit-mode .stat input[type="checkbox"] {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 20px;
+    height: 20px;
+    cursor: pointer;
+}
+
+.sortable-ghost {
+    background: var(--nav-active);
+    opacity: 0.7;
+}
+
+.charts {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 20px;
+    height: 350px;
+}
+
+.chart-controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-rows: auto auto;
+    gap: 4px 15px;
+    margin-bottom: 15px;
+}
+
+.chart-controls label {
+    grid-row: 1;
+    font-weight: normal;
+    font-size: 0.9em;
+    color: var(--text-color);
+}
+
+.chart-controls .input-container {
+    grid-row: 2;
+    width: 100%;
+}
+
+.chart-controls select {
+    width: 100%;
+    padding: 5px;
+    border-radius: 4px;
+    border: 1px solid var(--border-color);
+}
+
+.chart-controls .input-with-icon {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.chart-icon-btn {
+    background: none;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    padding: 5px;
+    cursor: pointer;
+    height: 32px;
+    width: 32px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: border-color 0.2s;
+}
+
+.chart-icon-btn:hover {
+    border-color: var(--text-color);
+}
+
+.chart-icon-btn svg {
+    fill: var(--text-subtle);
+    transition: fill 0.2s ease-in-out;
+}
+
+.chart-icon-btn.active svg {
+    fill: var(--accent-color);
+}
+
+.outlier-note {
+    font-size: 0.8em;
+    font-style: italic;
+    margin-top: 5px;
+}
+
+.location-map-container {
+    height: 250px;
+    margin-top: 10px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border-color);
+    z-index: 1;
+}
+
+.location-leaflet-map {
+    width: 100%;
+    height: 100%;
+}
+
+.location-unavailable-msg {
+    text-align: center;
+    padding-top: 50px;
+    color: var(--text-subtle);
+}
+
+.map-title {
+    text-align: center;
+    font-size: 1.1em;
+    color: var(--text-color);
+    margin-top: 25px;
+    margin-bottom: 10px;
+}
+
+.vin {
+    font-size: 0.8em;
+    color: var(--text-subtle);
+    text-align: center;
+    margin-top: 20px;
+}
+
+.status-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    font-size: 0.9em;
+}
+
+.status-list li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 5px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.status-list li:last-child {
+    border-bottom: none;
+}
+
+.status-icon {
+    font-size: 1.4em;
+    font-weight: bold;
+    min-width: 25px;
+    text-align: center;
+}
+
+.status-list li.open .status-icon { color: var(--error-text); }
+.status-list li.closed .status-icon { color: var(--success-text); }
+.status-list li.locked .status-icon { color: var(--accent-color); }
+.status-list li.unknown .status-icon { color: var(--text-subtle); }
+
+.lock-status-text {
+    font-weight: normal;
+    font-size: 0.9em;
+    margin-left: 8px;
+}
+
+.lock-status-text.locked { color: var(--success-text); }
+.lock-status-text.unlocked { color: var(--error-text); }
+
+.lock-status-error {
+    display: none;
+    color: var(--error-text);
+    font-weight: bold;
+    margin: -10px 0 15px 5px;
+}
+
+.lock-status-error.visible {
+    display: block;
+}
+
+.open-status-text {
+    font-size: 0.9em;
+    font-weight: bold;
+    color: var(--error-text);
+    margin: -10px 0 15px 0;
+    padding: 0 5px;
+}
+
+.status-timestamp {
+    font-size: 0.8em;
+    color: var(--text-subtle);
+    margin: -10px 0 15px 5px;
+    font-style: italic;
+}
+
+@media (max-width: 600px) {
+    .vehicle-stats {
+        grid-template-columns: 1fr;
+    }
+    .stat.span-two-cols {
+        grid-column: span 1;
+    }
+    .chart-controls {
+        grid-template-columns: 1fr;
+        grid-template-rows: repeat(6, auto);
+        gap: 4px;
+    }
+    .chart-controls label { grid-row: unset; }
+    .chart-controls .input-container { grid-row: unset; }
+    .chart-controls label[for="chart-metric-left-axis"] { grid-row: 1; }
+    .chart-controls .input-container.left-axis { grid-row: 2; }
+    .chart-controls label[for="chart-metric-right-axis"] { grid-row: 3; }
+    .chart-controls .input-container.right-axis { grid-row: 4; }
+    .chart-controls label[for="chart-period-select"] { grid-row: 5; }
+    .chart-controls .input-container.period { grid-row: 6; }
+}

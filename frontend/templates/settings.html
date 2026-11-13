@@ -1,0 +1,246 @@
+{% extends "base.html" %}
+{% set active_page = 'settings' %}
+
+{% block title %}Settings - MyVehicle Dashboard{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="/static/css/settings.css?v={{ cache_buster }}">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+{% endblock %}
+
+{% block content %}
+<main class="settings-main">
+    <div class="settings-grid">
+
+        <section class="settings-section">
+            <h2 data-i18n="settings.language">Language</h2>
+            <p data-i18n="settings.language_desc">Select the display language for the dashboard.</p>
+            <form id="language-settings-form">
+                <div class="form-group">
+                    <label for="language-select" data-i18n="settings.select_language">Select Language</label>
+                    <select id="language-select" name="language">
+                        <option value="en">English</option>
+                        <option value="de">Deutsch</option>
+                        <option value="es">Español</option>
+                        <option value="nl">Nederlands</option>
+                        <option value="fr">Français</option>
+                    </select>
+                </div>
+            </form>
+        </section>
+
+        <section class="settings-section">
+            <h2 data-i18n="settings.credentials">Credentials Management</h2>
+            <p data-i18n="settings.credentials_desc">Securely store your connected services username and password. These are encrypted and stored locally.</p>
+            <form id="credentials-form">
+                <div class="form-group">
+                    <label for="username" data-i18n="settings.username">Connected Services Username (Email)</label>
+                    <input type="text" id="username" name="username" required>
+                </div>
+                <div class="form-group">
+                    <label for="password" data-i18n="settings.password">Connected Services Password</label>
+                    <input type="password" id="password" name="password" data-i18n-placeholder="settings.password_ph" placeholder="Enter new password to update">
+                </div>
+                <button type="submit" data-i18n="settings.save_credentials">Save Credentials</button>
+                <p id="credentials-message" class="status-message"></p>
+            </form>
+        </section>
+
+        <section class="settings-section">
+            <h2 data-i18n="settings.mqtt">MQTT Settings</h2>
+            <p data-i18n="settings.mqtt_desc">Send vehicle data to an MQTT broker for home automation systems like Domoticz or Home Assistant.</p>
+            <form id="mqtt-settings-form">
+                <div class="form-group">
+                    <label><input type="checkbox" id="mqtt-enabled" name="enabled"> <span data-i18n="settings.enable_mqtt">Enable MQTT</span></label>
+                </div>
+                <div class="form-group">
+                    <label for="mqtt-host" data-i18n="settings.broker_host">Broker Host</label>
+                    <input type="text" id="mqtt-host" name="host" placeholder="e.g., 192.168.1.100">
+                </div>
+                <div class="form-group">
+                    <label for="mqtt-port" data-i18n="settings.broker_port">Broker Port</label>
+                    <input type="number" id="mqtt-port" name="port" placeholder="1883">
+                </div>
+                <div class="form-group">
+                    <label for="mqtt-username" data-i18n="settings.mqtt_username">Username (optional)</label>
+                    <input type="text" id="mqtt-username" name="username">
+                </div>
+                <div class="form-group">
+                    <label for="mqtt-password" data-i18n="settings.mqtt_password">Password (optional)</label>
+                    <input type="password" id="mqtt-password" name="password">
+                </div>
+                <div class="form-group">
+                    <label for="mqtt-base-topic" data-i18n="settings.base_topic">Base Topic (optional)</label>
+                    <input type="text" id="mqtt-base-topic" name="base_topic" placeholder="vehicle/{vin}">
+                    <p>Default is <code>vehicle/{vin}</code>. Sensor data will be published to sub-topics like <code>.../odometer</code>.</p>
+                </div>
+                <div class="form-group">
+                    <label for="mqtt-discovery-prefix" data-i18n="settings.discovery_prefix">Auto Discovery Prefix</label>
+                    <input type="text" id="mqtt-discovery-prefix" name="discovery_prefix" placeholder="homeassistant">
+                    <p>Prefix for Home Assistant or Domoticz MQTT Auto Discovery. Leave as `homeassistant` unless you have a specific reason to change it.</p>
+                </div>
+
+                <fieldset>
+                    <legend data-i18n="settings.sensors_to_publish">Sensors to Publish</legend>
+                    <div class="form-group sensor-selection-grid" id="mqtt-sensor-selection"></div>
+                </fieldset>
+
+                <div class="form-buttons">
+                    <button type="submit" data-i18n="settings.save_mqtt">Save MQTT Settings</button>
+                    <button type="button" id="mqtt-test-btn" class="secondary-btn"><span data-i18n="settings.test_mqtt">Send Test Message</span></button>
+                </div>
+                <p id="mqtt-status-message" class="status-message"></p>
+            </form>
+        </section>
+
+        <section class="settings-section">
+            <h2 data-i18n="settings.polling">Polling Settings</h2>
+            <p data-i18n="settings.polling_desc">Configure how often the application fetches data from the Toyota API.</p>
+            <form id="polling-settings-form">
+                <div class="form-group">
+                    <label><input type="radio" name="poll_mode" value="interval" checked> <span data-i18n="settings.poll_interval">Poll at an interval</span></label>
+                    <div id="interval-settings">
+                        <label for="refresh-interval" data-i18n="settings.interval_sec">Interval (seconds)</label>
+                        <input type="number" id="refresh-interval" name="interval_seconds">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label><input type="radio" name="poll_mode" value="fixed_time"> <span data-i18n="settings.poll_fixed">Poll at a fixed time each day</span></label>
+                    <div id="fixed-time-settings" class="hidden">
+                        <label for="fixed-time" data-i18n="settings.fixed_time">Time (24h format)</label>
+                        <input type="time" id="fixed-time" name="fixed_time">
+                    </div>
+                </div>
+                <button type="submit" data-i18n="settings.save_polling">Save Polling Settings</button>
+                <p id="polling-status-message" class="status-message"></p>
+            </form>
+        </section>
+
+        <section class="settings-section">
+            <h2 data-i18n="settings.api_retries">API Retries</h2>
+            <p data-i18n="settings.api_retries_desc">Configure retry behavior for API requests.</p>
+            <form id="api-retries-form">
+                <div class="form-group">
+                    <label for="api-retries" data-i18n="settings.retry_attempts">Retry Attempts</label>
+                    <input type="number" id="api-retries" name="api_retries">
+                </div>
+                <div class="form-group">
+                    <label for="api-retry-delay" data-i18n="settings.retry_delay">Retry Delay (seconds)</label>
+                    <input type="number" id="api-retry-delay" name="api_retry_delay_seconds">
+                </div>
+                <button type="submit" data-i18n="settings.save_retries">Save API Retries</button>
+                <p id="api-retries-status-message" class="status-message"></p>
+            </form>
+        </section>
+
+        <section class="settings-section">
+            <h2 data-i18n="settings.unit_settings">Unit Settings</h2>
+            <p data-i18n="settings.unit_desc">Configure how data is displayed in the dashboard.</p>
+            <form id="display-settings-form">
+                <div class="form-group">
+                    <label data-i18n="settings.unit_system">Unit System</label>
+                    <label><input type="radio" name="unit_system" value="metric" checked> <span data-i18n="settings.metric">Metric (km, L/100km)</span></label>
+                    <label><input type="radio" name="unit_system" value="imperial_us"> <span data-i18n="settings.imperial_us">Imperial (miles, US MPG)</span></label>
+                    <label><input type="radio" name="unit_system" value="imperial_uk"> <span data-i18n="settings.imperial_uk">Imperial (miles, UK MPG)</span></label>
+                </div>
+                <button type="submit" data-i18n="settings.save_units">Save Unit Settings</button>
+                <p id="display-status-message" class="status-message"></p>
+            </form>
+        </section>
+
+        <section class="settings-section">
+            <h2 data-i18n="settings.timezone_settings">Timezone Settings</h2>
+            <p data-i18n="settings.timezone_desc">Configure the timezone for all displayed dates and times.</p>
+            <form id="timezone-settings-form">
+                <div class="form-group">
+                    <label for="timezone" data-i18n="settings.timezone">Timezone</label>
+                    <select id="timezone" name="timezone"></select>
+                </div>
+                <button type="submit" data-i18n="settings.save_timezone">Save Timezone</button>
+                <p id="timezone-status-message" class="status-message"></p>
+            </form>
+        </section>
+
+        <section class="settings-section">
+            <h2 data-i18n="settings.location_settings">Location &amp; GPS Settings</h2>
+            <p data-i18n="settings.location_desc">Configure how trip addresses and GPS data are resolved.</p>
+            <form id="geocoding-settings-form">
+                <div class="form-group">
+                    <label for="geocoding-provider" data-i18n="settings.geocoding_provider">Geocoding Provider</label>
+                    <select id="geocoding-provider" name="provider">
+                        <option value="nominatim" data-i18n="settings.nominatim">Nominatim (Free / Default)</option>
+                        <option value="opencage" data-i18n="settings.opencage">OpenCage</option>
+                        <option value="google_maps" data-i18n="settings.google_maps">Google Maps</option>
+                    </select>
+                </div>
+                <div class="form-group hidden" id="opencage-key-group">
+                    <label for="opencage-api-key" data-i18n="settings.opencage_key">OpenCage API Key</label>
+                    <input type="text" id="opencage-api-key" name="opencage_api_key">
+                </div>
+                <div class="form-group hidden" id="google-maps-key-group">
+                    <label for="google-maps-api-key" data-i18n="settings.google_maps_key">Google Maps API Key</label>
+                    <input type="text" id="google-maps-api-key" name="google_maps_api_key">
+                </div>
+                <div class="form-group">
+                    <label><input type="checkbox" id="reverse-geocode-enabled" name="reverse_geocode_enabled"> <span data-i18n="settings.enable_reverse_geocode">Enable Reverse Geocoding</span></label>
+                    <p data-i18n="settings.reverse_geocode_desc">When enabled, the application will use the selected provider to convert trip coordinates into street addresses.</p>
+                </div>
+                <div class="form-group">
+                    <label><input type="checkbox" id="fetch-full-route" name="fetch_full_trip_route"> <span data-i18n="settings.fetch_full_route">Fetch Full GPS Route for Trips</span></label>
+                    <p class="warning-text">
+                        <strong><span data-i18n="settings.warning">Warning:</span></strong> <span data-i18n="settings.warning_text">Enabling this will significantly increase the time it takes to fetch trips and will use more database storage.</span>
+                    </p>
+                </div>
+                <div class="form-buttons">
+                    <button type="submit" data-i18n="settings.save_location">Save Location Settings</button>
+                    <button id="backfill-geocode-btn" type="button" class="secondary-btn"><span data-i18n="settings.geocode_missing">Geocode Missing Addresses</span></button>
+                    <button id="force-regeocode-btn" type="button" class="secondary-btn btn-danger"><span data-i18n="settings.force_regeocode">Force Re-Geocode All</span></button>
+                </div>
+                <p id="geocoding-status-message" class="status-message"></p>
+            </form>
+
+            <hr class="section-divider">
+            <h3 data-i18n="settings.test_geocoder">Test Geocoder</h3>
+            <p data-i18n="settings.test_desc">Test the current configuration with sample coordinates or an existing trip.</p>
+            <form id="geocoding-test-form">
+                <div class="form-group">
+                    <label for="test-trip-select" data-i18n="settings.select_trip">Select a Recent Trip (Optional)</label>
+                    <select id="test-trip-select">
+                        <option value="" data-i18n="settings.manual_entry">-- Manual Coordinate Entry --</option>
+                    </select>
+                </div>
+                <div class="coord-row">
+                    <div class="form-group">
+                        <label for="test-start-lat" data-i18n="settings.start_lat">Start Latitude</label>
+                        <input type="number" step="any" id="test-start-lat" placeholder="52.5200">
+                    </div>
+                    <div class="form-group">
+                        <label for="test-start-lon" data-i18n="settings.start_lon">Start Longitude</label>
+                        <input type="number" step="any" id="test-start-lon" placeholder="13.4050">
+                    </div>
+                </div>
+                <div class="coord-row">
+                    <div class="form-group">
+                        <label for="test-end-lat" data-i18n="settings.end_lat">End Latitude</label>
+                        <input type="number" step="any" id="test-end-lat" placeholder="52.5200">
+                    </div>
+                    <div class="form-group">
+                        <label for="test-end-lon" data-i18n="settings.end_lon">End Longitude</label>
+                        <input type="number" step="any" id="test-end-lon" placeholder="13.4050">
+                    </div>
+                </div>
+                <button type="button" id="test-geocode-btn" class="secondary-btn"><span data-i18n="settings.test_provider">Test Provider</span></button>
+                <div id="geocoding-test-result" class="status-message"></div>
+                <div id="geocoding-map"></div>
+            </form>
+        </section>
+    </div>
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/mapUtils.js?v={{ cache_buster }}"></script>
+<script src="/static/js/geocoderTester.js?v={{ cache_buster }}"></script>
+<script src="/static/js/settings.js?v={{ cache_buster }}"></script>
+{% endblock %}
