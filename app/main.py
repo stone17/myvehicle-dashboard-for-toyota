@@ -6,6 +6,7 @@ import time
 import datetime
 import logging
 from collections import deque
+from contextlib import asynccontextmanager
 from typing import Deque, Dict, Set, Tuple, Optional
 
 # Fix for Windows asyncio ProactorEventLoop socket shutdown errors
@@ -54,7 +55,8 @@ def update_log_history_size(new_size: int):
     global log_history, log_history_size
     try:
         size = max(10, min(5000, int(new_size)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError) as e:
+        _LOGGER.warning(f"Invalid log_history_size value '{new_size}': {e}")
         return
     if size != log_history.maxlen:
         log_history_size = size
@@ -66,12 +68,12 @@ def _enqueue_log_entry(q: asyncio.Queue, entry: Dict):
         try:
             q.get_nowait()
             q.task_done()
-        except asyncio.QueueEmpty:
-            pass
+        except asyncio.QueueEmpty as e:
+            sys.stderr.write(f"Log queue empty while dropping oldest entry: {e}\n")
     try:
         q.put_nowait(entry)
-    except asyncio.QueueFull:
-        pass
+    except asyncio.QueueFull as e:
+        sys.stderr.write(f"Log queue full while enqueueing entry: {e}\n")
 
 
 class WebLogHandler(logging.Handler):
@@ -87,8 +89,8 @@ class WebLogHandler(logging.Handler):
                     loop.call_soon_threadsafe(_enqueue_log_entry, q, log_entry)
                 else:
                     _enqueue_log_entry(q, log_entry)
-            except Exception:
-                pass
+            except Exception as e:
+                sys.stderr.write(f"WebLogHandler emit error: {e}\n")
 
 web_log_handler = WebLogHandler()
 web_log_handler.setFormatter(
@@ -96,16 +98,6 @@ web_log_handler.setFormatter(
 )
 logging.getLogger().addHandler(web_log_handler)
 
-app = FastAPI()
-
-# Mount static files
-app.mount("/static", StaticFiles(directory="app/static"), name="static")
-
-# Include the routers
-app.include_router(pages.router)
-app.include_router(trips.router)
-app.include_router(vehicles.router)
-app.include_router(system.router)
 
 async def schedule_fetch():
     """Runs the data fetcher on a schedule."""
@@ -164,6 +156,7 @@ async def schedule_fetch():
             _LOGGER.info("Scheduled fetch sleep cancelled.")
             break
 
+
 async def watch_mqtt_config():
     """Watches for changes in the MQTT configuration and reloads the handler if necessary."""
     last_config = json.dumps(config_manager.settings.get("mqtt", {}), sort_keys=True)
@@ -182,25 +175,25 @@ async def watch_mqtt_config():
             _LOGGER.info("MQTT config watcher task cancelled.")
             break
 
-@app.on_event("startup")
-async def startup_event():
-    """On startup, run an immediate fetch and then schedule periodic updates."""
+
+@asynccontextmanager
+async def lifespan(app_instance: FastAPI):
+    """Manages application startup and shutdown lifecycle."""
     logging.info("Initializing database...")
     database.init_db()
     logging.info("Application startup...")
 
-    app.state.bg_tasks = []
+    app_instance.state.bg_tasks = []
 
     loop = asyncio.get_running_loop()
-    app.state.mqtt_handler = mqtt.MqttHandler(loop=loop)
-    
+    app_instance.state.mqtt_handler = mqtt.MqttHandler(loop=loop)
+
     mqtt_settings = config_manager.settings.get("mqtt", {})
     if mqtt_settings.get("enabled"):
-        app.state.mqtt_handler.start_listener()
+        app_instance.state.mqtt_handler.start_listener()
 
-    # Start the MQTT config watcher
     mqtt_task = asyncio.create_task(watch_mqtt_config())
-    app.state.bg_tasks.append(mqtt_task)
+    app_instance.state.bg_tasks.append(mqtt_task)
 
     web_server_settings = config_manager.settings.get("web_server", {})
     polling_settings = web_server_settings.get("polling", {})
@@ -216,7 +209,7 @@ async def startup_event():
     if time_since_last_fetch >= refresh_interval:
         logging.info("Cache is stale or missing. Triggering immediate data fetch.")
         fetch_task = asyncio.create_task(schedule_fetch())
-        app.state.bg_tasks.append(fetch_task)
+        app_instance.state.bg_tasks.append(fetch_task)
     else:
         wait_time = refresh_interval - time_since_last_fetch
         logging.info(
@@ -231,24 +224,33 @@ async def startup_event():
                 _LOGGER.info("Delayed fetch task cancelled.")
 
         delayed_task = asyncio.create_task(delayed_schedule_fetch())
-        app.state.bg_tasks.append(delayed_task)
+        app_instance.state.bg_tasks.append(delayed_task)
 
-@app.on_event("shutdown")
-async def shutdown_event():
-    """On shutdown, gracefully disconnect the MQTT client and cancel background tasks."""
-    _LOGGER.info("Application shutdown initiated...")
-    
-    if hasattr(app.state, "mqtt_handler") and app.state.mqtt_handler:
-        app.state.mqtt_handler.stop_listener()
+    try:
+        yield
+    finally:
+        _LOGGER.info("Application shutdown initiated...")
+        if hasattr(app_instance.state, "mqtt_handler") and app_instance.state.mqtt_handler:
+            app_instance.state.mqtt_handler.stop_listener()
 
-    if hasattr(app.state, "bg_tasks"):
-        for task in app.state.bg_tasks:
-            task.cancel()
-        
-        # Optionally wait a brief moment for tasks to acknowledge cancellation
-        await asyncio.gather(*app.state.bg_tasks, return_exceptions=True)
-        
-    _LOGGER.info("Background tasks cancelled.")
+        if hasattr(app_instance.state, "bg_tasks"):
+            for task in app_instance.state.bg_tasks:
+                task.cancel()
+            await asyncio.gather(*app_instance.state.bg_tasks, return_exceptions=True)
+
+        _LOGGER.info("Background tasks cancelled.")
+
+
+app = FastAPI(lifespan=lifespan)
+
+# Mount static files
+app.mount("/static", StaticFiles(directory="app/static"), name="static")
+
+# Include the routers
+app.include_router(pages.router)
+app.include_router(trips.router)
+app.include_router(vehicles.router)
+app.include_router(system.router)
 
 
 async def log_stream_generator(request: Request):

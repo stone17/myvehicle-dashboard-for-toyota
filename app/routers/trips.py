@@ -14,6 +14,7 @@ from sqlalchemy.orm import defer
 from .. import database
 from .. import time_utils
 from ..config import config_manager
+from ..units import UnitConverter
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -79,46 +80,17 @@ def get_trips(
             direction_sql = "DESC" if sort_direction == "desc" else "ASC"
             sort_expression = text(f"{sort_column_name} {direction_sql} NULLS LAST")
 
-        # Base query
-        query = db.query(database.Trip).options(defer(database.Trip.route))
-        if vin != "all":
-            query = query.filter(database.Trip.vin == vin)
-
-        # Apply date filters if provided
-        if start_date:
-            try:
-                start_dt = datetime.datetime.fromisoformat(start_date[:10]).replace(
-                    hour=0, minute=0, second=0
-                )
-                start_dt_aware = time_utils.convert_from_local_naive(start_dt, config_manager)
-                start_dt_utc = time_utils.convert_to_naive_utc(start_dt_aware)
-                query = query.filter(database.Trip.start_timestamp >= start_dt_utc)
-            except ValueError:
-                raise HTTPException(
-                    status_code=400, detail="Invalid start_date format. Use YYYY-MM-DD."
-                )
-        if end_date:
-            try:
-                end_dt = datetime.datetime.fromisoformat(end_date[:10]).replace(
-                    hour=23, minute=59, second=59
-                )
-                end_dt_aware = time_utils.convert_from_local_naive(end_dt, config_manager)
-                end_dt_utc = time_utils.convert_to_naive_utc(end_dt_aware)
-                query = query.filter(database.Trip.start_timestamp <= end_dt_utc)
-            except ValueError:
-                raise HTTPException(
-                    status_code=400, detail="Invalid end_date format. Use YYYY-MM-DD."
-                )
-
-        # Apply country filter if provided
-        if countries:
-            country_list = [c.strip() for c in countries.split(",") if c.strip()]
-            if country_list:
-                country_filters = [
-                    func.instr(database.Trip.countries, f'"{country}"') > 0
-                    for country in country_list
-                ]
-                query = query.filter(or_(*country_filters))
+        try:
+            query = database.db_manager.build_filtered_trips_query(
+                db=db,
+                vin=vin,
+                start_date=start_date,
+                end_date=end_date,
+                countries=countries,
+                config_mgr=config_manager,
+            )
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
 
         # Apply sorting and fetch all results
         trips = query.order_by(sort_expression).all()
@@ -132,23 +104,17 @@ def get_trips(
 
         # This prevents "N/A" on the frontend if the backfill hasn't run for new trips.
         if unit_system.startswith("imperial"):
-            KM_TO_MI = 0.621371
             for trip in trip_dicts:
                 if trip.get("distance_km") is not None:
-                    trip["distance_mi"] = trip["distance_km"] * KM_TO_MI
+                    trip["distance_mi"] = UnitConverter.km_to_mi(trip["distance_km"])
                 if trip.get("ev_distance_km") is not None:
-                    trip["ev_distance_mi"] = trip["ev_distance_km"] * KM_TO_MI
+                    trip["ev_distance_mi"] = UnitConverter.km_to_mi(trip["ev_distance_km"])
                 if trip.get("average_speed_kmh") is not None:
-                    trip["average_speed_mph"] = trip["average_speed_kmh"] * KM_TO_MI
+                    trip["average_speed_mph"] = UnitConverter.km_to_mi(trip["average_speed_kmh"])
 
-                # Check for fuel consumption to avoid division by zero
-                if trip.get("fuel_consumption_l_100km") and trip["fuel_consumption_l_100km"] > 0:
-                    trip["mpg"] = 235.214 / trip["fuel_consumption_l_100km"]
-                    trip["mpg_uk"] = 282.481 / trip["fuel_consumption_l_100km"]
-                else:
-                    # Assign a default value if no fuel was consumed
-                    trip["mpg"] = 0.0
-                    trip["mpg_uk"] = 0.0
+                fuel_l100km = trip.get("fuel_consumption_l_100km")
+                trip["mpg"] = UnitConverter.l100km_to_mpg_us(fuel_l100km)
+                trip["mpg_uk"] = UnitConverter.l100km_to_mpg_uk(fuel_l100km)
 
         return trip_dicts
     finally:
@@ -244,34 +210,18 @@ def export_trips_to_csv(
     # Use a temporary database session
     db = database.SessionLocal()
     try:
-        # --- 1. Fetch filtered trip data (logic copied from get_trips) ---
-        query = db.query(database.Trip).options(defer(database.Trip.route))
-        if vin != "all":
-            query = query.filter(database.Trip.vin == vin)
-
-        if start_date:
-            start_dt = datetime.datetime.fromisoformat(start_date[:10]).replace(
-                hour=0, minute=0, second=0
+        # --- 1. Fetch filtered trip data ---
+        try:
+            query = database.db_manager.build_filtered_trips_query(
+                db=db,
+                vin=vin,
+                start_date=start_date,
+                end_date=end_date,
+                countries=countries,
+                config_mgr=config_manager,
             )
-            start_dt_aware = time_utils.convert_from_local_naive(start_dt, config_manager)
-            start_dt_utc = time_utils.convert_to_naive_utc(start_dt_aware)
-            query = query.filter(database.Trip.start_timestamp >= start_dt_utc)
-        if end_date:
-            end_dt = datetime.datetime.fromisoformat(end_date[:10]).replace(
-                hour=23, minute=59, second=59
-            )
-            end_dt_aware = time_utils.convert_from_local_naive(end_dt, config_manager)
-            end_dt_utc = time_utils.convert_to_naive_utc(end_dt_aware)
-            query = query.filter(database.Trip.start_timestamp <= end_dt_utc)
-
-        if countries:
-            country_list = [c.strip() for c in countries.split(",") if c.strip()]
-            if country_list:
-                country_filters = [
-                    func.instr(database.Trip.countries, f'"{country}"') > 0
-                    for country in country_list
-                ]
-                query = query.filter(or_(*country_filters))
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
 
         trips = query.order_by(database.Trip.start_timestamp.desc()).all()
 
@@ -321,83 +271,17 @@ def export_trips_to_csv(
 
         # --- 4. Write Data Rows ---
         for trip in trips:
-            # Perform unit conversions on the fly for the export
-            distance_mi = None
-            average_speed_mph = None
-            max_speed_mph = None
-            ev_distance_mi = None
-            length_overspeed_mi = None
-            length_highway_mi = None
-            hdc_eco_distance_mi = None
-            hdc_power_distance_mi = None
-            hdc_charge_distance_mi = None
-            mpg_us = 0.0
-            mpg_uk = 0.0
-
-            if is_imperial:
-                distance_mi = (
-                    trip.distance_km * 0.621371
-                    if trip.distance_km is not None
-                    else None
-                )
-                average_speed_mph = (
-                    trip.average_speed_kmh * 0.621371
-                    if trip.average_speed_kmh is not None
-                    else None
-                )
-                max_speed_mph = (
-                    trip.max_speed_kmh * 0.621371
-                    if trip.max_speed_kmh is not None
-                    else None
-                )
-                ev_distance_mi = (
-                    trip.ev_distance_km * 0.621371
-                    if trip.ev_distance_km is not None
-                    else None
-                )
-                length_overspeed_mi = (
-                    trip.length_overspeed_km * 0.621371
-                    if trip.length_overspeed_km is not None
-                    else None
-                )
-                length_highway_mi = (
-                    trip.length_highway_km * 0.621371
-                    if trip.length_highway_km is not None
-                    else None
-                )
-                hdc_eco_distance_mi = (
-                    trip.hdc_eco_distance_km * 0.621371
-                    if trip.hdc_eco_distance_km is not None
-                    else None
-                )
-                hdc_power_distance_mi = (
-                    trip.hdc_power_distance_km * 0.621371
-                    if trip.hdc_power_distance_km is not None
-                    else None
-                )
-                hdc_charge_distance_mi = (
-                    trip.hdc_charge_distance_km * 0.621371
-                    if trip.hdc_charge_distance_km is not None
-                    else None
-                )
-
-                if trip.fuel_consumption_l_100km and trip.fuel_consumption_l_100km > 0:
-                    mpg_us = 235.214 / trip.fuel_consumption_l_100km
-                    mpg_uk = 282.481 / trip.fuel_consumption_l_100km
-
             row = [
                 trip.start_timestamp,
                 trip.end_timestamp,
                 trip.start_address,
                 trip.end_address,
-                distance_mi if is_imperial else trip.distance_km,
-                mpg_uk
-                if is_uk
-                else (mpg_us if is_imperial else trip.fuel_consumption_l_100km),
+                UnitConverter.convert_distance(trip.distance_km, unit_system),
+                UnitConverter.convert_consumption(trip.fuel_consumption_l_100km, unit_system),
                 trip.duration_seconds,
-                average_speed_mph if is_imperial else trip.average_speed_kmh,
-                max_speed_mph if is_imperial else trip.max_speed_kmh,
-                ev_distance_mi if is_imperial else trip.ev_distance_km,
+                UnitConverter.convert_distance(trip.average_speed_kmh, unit_system),
+                UnitConverter.convert_distance(trip.max_speed_kmh, unit_system),
+                UnitConverter.convert_distance(trip.ev_distance_km, unit_system),
                 trip.ev_duration_seconds,
                 trip.score_global,
                 trip.score_acceleration,
@@ -405,19 +289,15 @@ def export_trips_to_csv(
                 trip.score_constant_speed,
                 trip.night_trip,
                 ",".join(trip.countries) if trip.countries else "",
-                length_overspeed_mi if is_imperial else trip.length_overspeed_km,
+                UnitConverter.convert_distance(trip.length_overspeed_km, unit_system),
                 trip.duration_overspeed_seconds,
-                length_highway_mi if is_imperial else trip.length_highway_km,
+                UnitConverter.convert_distance(trip.length_highway_km, unit_system),
                 trip.duration_highway_seconds,
-                hdc_eco_distance_mi if is_imperial else trip.hdc_eco_distance_km,
+                UnitConverter.convert_distance(trip.hdc_eco_distance_km, unit_system),
                 trip.hdc_eco_duration_seconds,
-                hdc_power_distance_mi
-                if is_imperial
-                else trip.hdc_power_distance_km,
+                UnitConverter.convert_distance(trip.hdc_power_distance_km, unit_system),
                 trip.hdc_power_duration_seconds,
-                hdc_charge_distance_mi
-                if is_imperial
-                else trip.hdc_charge_distance_km,
+                UnitConverter.convert_distance(trip.hdc_charge_distance_km, unit_system),
                 trip.hdc_charge_duration_seconds,
             ]
             writer.writerow(row)

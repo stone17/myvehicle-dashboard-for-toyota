@@ -132,21 +132,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- Helper to display status messages ---
     function showMessage(element, message, type = 'info', duration = 5000) {
-        if (!element) return;
-        if (element.timeoutId) {
-            clearTimeout(element.timeoutId);
-        }
-        element.textContent = message;
-        element.className = `status-message ${type}`;
-        element.style.display = 'block';
-        
-        // Keep error messages on screen indefinitely
-        if (type === 'error') {
-            duration = 0;
-        }
-
-        if (duration > 0) {
-            element.timeoutId = setTimeout(() => { element.style.display = 'none'; }, duration);
+        if (window.showStatusMessage) {
+            window.showStatusMessage(element, message, type, duration);
         }
     }
 

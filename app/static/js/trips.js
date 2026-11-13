@@ -767,9 +767,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function showBackfillStatus(message, type) {
-        backfillStatusMessage.textContent = message;
-        backfillStatusMessage.className = `status-message ${type}`;
-        backfillStatusMessage.style.display = 'block';
+        if (window.showStatusMessage) {
+            window.showStatusMessage(backfillStatusMessage, message, type, 0);
+        }
     }
 
     async function updateGeocodeProgress() {
@@ -825,7 +825,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     showHeatmapBtn.addEventListener('click', async () => {
         if (displayedTrips.length === 0) {
-            alert("No trips to display in the heatmap.");
+            if (window.showErrorToast) window.showErrorToast("No trips to display in the heatmap.");
             return;
         }
         
@@ -875,7 +875,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (heatLayer) { heatmapMap.removeLayer(heatLayer); }
 
             if (allPoints.length === 0) {
-                alert("None of the selected trips contain detailed route data for a heatmap.");
+                if (window.showErrorToast) window.showErrorToast("None of the selected trips contain detailed route data for a heatmap.");
                 heatmapTitle.textContent = originalTitle;
                 return;
             }
@@ -895,7 +895,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         } catch (error) {
             console.error("A critical error during heatmap generation:", error);
-            alert("An unexpected error occurred while generating the heatmap.");
+            if (window.showErrorToast) window.showErrorToast("An unexpected error occurred while generating the heatmap.");
             heatmapTitle.textContent = originalTitle; // Restore title on error
         }
     });
@@ -1023,7 +1023,7 @@ document.addEventListener('DOMContentLoaded', () => {
     exportCsvBtn.addEventListener('click', () => {
         const selectedVin = vinSelect ? vinSelect.value : null;
         if (!selectedVin) {
-            alert("Please select a vehicle first.");
+            if (window.showErrorToast) window.showErrorToast("Please select a vehicle first.");
             return;
         }
 

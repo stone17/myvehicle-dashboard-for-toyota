@@ -4,7 +4,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from app.fetcher import _close_client
+from app.fetcher import ToyotaFetcherService
+
+_close_client = ToyotaFetcherService._close_client
 
 
 def _session(is_closed=False):

@@ -559,7 +559,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (vehicleStatus.trunk_closed === false) openItems.push('trunk');
         if (vehicleStatus.hood_closed === false) openItems.push('hood');
-        if (vehicleStatus.trunk_locked === false) isComcompletelyLocked = false;
+        if (vehicleStatus.trunk_locked === false) isCompletelyLocked = false;
         updateItem('trunk', vehicleStatus.trunk_closed, vehicleStatus.trunk_locked);
         updateItem('hood', vehicleStatus.hood_closed, null);
         if (lockStatusText) {
@@ -988,6 +988,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         catch (error) {
             console.error("CRITICAL ERROR in loadVehicleData:", error);
+            if (window.showErrorToast) window.showErrorToast(`Failed to fetch vehicle data: ${error.message}`);
             vehicleContainer.innerHTML = `<p class="error">Failed to fetch data. Is the backend running? Error: ${error.message}</p>`;
         }
     }
@@ -1012,10 +1013,12 @@ document.addEventListener('DOMContentLoaded', () => {
             } else {
                 const result = await response.json();
                 console.error("Poll request failed:", result.detail);
+                if (window.showErrorToast) window.showErrorToast(`Poll request failed: ${result.detail || 'Unknown error'}`);
             }
         }
         catch (error) {
             console.error("Poll request failed:", error);
+            if (window.showErrorToast) window.showErrorToast(`Poll request failed: ${error.message}`);
         } finally {
             allPollButtons.forEach(btn => btn.disabled = false);
             clickedButton.textContent = originalText;

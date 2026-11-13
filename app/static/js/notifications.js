@@ -90,7 +90,7 @@ function renderVehicleData(vehicle) {
         
         newBtn.addEventListener('click', async function() {
             if (vin === 'all') {
-                alert("Please select a specific vehicle to fetch service history.");
+                if (window.showErrorToast) window.showErrorToast("Please select a specific vehicle to fetch service history.");
                 return;
             }
             newBtn.disabled = true;
@@ -111,6 +111,7 @@ function renderVehicleData(vehicle) {
                 placeholder.style.color = '#d9534f';
                 document.getElementById('service-history-tbody').innerHTML = '';
                 console.error("Service history fetch failed:", error);
+                if (window.showErrorToast) window.showErrorToast(`Service history fetch failed: ${error.message}`);
             } finally {
                 newBtn.disabled = false;
                 newBtn.textContent = 'Fetch History';
@@ -200,6 +201,7 @@ async function loadPageData() {
 
     } catch (error) {
         console.error('Error loading page data:', error);
+        if (window.showErrorToast) window.showErrorToast(`Failed to load notifications data: ${error.message}`);
         notificationsContainer.innerHTML = window.i18n ? `<p class="message-box error">${window.i18n.t('notifications.error_loading')}</p>` : '<p class="message-box error">Failed to load page data.</p>';
     }
 }
