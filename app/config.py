@@ -54,13 +54,35 @@ class ConfigManager:
         try:
             with open(self.user_config_path, 'r') as f:
                 user_settings = yaml.safe_load(f) or {}
-        except FileNotFoundError:
-            pass
+        except FileNotFoundError as e:
+            _LOGGER.debug(f"User config file not found at {self.user_config_path}, using defaults ({e}).")
 
         # 3. Merge user settings over the defaults and store in the instance
         self.settings = self._deep_merge(source=user_settings, destination=default_settings)
 
         _LOGGER.info("Configuration loaded successfully.")
+
+    def merge_and_save(self, new_settings: dict) -> bool:
+        """
+        Merges new settings dictionary into user_config.yaml and reloads the configuration.
+        """
+        try:
+            try:
+                with open(self.user_config_path, 'r') as f:
+                    current_user_config = yaml.safe_load(f) or {}
+            except FileNotFoundError as e:
+                _LOGGER.debug(f"Creating new user config at {self.user_config_path} ({e}).")
+                current_user_config = {}
+
+            updated_user_config = self._deep_merge(new_settings, current_user_config)
+            with open(self.user_config_path, 'w') as f:
+                yaml.dump(updated_user_config, f, default_flow_style=False, sort_keys=False)
+
+            self.load()
+            return True
+        except Exception as e:
+            _LOGGER.error(f"Error merging and saving user config: {e}", exc_info=True)
+            raise
 
     def update_and_reload(self, path_keys: list, new_value: dict) -> bool:
         """

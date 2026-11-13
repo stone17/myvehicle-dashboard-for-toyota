@@ -119,7 +119,7 @@ async def mqtt_test(request: Request, test_config: MqttTestRequest):
             detail="No cached vehicle data found. Please run a poll first.",
         )
 
-    config_dict = test_config.dict()
+    config_dict = test_config.model_dump()
     
     # Handle redacted password
     if config_dict.get("password") == "***REDACTED***":
@@ -186,8 +186,8 @@ def list_raw_responses():
                                 metadata_obj = {"updates": {"trips": True if trip_count > 0 else []}}
                             else:
                                 metadata_obj = {"updates": {}}
-                except Exception:
-                    pass
+                except Exception as e:
+                    _LOGGER.warning(f"Failed to read metadata.json in {p}: {e}")
 
             for f in p.glob("*.json"):
                 if f.is_file():
@@ -233,7 +233,8 @@ def download_poll_zip(poll_id: str, background_tasks: BackgroundTasks):
             for f in poll_dir.glob("*.json"):
                 if f.is_file():
                     zip_file.write(f, f.name)
-    except Exception:
+    except Exception as e:
+        _LOGGER.error(f"Failed to create zip file for poll {safe_poll_id}: {e}", exc_info=True)
         os.unlink(temp_file.name)
         raise HTTPException(status_code=500, detail="Failed to create zip file.")
     
@@ -280,26 +281,9 @@ def get_config():
 def update_config(new_settings: dict = Body(...)):
     """API endpoint to update and save configuration to the user-specific config file."""
     try:
-        # 1. Read the existing user config to preserve unchanged settings
-        try:
-            with open(config_manager.user_config_path, "r") as f:
-                current_user_config = yaml.safe_load(f) or {}
-        except FileNotFoundError:
-            current_user_config = {}
+        config_manager.merge_and_save(new_settings)
 
-        # 2. Deep merge the new settings from the UI into the existing user settings
-        updated_user_config = config_manager._deep_merge(
-            new_settings, current_user_config
-        )
-
-        # 3. Write the result back to user_config.yaml
-        with open(config_manager.user_config_path, "w") as f:
-            yaml.dump(updated_user_config, f, default_flow_style=False, sort_keys=False)
-
-        # 4. Reload the configuration into memory for the running app
-        config_manager.load()
-
-        # 5. Re-apply logging settings and history size
+        # Re-apply logging settings and history size
         setup_logging()
         if "log_history_size" in config_manager.settings:
             from ..main import update_log_history_size
@@ -307,7 +291,7 @@ def update_config(new_settings: dict = Body(...)):
 
         return {"message": "Settings saved successfully."}
     except Exception as e:
-        _LOGGER.error(f"Error updating user config file: {e}")
+        _LOGGER.error(f"Error updating user config file: {e}", exc_info=True)
         raise HTTPException(
             status_code=500, detail="Failed to write to user configuration file."
         )
@@ -348,7 +332,7 @@ async def test_geocoding_endpoint(request: GeocodeTestRequest):
         geocoder = NominatimGeocoder()
 
     try:
-        address = await geocoder.reverse_geocode(request.lat, request.lon)
+        address, _ = await geocoder.reverse_geocode(request.lat, request.lon)
         if address and address != "Unavailable":
             return {"address": address}
         else:
@@ -356,5 +340,8 @@ async def test_geocoding_endpoint(request: GeocodeTestRequest):
                 status_code=400,
                 detail="Could not resolve address or provider unavailable.",
             )
+    except HTTPException:
+        raise
     except Exception as e:
+        _LOGGER.error(f"Geocoding test failed: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Geocoding test failed: {str(e)}")

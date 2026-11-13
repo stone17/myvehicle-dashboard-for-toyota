@@ -65,8 +65,8 @@ async def get_vehicle_data():
                 dt = datetime.datetime.fromisoformat(last_updated)
                 local_dt = time_utils.convert_utc_to_local_aware(dt, config_manager)
                 last_updated = local_dt.isoformat()
-            except ValueError:
-                pass
+            except ValueError as e:
+                _LOGGER.debug(f"Could not parse last_updated timestamp '{last_updated}': {e}")
 
         # Augment vehicle data with all-time statistics from the database
         db = database.SessionLocal()
@@ -81,99 +81,9 @@ async def get_vehicle_data():
                 if not vehicle.get("alias"):
                     vehicle["alias"] = vin
 
-                stats = (
-                    db.query(
-                        func.sum(database.Trip.distance_km).label("total_distance"),
-                        func.sum(database.Trip.ev_distance_km).label(
-                            "total_ev_distance"
-                        ),
-                        func.sum(
-                            database.Trip.fuel_consumption_l_100km
-                            * database.Trip.distance_km
-                            / 100
-                        ).label("total_fuel"),
-                        func.sum(database.Trip.duration_seconds).label(
-                            "total_duration_seconds"
-                        ),
-                        func.max(database.Trip.max_speed_kmh).label(
-                            "overall_max_speed"
-                        ),
-                        func.sum(database.Trip.length_highway_km).label(
-                            "total_highway_distance"
-                        ),
-                    )
-                    .filter(database.Trip.vin == vin)
-                    .first()
+                vehicle["statistics"]["overall"] = database.db_manager.calculate_overall_trip_stats(
+                    db, vin, include_countries=True
                 )
-
-                _LOGGER.debug(f"--- Overall Stats for VIN: {vin} ---")
-                _LOGGER.debug(f"Raw DB stats: {stats}")
-
-                # Fetch and process countries separately, ensuring we only query valid JSON.
-                countries_results = (
-                    db.query(database.Trip.countries)
-                    .filter(
-                        database.Trip.vin == vin,
-                        database.Trip.countries.is_not(None),
-                        database.Trip.countries != "",
-                    )
-                    .all()
-                )
-                all_countries = set()
-                for res in countries_results:
-                    if res[0]:
-                        all_countries.update(res[0])
-                sorted_countries = sorted(list(all_countries))
-
-                vehicle["statistics"]["overall"] = {}
-                if stats and stats.total_distance is not None:
-                    total_distance = stats.total_distance
-                    total_ev_distance = stats.total_ev_distance or 0.0
-                    total_fuel = stats.total_fuel or 0.0
-                    total_duration_seconds = stats.total_duration_seconds or 0
-                    total_highway_distance = stats.total_highway_distance or 0.0
-
-                    vehicle["statistics"]["overall"]["total_ev_distance_km"] = round(
-                        total_ev_distance
-                    )
-                    vehicle["statistics"]["overall"]["total_fuel_l"] = round(
-                        total_fuel, 2
-                    )
-                    vehicle["statistics"]["overall"]["total_duration_seconds"] = (
-                        total_duration_seconds
-                    )
-                    vehicle["statistics"]["overall"]["total_highway_distance_km"] = (
-                        round(total_highway_distance)
-                    )
-                    if stats.overall_max_speed is not None:
-                        vehicle["statistics"]["overall"]["overall_max_speed_kmh"] = (
-                            round(stats.overall_max_speed)
-                        )
-                    vehicle["statistics"]["overall"]["countries"] = (
-                        ", ".join(sorted_countries) if sorted_countries else "N/A"
-                    )
-
-                    if total_distance > 0:
-                        vehicle["statistics"]["overall"]["ev_ratio_percent"] = round(
-                            (total_ev_distance / total_distance) * 100, 1
-                        )
-                        vehicle["statistics"]["overall"]["highway_ratio_percent"] = (
-                            round((total_highway_distance / total_distance) * 100, 1)
-                        )
-                    else:
-                        vehicle["statistics"]["overall"]["highway_ratio_percent"] = 0
-
-                    if total_distance > 0 and total_fuel > 0:
-                        vehicle["statistics"]["overall"]["fuel_consumption_l_100km"] = (
-                            round((total_fuel / total_distance) * 100, 2)
-                        )
-                    _LOGGER.debug(
-                        f"Final overall stats object: {vehicle['statistics']['overall']}"
-                    )
-                else:
-                    _LOGGER.debug(
-                        "No trip data found for this VIN, skipping overall stats calculation."
-                    )
         finally:
             db.close()
 
@@ -214,36 +124,18 @@ def get_daily_summary(vin: str, period: str = "30"):
     """
     db = database.SessionLocal()
     try:
-        days: Optional[int] = None
-        if period.isdigit():
-            days = int(period)
-        elif period != "all":
+        try:
+            actual_start_date_filter = database.db_manager.get_period_start_date(
+                db, vin, period, config_manager
+            )
+        except ValueError:
             raise HTTPException(status_code=400, detail="Invalid period specified.")
 
-        # First, find the absolute earliest trip for this VIN to use as a boundary.
-        if vin == "all":
-            earliest_trip_ts = db.query(func.min(database.Trip.start_timestamp)).scalar()
-        else:
-            earliest_trip_ts = (
-                db.query(func.min(database.Trip.start_timestamp))
-                .filter(database.Trip.vin == vin)
-                .scalar()
-            )
-
-        if not earliest_trip_ts:
+        if not actual_start_date_filter:
             _LOGGER.info(
                 f"No trip data found for VIN {vin}. Returning empty daily summary."
             )
             return []
-
-        # Determine the start date for the query filter.
-        actual_start_date_filter = earliest_trip_ts
-        if days is not None:
-            # If a specific period is requested, find the later of the two dates.
-            requested_start_date = time_utils.get_naive_utc_now(config_manager) - datetime.timedelta(
-                days=days
-            )
-            actual_start_date_filter = max(earliest_trip_ts, requested_start_date)
 
         # Build the main query for trips within the determined date range.
         filters = [database.Trip.start_timestamp >= actual_start_date_filter]
@@ -348,32 +240,15 @@ def get_trip_count(vin: str, period: str = "30"):
     """
     db = database.SessionLocal()
     try:
-        days: Optional[int] = None
-        if period.isdigit():
-            days = int(period)
-        elif period != "all":
-            return {"trip_count": 0}  # Should not happen with current UI
-
-        # Find the absolute earliest trip for this VIN to use as a boundary.
-        if vin == "all":
-            earliest_trip_ts = db.query(func.min(database.Trip.start_timestamp)).scalar()
-        else:
-            earliest_trip_ts = (
-                db.query(func.min(database.Trip.start_timestamp))
-                .filter(database.Trip.vin == vin)
-                .scalar()
+        try:
+            start_date_filter = database.db_manager.get_period_start_date(
+                db, vin, period, config_manager
             )
-
-        if not earliest_trip_ts:
+        except ValueError:
             return {"trip_count": 0}
 
-        # Determine the start date for the query filter.
-        start_date_filter = earliest_trip_ts
-        if days is not None:
-            requested_start_date = time_utils.get_naive_utc_now(config_manager) - datetime.timedelta(
-                days=days
-            )
-            start_date_filter = max(earliest_trip_ts, requested_start_date)
+        if not start_date_filter:
+            return {"trip_count": 0}
 
         # Perform the count query
         filters = [database.Trip.start_timestamp >= start_date_filter]
@@ -431,30 +306,15 @@ def get_trip_data(
 
     db = database.SessionLocal()
     try:
-        days: Optional[int] = None
-        if period.isdigit():
-            days = int(period)
-        elif period != "all":
+        try:
+            start_date_filter = database.db_manager.get_period_start_date(
+                db, vin, period, config_manager
+            )
+        except ValueError:
             return {"values": []}
 
-        if vin == "all":
-            earliest_trip_ts = db.query(func.min(database.Trip.start_timestamp)).scalar()
-        else:
-            earliest_trip_ts = (
-                db.query(func.min(database.Trip.start_timestamp))
-                .filter(database.Trip.vin == vin)
-                .scalar()
-            )
-            
-        if not earliest_trip_ts:
+        if not start_date_filter:
             return {"values": []}
-
-        start_date_filter = earliest_trip_ts
-        if days is not None:
-            requested_start_date = time_utils.get_naive_utc_now(config_manager) - datetime.timedelta(
-                days=days
-            )
-            start_date_filter = max(earliest_trip_ts, requested_start_date)
 
         # Query for the single column of data.
         filters = [database.Trip.start_timestamp >= start_date_filter]

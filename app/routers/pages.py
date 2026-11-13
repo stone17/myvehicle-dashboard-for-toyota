@@ -39,9 +39,3 @@ async def read_notifications_page(request: Request):
     return templates.TemplateResponse(
         request=request, name="notifications.html", context={"cache_buster": get_cache_buster()}
     )
-
-@router.get("/heatmap", response_class=HTMLResponse)
-async def read_heatmap_page(request: Request):
-    return templates.TemplateResponse(
-        request=request, name="heatmap.html", context={"cache_buster": get_cache_buster()}
-    )

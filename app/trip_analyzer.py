@@ -6,6 +6,7 @@ import math
 from . import database
 from . import time_utils
 from .config import config_manager
+from .units import UnitConverter
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -198,8 +199,8 @@ class TripAnalyzer:
                             "start_timestamp": start_ts.isoformat() if start_ts else None,
                             "database_id": db_id
                         })
-                except Exception:
-                    pass
+                except Exception as e:
+                    _LOGGER.debug(f"Could not append trip metadata to current_poll_updates: {e}")
 
             except Exception as e:
                 _LOGGER.warning(f"Could not process a trip summary due to an error: {e}. Skipping.", exc_info=True)
@@ -303,11 +304,11 @@ class TripAnalyzer:
             "hdc_eco_distance_km": (hdc_eco_dist / 1000) if hdc_eco_dist is not None else None,
             "hdc_power_duration_seconds": getattr(hdc, "power_time", None),
             "hdc_power_distance_km": (hdc_power_dist / 1000) if hdc_power_dist is not None else None,
-            "distance_mi": distance_km * self.KM_TO_MI,
-            "mpg": (235.214 / fuel_consumption_l_100km) if fuel_consumption_l_100km > 0 else 0.0,
-            "mpg_uk": (282.481 / fuel_consumption_l_100km) if fuel_consumption_l_100km > 0 else 0.0,
-            "average_speed_mph": average_speed_kmh * self.KM_TO_MI,
-            "ev_distance_mi": (ev_distance_km or 0.0) * self.KM_TO_MI,
+            "distance_mi": UnitConverter.km_to_mi(distance_km),
+            "mpg": UnitConverter.l100km_to_mpg_us(fuel_consumption_l_100km),
+            "mpg_uk": UnitConverter.l100km_to_mpg_uk(fuel_consumption_l_100km),
+            "average_speed_mph": UnitConverter.km_to_mi(average_speed_kmh),
+            "ev_distance_mi": UnitConverter.km_to_mi(ev_distance_km or 0.0),
             "route": route_data,
         }
 

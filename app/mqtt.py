@@ -8,6 +8,7 @@ from paho.mqtt import client as mqtt_client
 from typing import Optional
 
 from .config import config_manager
+from .units import UnitConverter
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -247,9 +248,7 @@ class MqttHandler:
             base_topic = current_mqtt_config.get("base_topic", "vehicle/{vin}").format(vin=vin)
             enabled_sensors = current_mqtt_config.get("enabled_sensors", {})
             
-            unit_system =  config_manager.settings.get("unit_system", "metric")
-            is_imperial = unit_system.startswith("imperial")
-            KM_TO_MI = 0.621371
+            unit_system = config_manager.settings.get("unit_system", "metric")
 
             dashboard = vehicle_data.get("dashboard", {})
             overall_stats = vehicle_data.get("statistics", {}).get("overall", {})
@@ -260,7 +259,7 @@ class MqttHandler:
             if enabled_sensors.get("odometer", False):
                 odometer_km = dashboard.get("odometer")
                 if odometer_km is not None:
-                    odom_value = round(odometer_km * KM_TO_MI) if is_imperial else round(odometer_km)
+                    odom_value = UnitConverter.convert_distance(odometer_km, unit_system, round_digits=0)
                     client.publish(f"{base_topic}/odometer", json.dumps({"value": odom_value}), retain=True)
                 else: log_skip("odometer")
             
@@ -278,17 +277,14 @@ class MqttHandler:
             if enabled_sensors.get("fuel_consumption", False):
                 consumption_l100km = overall_stats.get("fuel_consumption_l_100km")
                 if consumption_l100km is not None:
-                    consump_value = consumption_l100km
-                    if is_imperial and consumption_l100km > 0:
-                        mpg_factor = 282.481 if unit_system == "imperial_uk" else 235.214
-                        consump_value = mpg_factor / consumption_l100km
+                    consump_value = UnitConverter.convert_consumption(consumption_l100km, unit_system)
                     client.publish(f"{base_topic}/fuel_consumption", json.dumps({"value": consump_value}), retain=True)
                 else: log_skip("fuel_consumption")
             
             if enabled_sensors.get("total_range", False):
                 range_km = dashboard.get("total_range")
                 if range_km is not None:
-                    range_value = round(range_km * KM_TO_MI) if is_imperial else round(range_km)
+                    range_value = UnitConverter.convert_distance(range_km, unit_system, round_digits=0)
                     client.publish(f"{base_topic}/total_range", json.dumps({"value": range_value}), retain=True)
                 else: log_skip("total_range")
             
@@ -300,7 +296,7 @@ class MqttHandler:
             if enabled_sensors.get("ev_range", False):
                 ev_range_km = dashboard.get("battery_range")
                 if ev_range_km is not None:
-                    ev_range_value = round(ev_range_km * KM_TO_MI) if is_imperial else round(ev_range_km)
+                    ev_range_value = UnitConverter.convert_distance(ev_range_km, unit_system, round_digits=0)
                     client.publish(f"{base_topic}/ev_range", json.dumps({"value": ev_range_value}), retain=True)
                 else: log_skip("ev_range")
 
@@ -323,14 +319,14 @@ class MqttHandler:
             if enabled_sensors.get("highway_distance", False):
                 highway_dist_km = overall_stats.get("total_highway_distance_km")
                 if highway_dist_km is not None:
-                    dist_value = round(highway_dist_km * KM_TO_MI) if is_imperial else round(highway_dist_km)
+                    dist_value = UnitConverter.convert_distance(highway_dist_km, unit_system, round_digits=0)
                     client.publish(f"{base_topic}/highway_distance", json.dumps({"value": dist_value}), retain=True)
                 else: log_skip("highway_distance")
 
             if enabled_sensors.get("total_ev_distance", False):
                 ev_dist_km = overall_stats.get("total_ev_distance_km")
                 if ev_dist_km is not None:
-                    dist_value = round(ev_dist_km * KM_TO_MI) if is_imperial else round(ev_dist_km)
+                    dist_value = UnitConverter.convert_distance(ev_dist_km, unit_system, round_digits=0)
                     client.publish(f"{base_topic}/total_ev_distance", json.dumps({"value": dist_value}), retain=True)
                 else: log_skip("total_ev_distance")
 

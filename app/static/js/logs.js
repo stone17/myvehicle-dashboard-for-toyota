@@ -712,10 +712,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function showMessage(element, message, type = 'info') {
-        element.textContent = message;
-        element.className = `status-message ${type}`;
-        element.style.display = 'inline-block';
-        setTimeout(() => { element.style.display = 'none'; }, 5000);
+        if (window.showStatusMessage) {
+            window.showStatusMessage(element, message, type);
+        }
     }
 
     loadLogSettings();

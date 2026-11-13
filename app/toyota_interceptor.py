@@ -1,7 +1,10 @@
 import functools
 import inspect
+import logging
 from pytoyoda.controller import Controller
 from pytoyoda.api import Api
+
+_LOGGER = logging.getLogger(__name__)
 
 # Patch Api.get_trips to handle signature mismatch (e.g. unexpected 'route' keyword argument) across pytoyoda versions
 _orig_get_trips = Api.get_trips
@@ -25,8 +28,8 @@ class PatchedController(Controller):
         try:
             from app.fetcher import save_raw_response
             await save_raw_response(endpoint, response)
-        except Exception:
-            pass
+        except Exception as e:
+            _LOGGER.warning(f"Failed to save raw API response for endpoint '{endpoint}': {e}")
 
         # Intercept trips endpoint to patch missing summary keys
         if "trips" in endpoint and isinstance(response, dict) and "payload" in response:
