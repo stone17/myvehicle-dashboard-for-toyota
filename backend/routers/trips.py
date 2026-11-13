@@ -1,0 +1,279 @@
+import csv
+import datetime
+import io
+import logging
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from .. import database, time_utils
+from ..config import config_manager
+from ..units import UnitConverter
+
+_LOGGER = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/api", tags=["trips"])
+
+
+class TripCheckItem(BaseModel):
+    id: Optional[str] = None
+    start_timestamp: Optional[str] = None
+
+
+class CheckTripsRequest(BaseModel):
+    items: List[TripCheckItem]
+
+
+def _resolve_sort_column(sort_by: str, unit_system: str) -> str:
+    is_imperial = unit_system.startswith("imperial")
+    imperial_map = {
+        "distance_km": "distance_mi" if is_imperial else "distance_km",
+        "fuel_consumption_l_100km": (
+            "mpg_uk"
+            if unit_system == "imperial_uk"
+            else ("mpg" if unit_system == "imperial_us" else "fuel_consumption_l_100km")
+        ),
+        "average_speed_kmh": "average_speed_mph" if is_imperial else "average_speed_kmh",
+        "ev_distance_km": "ev_distance_mi" if is_imperial else "ev_distance_km",
+    }
+    return imperial_map.get(sort_by, sort_by)
+
+
+def _build_sort_expression(sort_by: str, sort_column_name: str, sort_direction: str, unit_system: str):
+    if sort_by == "fuel_consumption_l_100km":
+        if unit_system.startswith("imperial"):
+            if sort_direction == "desc":
+                return text(
+                    f"CASE WHEN {sort_column_name} IS NULL OR {sort_column_name} = 0 THEN 1 ELSE 0 END, {sort_column_name} DESC"
+                )
+            return text(
+                f"CASE WHEN {sort_column_name} IS NULL OR {sort_column_name} = 0 THEN 0 ELSE 1 END, {sort_column_name} ASC"
+            )
+        if sort_direction == "desc":
+            return text(
+                f"CASE WHEN {sort_column_name} IS NULL THEN 1 ELSE 0 END, {sort_column_name} ASC"
+            )
+        return text(
+            f"CASE WHEN {sort_column_name} IS NULL THEN 1 ELSE 0 END, {sort_column_name} DESC"
+        )
+
+    direction_sql = "DESC" if sort_direction == "desc" else "ASC"
+    return text(f"{sort_column_name} {direction_sql} NULLS LAST")
+
+
+# C-struct-like CSV column specification: (header_template, extractor(trip, unit_system))
+CSV_COLUMN_SPECS: List[Tuple[str, Callable[[Any, str], Any]]] = [
+    ("start_timestamp_utc", lambda t, _u: t.start_timestamp),
+    ("end_timestamp_utc", lambda t, _u: t.end_timestamp),
+    ("start_address", lambda t, _u: t.start_address),
+    ("end_address", lambda t, _u: t.end_address),
+    ("distance_{dist}", lambda t, u: UnitConverter.convert_distance(t.distance_km, u)),
+    ("consumption_{cons}", lambda t, u: UnitConverter.convert_consumption(t.fuel_consumption_l_100km, u)),
+    ("duration_seconds", lambda t, _u: t.duration_seconds),
+    ("average_speed_{speed}", lambda t, u: UnitConverter.convert_distance(t.average_speed_kmh, u)),
+    ("max_speed_{speed}", lambda t, u: UnitConverter.convert_distance(t.max_speed_kmh, u)),
+    ("ev_distance_{dist}", lambda t, u: UnitConverter.convert_distance(t.ev_distance_km, u)),
+    ("ev_duration_seconds", lambda t, _u: t.ev_duration_seconds),
+    ("score_global", lambda t, _u: t.score_global),
+    ("score_acceleration", lambda t, _u: t.score_acceleration),
+    ("score_braking", lambda t, _u: t.score_braking),
+    ("score_constant_speed", lambda t, _u: t.score_constant_speed),
+    ("night_trip", lambda t, _u: t.night_trip),
+    ("countries", lambda t, _u: ",".join(t.countries) if t.countries else ""),
+    ("overspeed_distance_{dist}", lambda t, u: UnitConverter.convert_distance(t.length_overspeed_km, u)),
+    ("overspeed_duration_seconds", lambda t, _u: t.duration_overspeed_seconds),
+    ("highway_distance_{dist}", lambda t, u: UnitConverter.convert_distance(t.length_highway_km, u)),
+    ("highway_duration_seconds", lambda t, _u: t.duration_highway_seconds),
+    ("hdc_eco_distance_{dist}", lambda t, u: UnitConverter.convert_distance(t.hdc_eco_distance_km, u)),
+    ("hdc_eco_duration_seconds", lambda t, _u: t.hdc_eco_duration_seconds),
+    ("hdc_power_distance_{dist}", lambda t, u: UnitConverter.convert_distance(t.hdc_power_distance_km, u)),
+    ("hdc_power_duration_seconds", lambda t, _u: t.hdc_power_duration_seconds),
+    ("hdc_charge_distance_{dist}", lambda t, u: UnitConverter.convert_distance(t.hdc_charge_distance_km, u)),
+    ("hdc_charge_duration_seconds", lambda t, _u: t.hdc_charge_duration_seconds),
+]
+
+
+@router.get("/trips")
+def get_trips(
+    vin: str,
+    sort_by: str = "start_timestamp",
+    sort_direction: str = "desc",
+    unit_system: str = "metric",
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    countries: Optional[str] = Query(None),
+    db: Session = Depends(database.get_db),
+):
+    """Returns imported trips for a vehicle with sorting, date, and country filtering."""
+    valid_sort_columns = {c.name for c in database.Trip.__table__.columns}
+    if sort_by not in valid_sort_columns:
+        raise HTTPException(status_code=400, detail="Invalid sort_by parameter.")
+
+    sort_column_name = _resolve_sort_column(sort_by, unit_system)
+    sort_expression = _build_sort_expression(
+        sort_by, sort_column_name, sort_direction, unit_system
+    )
+
+    try:
+        query = database.db_manager.build_filtered_trips_query(
+            db=db,
+            vin=vin,
+            start_date=start_date,
+            end_date=end_date,
+            countries=countries,
+            config_mgr=config_manager,
+        )
+    except ValueError as e:
+        _LOGGER.warning(f"Invalid trip filter query parameter: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
+
+    trips = query.order_by(sort_expression).all()
+
+    trip_dicts = []
+    for trip in trips:
+        trip_dict = {
+            c.name: getattr(trip, c.name)
+            for c in trip.__table__.columns
+            if c.name != "route"
+        }
+        trip_dict["start_timestamp"] = time_utils.convert_utc_to_local_aware(
+            trip.start_timestamp, config_manager
+        )
+        trip_dict["end_timestamp"] = time_utils.convert_utc_to_local_aware(
+            trip.end_timestamp, config_manager
+        )
+        trip_dicts.append(trip_dict)
+
+    if unit_system.startswith("imperial"):
+        for trip in trip_dicts:
+            if trip.get("distance_km") is not None:
+                trip["distance_mi"] = UnitConverter.km_to_mi(trip["distance_km"])
+            if trip.get("ev_distance_km") is not None:
+                trip["ev_distance_mi"] = UnitConverter.km_to_mi(trip["ev_distance_km"])
+            if trip.get("average_speed_kmh") is not None:
+                trip["average_speed_mph"] = UnitConverter.km_to_mi(trip["average_speed_kmh"])
+
+            fuel_l100km = trip.get("fuel_consumption_l_100km")
+            trip["mpg"] = UnitConverter.l100km_to_mpg_us(fuel_l100km)
+            trip["mpg_uk"] = UnitConverter.l100km_to_mpg_uk(fuel_l100km)
+
+    return trip_dicts
+
+
+@router.post("/raw_responses/check_trips")
+def check_trips_exist(
+    request: CheckTripsRequest, db: Session = Depends(database.get_db)
+):
+    """Checks whether archived raw-response trips exist in the SQLite database."""
+    ids_to_check = [item.id for item in request.items if item.id]
+    timestamps_to_check = []
+    parsed_by_raw_ts: Dict[str, Optional[datetime.datetime]] = {}
+
+    for item in request.items:
+        if item.start_timestamp:
+            dt = time_utils.parse_iso_to_naive_utc(item.start_timestamp)
+            parsed_by_raw_ts[item.start_timestamp] = dt
+            if dt:
+                timestamps_to_check.append(dt)
+
+    existing_ids = set()
+    if ids_to_check:
+        results = (
+            db.query(database.Trip.api_id)
+            .filter(database.Trip.api_id.in_(ids_to_check))
+            .all()
+        )
+        existing_ids = {r[0] for r in results if r[0]}
+
+    existing_timestamps = set()
+    if timestamps_to_check:
+        results = (
+            db.query(database.Trip.start_timestamp)
+            .filter(database.Trip.start_timestamp.in_(timestamps_to_check))
+            .all()
+        )
+        existing_timestamps = {r[0] for r in results if r[0]}
+
+    response_map: Dict[str, bool] = {}
+    for item in request.items:
+        exists = False
+        if item.id and item.id in existing_ids:
+            exists = True
+        elif item.start_timestamp:
+            dt = parsed_by_raw_ts.get(item.start_timestamp)
+            if dt and dt in existing_timestamps:
+                exists = True
+
+        key = item.id if item.id else item.start_timestamp
+        if key:
+            response_map[key] = exists
+
+    return response_map
+
+
+@router.get("/trips/{trip_id}/route")
+def get_trip_route(trip_id: int, db: Session = Depends(database.get_db)):
+    """Fetches GPS route coordinates for a single trip."""
+    trip = db.query(database.Trip.route).filter(database.Trip.id == trip_id).first()
+    if not trip:
+        raise HTTPException(status_code=404, detail="Trip not found")
+    return {"route": trip.route}
+
+
+@router.get("/export/trips.csv")
+def export_trips_to_csv(
+    vin: str,
+    unit_system: str = "metric",
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    countries: Optional[str] = Query(None),
+    db: Session = Depends(database.get_db),
+):
+    """Exports the filtered list of trips to a semicolon-delimited CSV file."""
+    try:
+        query = database.db_manager.build_filtered_trips_query(
+            db=db,
+            vin=vin,
+            start_date=start_date,
+            end_date=end_date,
+            countries=countries,
+            config_mgr=config_manager,
+        )
+    except ValueError as e:
+        _LOGGER.warning(f"Invalid CSV export filter parameter: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
+
+    trips = query.order_by(database.Trip.start_timestamp.desc()).all()
+
+    output = io.StringIO()
+    writer = csv.writer(output, delimiter=";")
+
+    is_imperial = unit_system.startswith("imperial")
+    unit_tokens = {
+        "dist": "mi" if is_imperial else "km",
+        "speed": "mph" if is_imperial else "kmh",
+        "cons": (
+            f"mpg_{'uk' if unit_system == 'imperial_uk' else 'us'}"
+            if is_imperial
+            else "l_100km"
+        ),
+    }
+
+    headers = [tpl.format(**unit_tokens) for tpl, _ in CSV_COLUMN_SPECS]
+    writer.writerow(headers)
+
+    for trip in trips:
+        writer.writerow([extractor(trip, unit_system) for _, extractor in CSV_COLUMN_SPECS])
+
+    output.seek(0)
+    return StreamingResponse(
+        output,
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": f"attachment; filename=trips_export_{vin}_{datetime.date.today()}.csv"
+        },
+    )

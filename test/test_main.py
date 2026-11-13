@@ -1,14 +1,31 @@
-# tests/test_main.py
+import asyncio
+import logging
+from unittest.mock import AsyncMock, MagicMock, patch
+
 import pytest
-from unittest.mock import patch, AsyncMock
 import yaml
 
+
 @pytest.mark.asyncio
-async def test_read_root(client):
-    """Tests if the main page loads successfully."""
-    response = await client.get("/")
+@pytest.mark.parametrize("route", ["/", "/trips", "/logs", "/settings", "/notifications"])
+async def test_frontend_pages_render(client, route):
+    """Tests that all frontend HTML pages render cleanly from frontend/templates."""
+    response = await client.get(route)
     assert response.status_code == 200
     assert "MyVehicle Dashboard" in response.text
+
+
+@pytest.mark.asyncio
+async def test_static_assets_mounted(client):
+    """Tests that frontend static JS/CSS assets are served from frontend/static."""
+    js_resp = await client.get("/static/js/apiClient.js")
+    assert js_resp.status_code == 200
+    assert "class ApiClient" in js_resp.text
+
+    css_resp = await client.get("/static/css/variables.css")
+    assert css_resp.status_code == 200
+    assert "--bg-color" in css_resp.text
+
 
 @pytest.mark.asyncio
 async def test_get_config(client):
@@ -19,32 +36,28 @@ async def test_get_config(client):
     assert "web_server" in config
     assert "polling" in config["web_server"]
 
+
 @pytest.mark.asyncio
 async def test_force_poll_mocked(client):
     """Tests the force_poll endpoint by mocking the actual fetcher."""
-    # We patch 'app.fetcher.run_fetch_cycle' to avoid real API calls.
-    # The patch is an AsyncMock because the original function is async.
-    with patch("app.fetcher.run_fetch_cycle", new_callable=AsyncMock) as mock_fetch:
-        # We can define a return value for our mock if needed.
+    with patch("backend.fetcher.run_fetch_cycle", new_callable=AsyncMock) as mock_fetch:
         mock_fetch.return_value = [{"vin": "TESTVIN123"}]
 
         response = await client.post("/api/force_poll")
-        
+
         assert response.status_code == 200
         assert response.json() == {"message": "Data poll completed successfully."}
         mock_fetch.assert_awaited_once()
 
+
 @pytest.mark.asyncio
 async def test_update_config(client, test_data_dir):
-    """
-    Tests updating the configuration via the API.
-    Uses the test_data_dir fixture to ensure file operations are isolated.
-    """
+    """Tests updating the configuration via the API."""
     new_settings = {
         "web_server": {
             "polling": {
                 "mode": "fixed_time",
-                "fixed_time": "10:00"
+                "fixed_time": "10:00",
             }
         }
     }
@@ -52,14 +65,13 @@ async def test_update_config(client, test_data_dir):
     assert response.status_code == 200
     assert response.json() == {"message": "Settings saved successfully."}
 
-    # Verify the config was reloaded into memory
-    from app.config import config_manager
+    from backend.config import config_manager
+
     assert config_manager.settings["web_server"]["polling"]["mode"] == "fixed_time"
 
-    # Verify the user_config.yaml file was written correctly
     user_config_path = test_data_dir / "user_config.yaml"
     assert user_config_path.exists()
-    with open(user_config_path, 'r') as f:
+    with open(user_config_path, "r") as f:
         saved_config = yaml.safe_load(f)
     assert saved_config["web_server"]["polling"]["mode"] == "fixed_time"
 
@@ -67,21 +79,19 @@ async def test_update_config(client, test_data_dir):
 @pytest.mark.asyncio
 async def test_log_stream_per_client_subscribers():
     """Tests that logs only queue when subscribers are connected and clean up on disconnect."""
-    import asyncio
-    import logging
-    from unittest.mock import MagicMock
-    import app.main as main_mod
+    from backend.logging_config import log_stream_broker
 
-    main_mod.log_subscribers.clear()
-    main_mod.update_log_history_size(50)
-    assert main_mod.log_history.maxlen == 50
+    log_stream_broker.subscribers.clear()
+    log_stream_broker.update_history_size(50)
+    assert log_stream_broker.history.maxlen == 50
 
-    # Emit log with no subscribers connected -> should only update log_history
     logging.getLogger("test_logger").info("Test log without subscribers")
-    assert any("Test log without subscribers" in item["message"] for item in main_mod.log_history)
-    assert len(main_mod.log_subscribers) == 0
+    assert any(
+        "Test log without subscribers" in item["message"]
+        for item in log_stream_broker.history
+    )
+    assert len(log_stream_broker.subscribers) == 0
 
-    # Simulate a connected SSE client
     mock_request = MagicMock()
     disconnected = False
 
@@ -90,20 +100,18 @@ async def test_log_stream_per_client_subscribers():
 
     mock_request.is_disconnected = is_disconnected
 
-    gen = main_mod.log_stream_generator(mock_request)
+    gen = log_stream_broker.stream(mock_request)
     first_chunk = await gen.__anext__()
     assert first_chunk.startswith("event: history\n")
-    assert len(main_mod.log_subscribers) == 1
+    assert len(log_stream_broker.subscribers) == 1
 
-    # Emit a live log while subscriber is active
     logging.getLogger("test_logger").warning("Live streamed warning")
-    await asyncio.sleep(0)  # Let call_soon_threadsafe callback run
+    await asyncio.sleep(0)
 
     second_chunk = await gen.__anext__()
     assert second_chunk.startswith("event: message\n")
     assert "Live streamed warning" in second_chunk
 
-    # Disconnect client and ensure subscriber is removed
     disconnected = True
     await gen.aclose()
-    assert len(main_mod.log_subscribers) == 0
+    assert len(log_stream_broker.subscribers) == 0

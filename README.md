@@ -117,7 +117,7 @@ docker compose up -d --build
 
 4.  **Run the application:**
     ```bash
-    uvicorn app.main:app --reload
+    uvicorn backend.main:app --reload
     ```
 
 5.  **Access the Dashboard** at `http://localhost:8000` and complete the first-time setup as described in the Docker instructions.

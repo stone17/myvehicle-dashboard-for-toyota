@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+{% set active_page = 'trips' %}
+
+{% block title %}Trip History - MyVehicle Dashboard{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="/static/css/trips.css?v={{ cache_buster }}">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="page-layout">
+    <div class="controls-container">
+        <div class="collapsible-panel">
+            <div class="collapsible-header">
+                <h3 data-i18n="trips.options_filters">Options &amp; Filters <span id="trip-count-display" class="trip-count-badge"></span><span id="filter-status-indicator" class="filter-indicator"></span></h3>
+                <span class="toggle-indicator">&#9660;</span>
+            </div>
+            <div class="collapsible-content">
+                <div class="form-row">
+                    <div class="form-group hidden" id="vehicle-selector-group">
+                        <label for="global-vehicle-select" data-i18n="trips.select_vehicle">Vehicle:</label>
+                        <select id="global-vehicle-select" class="vehicle-select"></select>
+                    </div>
+                    <div class="form-group">
+                        <label for="period-select">Display Period:</label>
+                        <select id="period-select">
+                            <option value="7">Last 7 Days</option>
+                            <option value="30" selected>Last 30 Days</option>
+                            <option value="90">Last 90 Days</option>
+                            <option value="365" data-i18n="trips.last_year">Last Year</option>
+                            <option value="all" data-i18n="trips.all_time">All Time</option>
+                            <option value="custom">Custom Range</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="from-date-input">From Date:</label>
+                        <input type="date" id="from-date-input">
+                    </div>
+                    <div class="form-group">
+                        <label for="to-date-input">To Date:</label>
+                        <input type="date" id="to-date-input">
+                    </div>
+                </div>
+
+                <div class="filter-columns">
+                    <div class="form-group">
+                        <h4 data-i18n="trips.analysis_tools">Analysis Tools</h4>
+                        <div class="tool-group">
+                            <h5 data-i18n="trips.filter_area">Filter by Area (Map)</h5>
+                            <div class="area-filter-buttons vertical-buttons">
+                                <button id="filter-area-btn" class="small-btn btn-info"><span data-i18n="trips.area_start_end">Area (Start/End)</span></button>
+                                <button id="filter-start-area-btn" class="small-btn btn-success"><span data-i18n="trips.start_area">Start Area</span></button>
+                                <button id="filter-end-area-btn" class="small-btn btn-primary"><span data-i18n="trips.end_area">End Area</span></button>
+                                <button id="clear-map-filter-btn" class="small-btn btn-danger hidden"><span data-i18n="trips.clear_map_filter">Clear Map Filter</span></button>
+                            </div>
+                            <div id="active-filters-display" class="active-filters-text"></div>
+                        </div>
+                        <div class="tool-group">
+                            <h5 data-i18n="trips.visualization">Visualization</h5>
+                            <div class="area-filter-buttons">
+                                <button id="show-heatmap-btn" class="small-btn btn-warning"><span data-i18n="trips.show_heatmap">Show Heatmap</span></button>
+                                <button id="export-csv-btn" class="small-btn btn-export"><span data-i18n="trips.export_csv">Export to CSV</span></button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <h4 data-i18n="trips.filter_by_country">Filter by Country</h4>
+                        <select id="country-select" multiple></select>
+                    </div>
+                </div>
+
+                <div class="form-group view-options">
+                    <h4 data-i18n="trips.visible_columns">Visible Columns</h4>
+                    <div id="column-selector">
+                        <label><input type="checkbox" data-column="start-time" checked> <span data-i18n="trips.cols.start_time">Start Time</span></label>
+                        <label><input type="checkbox" data-column="end-time" checked> <span data-i18n="trips.cols.end_time">End Time</span></label>
+                        <label><input type="checkbox" data-column="distance" checked> <span data-i18n="trips.cols.distance">Distance</span></label>
+                        <label><input type="checkbox" data-column="consumption" checked> <span data-i18n="trips.cols.consumption">Consumption</span></label>
+                        <label><input type="checkbox" data-column="start-address" checked> <span data-i18n="trips.cols.start_address">Start Address</span></label>
+                        <label><input type="checkbox" data-column="end-address" checked> <span data-i18n="trips.cols.end_address">End Address</span></label>
+                        <label><input type="checkbox" data-column="duration"> <span data-i18n="trips.cols.duration">Duration</span></label>
+                        <label><input type="checkbox" data-column="avg-speed"> <span data-i18n="trips.cols.avg_speed">Avg. Speed</span></label>
+                        <label><input type="checkbox" data-column="max-speed"> <span data-i18n="trips.cols.max_speed">Max Speed</span></label>
+                        <label><input type="checkbox" data-column="score-global"> <span data-i18n="trips.cols.score_global">Score (Global)</span></label>
+                        <label><input type="checkbox" data-column="night-trip"> <span data-i18n="trips.cols.night_trip">Night Trip</span></label>
+                        <label><input type="checkbox" data-column="countries"> <span data-i18n="trips.cols.countries">Countries</span></label>
+                        <hr class="column-selector-divider">
+                        <label><input type="checkbox" data-column="overspeed-dist"> <span data-i18n="trips.cols.overspeed_dist">Overspeed Dist.</span></label>
+                        <label><input type="checkbox" data-column="overspeed-dur"> <span data-i18n="trips.cols.overspeed_dur">Overspeed Dur.</span></label>
+                        <label><input type="checkbox" data-column="highway-dist"> <span data-i18n="trips.cols.highway_dist">Highway Dist.</span></label>
+                        <label><input type="checkbox" data-column="highway-dur"> <span data-i18n="trips.cols.highway_dur">Highway Dur.</span></label>
+                        <hr class="column-selector-divider">
+                        <label><input type="checkbox" data-column="score-accel"> <span data-i18n="trips.cols.score_accel">Score (Accel)</span></label>
+                        <label><input type="checkbox" data-column="score-brake"> <span data-i18n="trips.cols.score_brake">Score (Brake)</span></label>
+                        <label><input type="checkbox" data-column="score-const"> <span data-i18n="trips.cols.score_const">Score (Const. Spd)</span></label>
+                        <hr class="column-selector-divider">
+                        <label><input type="checkbox" data-column="ev-dist"> <span data-i18n="trips.cols.ev_dist">EV Dist.</span></label>
+                        <label><input type="checkbox" data-column="ev-dur"> <span data-i18n="trips.cols.ev_dur">EV Dur.</span></label>
+                        <label><input type="checkbox" data-column="hdc-eco-dist"> <span data-i18n="trips.cols.hdc_eco_dist">Eco Dist.</span></label>
+                        <label><input type="checkbox" data-column="hdc-eco-dur"> <span data-i18n="trips.cols.hdc_eco_dur">Eco Dur.</span></label>
+                        <label><input type="checkbox" data-column="hdc-pwr-dist"> <span data-i18n="trips.cols.hdc_pwr_dist">Power Dist.</span></label>
+                        <label><input type="checkbox" data-column="hdc-pwr-dur"> <span data-i18n="trips.cols.hdc_pwr_dur">Power Dur.</span></label>
+                        <label><input type="checkbox" data-column="hdc-chg-dist"> <span data-i18n="trips.cols.hdc_chg_dist">Charge Dist.</span></label>
+                        <label><input type="checkbox" data-column="hdc-chg-dur"> <span data-i18n="trips.cols.hdc_chg_dur">Charge Dur.</span></label>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="collapsible-panel">
+            <div class="collapsible-header">
+                <h3 data-i18n="trips.backfill">Backfill Trip History</h3>
+                <span class="toggle-indicator">&#9660;</span>
+            </div>
+            <div class="collapsible-content">
+                <p class="subtle-description">Fetch trip summaries from the Toyota API for the selected vehicle.</p>
+                <div class="backfill-buttons">
+                    <button data-period="week" data-i18n="trips.fetch_week">Fetch Last Week</button>
+                    <button data-period="month" data-i18n="trips.fetch_month">Fetch Last Month</button>
+                    <button data-period="year">Fetch Last Year</button>
+                    <button data-period="all">Fetch All (can be slow)</button>
+                </div>
+                <p id="backfill-status-message" class="status-message"></p>
+            </div>
+        </div>
+    </div>
+
+    <main class="main-content">
+        <div id="geocode-progress-container">
+            <p>Geocoding in progress...</p>
+            <progress id="geocode-progress-bar" max="100" value="0"></progress>
+            <span id="geocode-progress-text"></span>
+        </div>
+        <p class="scroll-hint">Click a trip to see the map. The trip list is scrollable. Drag column headers to reorder.</p>
+        <div class="trips-layout">
+            <div class="trips-list-container">
+                <table>
+                    <thead id="trip-table-headers">
+                        <tr id="trip-table-header-row">
+                            <th class="sortable" data-column="start-time" data-sort="start_timestamp"><span data-i18n="trips.headers.start_time">Start Time</span><span class="sort-indicator"></span></th>
+                            <th data-column="end-time"><span data-i18n="trips.headers.end_time">End Time</span></th>
+                            <th class="sortable" data-column="distance" data-sort="distance_km"><span data-i18n="trips.headers.distance">Distance</span><span class="sort-indicator"></span><br><span class="unit" data-unit-type="distance">km</span></th>
+                            <th class="sortable" data-column="consumption" data-sort="fuel_consumption_l_100km"><span data-i18n="trips.headers.consumption">Consumption</span><span class="sort-indicator"></span><br><span class="unit" data-unit-type="consumption">L/100km</span></th>
+                            <th data-column="start-address"><span data-i18n="trips.headers.start_address">Start Address</span></th>
+                            <th data-column="end-address"><span data-i18n="trips.headers.end_address">End Address</span></th>
+                            <th class="sortable" data-column="duration" data-sort="duration_seconds"><span data-i18n="trips.headers.duration">Duration</span><span class="sort-indicator"></span></th>
+                            <th class="sortable" data-column="avg-speed" data-sort="average_speed_kmh"><span data-i18n="trips.headers.avg_speed">Avg. Speed</span><span class="sort-indicator"></span><br><span class="unit" data-unit-type="speed"></span></th>
+                            <th class="sortable" data-column="max-speed" data-sort="max_speed_kmh"><span data-i18n="trips.headers.max_speed">Max Speed</span><span class="sort-indicator"></span><br><span class="unit" data-unit-type="speed">km/h</span></th>
+                            <th class="sortable" data-column="score-global" data-sort="score_global"><span data-i18n="trips.headers.score_global">Score</span><span class="sort-indicator"></span></th>
+                            <th class="sortable" data-column="night-trip" data-sort="night_trip"><span data-i18n="trips.headers.night_trip">Night Trip</span><span class="sort-indicator"></span></th>
+                            <th data-column="countries"><span data-i18n="trips.headers.countries">Countries</span></th>
+                            <th class="sortable" data-column="overspeed-dist" data-sort="length_overspeed_km"><span data-i18n="trips.headers.overspeed_dist">Overspeed Dist.</span><span class="sort-indicator"></span><br><span class="unit" data-unit-type="distance">km</span></th>
+                            <th class="sortable" data-column="overspeed-dur" data-sort="duration_overspeed_seconds"><span data-i18n="trips.headers.overspeed_dur">Overspeed Dur.</span><span class="sort-indicator"></span></th>
+                            <th class="sortable" data-column="highway-dist" data-sort="length_highway_km"><span data-i18n="trips.headers.highway_dist">Highway Dist.</span><span class="sort-indicator"></span><br><span class="unit" data-unit-type="distance">km</span></th>
+                            <th class="sortable" data-column="highway-dur" data-sort="duration_highway_seconds"><span data-i18n="trips.headers.highway_dur">Highway Dur.</span><span class="sort-indicator"></span></th>
+                            <th class="sortable" data-column="score-accel" data-sort="score_acceleration"><span data-i18n="trips.headers.score_accel">Score (Accel)</span><span class="sort-indicator"></span></th>
+                            <th class="sortable" data-column="score-brake" data-sort="score_braking"><span data-i18n="trips.headers.score_brake">Score (Brake)</span><span class="sort-indicator"></span></th>
+                            <th class="sortable" data-column="score-const" data-sort="score_constant_speed"><span data-i18n="trips.headers.score_const">Score (Const.)</span><span class="sort-indicator"></span></th>
+                            <th class="sortable" data-column="ev-dist" data-sort="ev_distance_km"><span data-i18n="trips.headers.ev_dist">EV Dist.</span><span class="sort-indicator"></span><br><span class="unit" data-unit-type="distance">km</span></th>
+                            <th class="sortable" data-column="ev-dur" data-sort="ev_duration_seconds"><span data-i18n="trips.headers.ev_dur">EV Dur.</span><span class="sort-indicator"></span></th>
+                            <th class="sortable" data-column="hdc-eco-dist" data-sort="hdc_eco_distance_km"><span data-i18n="trips.headers.hdc_eco_dist">Eco Dist.</span><span class="sort-indicator"></span><br><span class="unit" data-unit-type="distance">km</span></th>
+                            <th class="sortable" data-column="hdc-eco-dur" data-sort="hdc_eco_duration_seconds"><span data-i18n="trips.headers.hdc_eco_dur">Eco Dur.</span><span class="sort-indicator"></span></th>
+                            <th class="sortable" data-column="hdc-pwr-dist" data-sort="hdc_power_distance_km"><span data-i18n="trips.headers.hdc_pwr_dist">Power Dist.</span><span class="sort-indicator"></span><br><span class="unit" data-unit-type="distance">km</span></th>
+                            <th class="sortable" data-column="hdc-pwr-dur" data-sort="hdc_power_duration_seconds"><span data-i18n="trips.headers.hdc_pwr_dur">Power Dur.</span><span class="sort-indicator"></span></th>
+                            <th class="sortable" data-column="hdc-chg-dist" data-sort="hdc_charge_distance_km"><span data-i18n="trips.headers.hdc_chg_dist">Charge Dist.</span><span class="sort-indicator"></span><br><span class="unit" data-unit-type="distance">km</span></th>
+                            <th class="sortable" data-column="hdc-chg-dur" data-sort="hdc_charge_duration_seconds"><span data-i18n="trips.headers.hdc_chg_dur">Charge Dur.</span><span class="sort-indicator"></span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="trips-table-body"></tbody>
+                </table>
+            </div>
+            <div id="map-panel">
+                <div id="map-panel-wrapper">
+                    <div id="map-panel-header">
+                        <h3 id="map-panel-title">Trip Map</h3>
+                        <div class="map-header-controls">
+                            <button id="prev-trip-btn" class="map-nav-btn">&larr; Prev</button>
+                            <button id="next-trip-btn" class="map-nav-btn">Next &rarr;</button>
+                            <button id="close-map-panel-btn">&times;</button>
+                        </div>
+                        <div id="map-trip-stats"></div>
+                    </div>
+                    <div id="map-panel-content">
+                        <div id="map"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+</div>
+
+<div id="heatmap-overlay">
+    <div id="heatmap-overlay-content">
+        <div id="heatmap-overlay-header">
+            <h3 id="heatmap-title">Trips Heatmap</h3>
+            <button id="close-heatmap-btn">&times;</button>
+        </div>
+        <div id="heatmap-map"></div>
+        <div id="heatmap-loading">Loading Route Data...</div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/mapUtils.js?v={{ cache_buster }}"></script>
+<script src="/static/js/tripsMap.js?v={{ cache_buster }}"></script>
+<script src="/static/js/tripsTable.js?v={{ cache_buster }}"></script>
+<script src="/static/js/trips.js?v={{ cache_buster }}"></script>
+{% endblock %}

@@ -1,0 +1,432 @@
+/* --- Trips Page (trips.html) --- */
+.controls-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    margin-bottom: 20px;
+    align-items: flex-start;
+}
+
+.trip-count-badge {
+    font-weight: normal;
+    font-size: 0.9em;
+    margin-left: 8px;
+}
+
+.collapsible-content .form-group {
+    margin-bottom: 15px;
+}
+
+.collapsible-content .form-group label {
+    font-weight: bold;
+    margin-bottom: 5px;
+    display: block;
+}
+
+.collapsible-content .form-group select,
+.collapsible-content .form-group input[type="date"] {
+    width: 100%;
+    padding: 8px;
+    font-size: 1em;
+    box-sizing: border-box;
+}
+
+.form-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+}
+
+.form-row .form-group {
+    flex: 1 1 200px;
+    margin-bottom: 0;
+}
+
+#column-selector {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    padding: 10px;
+    background-color: var(--panel-bg);
+    border-radius: 4px;
+}
+
+#column-selector label {
+    margin-bottom: 0;
+    font-weight: normal;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.column-selector-divider {
+    grid-column: 1 / -1;
+    border: none;
+    border-top: 1px solid var(--border-color);
+    margin: 5px 0;
+}
+
+.backfill-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.backfill-buttons button {
+    flex: 1 1 auto;
+}
+
+.subtle-description {
+    font-size: 0.9em;
+    color: var(--text-very-subtle);
+}
+
+.collapsible-content h4 {
+    margin-top: 20px;
+    margin-bottom: 10px;
+}
+
+.collapsible-content h5 {
+    margin-top: 0;
+    margin-bottom: 8px;
+    color: var(--text-very-subtle);
+    font-weight: 600;
+}
+
+.tool-group {
+    margin-top: 15px;
+}
+
+.area-filter-buttons {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.active-filters-text {
+    font-size: 0.8em;
+    color: var(--text-very-subtle);
+    margin-top: 10px;
+    min-height: 1.2em;
+}
+
+#country-select {
+    min-height: 150px;
+}
+
+.main-content {
+    min-width: 0;
+}
+
+#geocode-progress-container {
+    display: none;
+    margin-bottom: 15px;
+}
+
+#geocode-progress-container.visible {
+    display: block;
+}
+
+.scroll-hint {
+    text-align: center;
+    color: var(--text-subtle);
+    font-style: italic;
+    margin-bottom: 15px;
+}
+
+.trips-layout {
+    display: flex;
+    gap: 20px;
+    align-items: flex-start;
+}
+
+.trips-list-container {
+    flex: 1 1 60%;
+    max-height: 70vh;
+    overflow-y: auto;
+    border-radius: 8px;
+    box-shadow: var(--card-shadow);
+    background: var(--card-bg);
+}
+
+.trips-list-container table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.trips-list-container th {
+    background-color: var(--bg-color);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    padding: 12px 15px;
+    text-align: left;
+    font-weight: 600;
+    font-size: 0.85em;
+    color: var(--text-color);
+    text-transform: uppercase;
+    border-bottom: 2px solid var(--accent-color);
+    vertical-align: middle;
+}
+
+.trips-list-container td {
+    padding: 12px 15px;
+    border-bottom: 1px solid var(--border-color);
+    text-align: left;
+    color: var(--text-color);
+    vertical-align: middle;
+}
+
+.trips-list-container td[data-column="start-address"],
+.trips-list-container td[data-column="end-address"] {
+    font-size: 0.9em;
+    color: var(--text-subtle);
+    line-height: 1.3;
+}
+
+.trips-list-container th.sortable {
+    cursor: pointer;
+}
+
+.trips-list-container th.sortable:hover {
+    background-color: var(--nav-hover);
+}
+
+.trips-list-container .unit {
+    font-size: 0.8em;
+    color: var(--text-very-subtle);
+    font-weight: normal;
+    text-transform: none;
+}
+
+.trips-list-container tr:nth-child(even) {
+    background-color: var(--table-stripe-bg);
+}
+
+.trips-list-container tr.summary-row {
+    font-weight: bold;
+    background-color: var(--panel-bg);
+}
+
+.trips-list-container tbody tr:hover {
+    background-color: var(--nav-hover);
+    cursor: pointer;
+}
+
+.filter-indicator {
+    color: var(--success-text);
+    font-size: 0.8em;
+    margin-left: 8px;
+    font-weight: normal;
+    display: none;
+}
+
+.filter-indicator.visible {
+    display: inline;
+}
+
+#map-panel {
+    flex: 1 1 40%;
+    position: sticky;
+    top: 20px;
+    display: none;
+}
+
+#map-panel.visible {
+    display: block;
+}
+
+#map-panel-wrapper {
+    background: var(--card-bg);
+    border-radius: 8px;
+    box-shadow: var(--card-shadow);
+    overflow: hidden;
+}
+
+#map-panel-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 15px;
+    background-color: var(--card-bg);
+    border-bottom: 1px solid var(--border-color);
+}
+
+#map-panel-title {
+    margin: 0;
+    color: var(--accent-color);
+    font-size: 1.1em;
+}
+
+.map-title-stats {
+    font-size: 0.8em;
+    color: var(--text-subtle);
+    font-weight: normal;
+    margin-left: 8px;
+    white-space: nowrap;
+}
+
+.map-header-controls {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+#close-map-panel-btn {
+    background: none;
+    border: none;
+    font-size: 1.5em;
+    cursor: pointer;
+    color: var(--text-very-subtle);
+}
+
+#map {
+    width: 100%;
+    height: 500px;
+    border: none;
+}
+
+#map-trip-stats {
+    display: none;
+}
+
+.leaflet-draw-toolbar a {
+    background-image: none !important;
+    background-repeat: no-repeat !important;
+}
+
+#heatmap-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.8);
+    z-index: 2000;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    box-sizing: border-box;
+}
+
+#heatmap-overlay.visible {
+    display: flex;
+}
+
+#heatmap-overlay-content {
+    width: 95%;
+    height: 95%;
+    background: var(--card-bg);
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+}
+
+#heatmap-overlay-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 15px;
+    background-color: var(--card-bg);
+    border-bottom: 1px solid var(--border-color);
+}
+
+#heatmap-title {
+    margin: 0;
+    color: var(--accent-color);
+    font-size: 1.2em;
+}
+
+#close-heatmap-btn {
+    background: none;
+    border: none;
+    font-size: 1.8em;
+    cursor: pointer;
+    color: var(--text-very-subtle);
+}
+
+#heatmap-map {
+    flex-grow: 1;
+}
+
+#heatmap-loading {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: var(--header-text);
+    font-size: 1.5em;
+    display: none;
+    z-index: 2005;
+}
+
+#heatmap-loading.visible {
+    display: block;
+}
+
+.filter-columns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    align-items: flex-start;
+}
+
+.filter-columns > .form-group {
+    flex: 1 1 250px;
+    margin-bottom: 0;
+}
+
+.vertical-buttons {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.vertical-buttons > button {
+    margin-bottom: 5px;
+}
+
+@media (max-width: 1024px) {
+    .trips-layout {
+        flex-direction: column;
+    }
+    #map-panel.is-overlay.visible {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.7);
+        z-index: 1000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 15px;
+        box-sizing: border-box;
+    }
+    .is-overlay #map-panel-wrapper {
+        width: 100%;
+        max-width: 800px;
+        height: 90vh;
+        height: 90dvh;
+        max-height: 700px;
+        display: flex;
+        flex-direction: column;
+    }
+    .is-overlay #map-panel-content {
+        flex: 1 1 auto;
+        min-height: 0;
+        position: relative;
+        width: 100%;
+    }
+    .is-overlay #map {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 100%;
+        width: 100%;
+    }
+}

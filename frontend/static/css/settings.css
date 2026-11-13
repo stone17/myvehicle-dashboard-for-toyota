@@ -1,0 +1,94 @@
+/* --- Settings Page (settings.html) --- */
+.settings-main {
+    max-width: 850px;
+    margin: 0 auto;
+}
+
+.settings-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 20px;
+}
+
+.settings-section {
+    padding: 20px;
+    margin-bottom: 20px;
+}
+
+.settings-section h2 {
+    margin-top: 0;
+    color: var(--accent-color);
+    border-bottom: 2px solid var(--border-color);
+    padding-bottom: 10px;
+}
+
+.form-group {
+    margin-bottom: 15px;
+}
+
+.form-group label {
+    display: block;
+    margin-bottom: 5px;
+    font-weight: bold;
+}
+
+.form-group input[type="text"],
+.form-group input[type="password"],
+.form-group input[type="number"],
+.form-group input[type="time"],
+.form-group input[type="file"],
+.form-group select {
+    width: 100%;
+    padding: 8px;
+    box-sizing: border-box;
+    max-width: 450px;
+}
+
+.form-group p {
+    font-size: 0.9em;
+    color: var(--text-very-subtle);
+    margin-top: 5px;
+}
+
+.sensor-selection-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 8px;
+}
+
+.sensor-selection-grid label {
+    font-weight: normal;
+    margin-bottom: 0;
+}
+
+.form-buttons {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+}
+
+.section-divider {
+    margin: 20px 0;
+    border: 0;
+    border-top: 1px solid var(--border-color);
+}
+
+.coord-row {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.coord-row .form-group {
+    flex: 1;
+    margin-bottom: 0;
+}
+
+#geocoding-map {
+    height: 300px;
+    margin-top: 15px;
+    border-radius: 4px;
+    border: 1px solid var(--border-color);
+    z-index: 1;
+}

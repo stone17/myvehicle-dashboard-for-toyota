@@ -1,0 +1,70 @@
+/* --- Notifications Page (notifications.html) --- */
+.notifications-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.notifications-list li {
+    padding: 15px;
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.notifications-list li:first-child {
+    border-top: 1px solid var(--border-color);
+}
+
+.notification-badge {
+    background-color: var(--success-text);
+    color: var(--header-text);
+    padding: 4px 8px;
+    border-radius: 10px;
+    font-size: 0.8em;
+    font-weight: bold;
+    align-self: center;
+}
+
+.notification-message {
+    font-weight: bold;
+}
+
+.notification-time {
+    font-size: 0.85em;
+    color: var(--text-subtle);
+    margin-top: 4px;
+}
+
+.scrollable-panel-content {
+    max-height: 65vh;
+    overflow-y: auto;
+}
+
+.service-history-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.service-history-table th,
+.service-history-table td {
+    padding: 8px;
+    border-bottom: 1px solid var(--border-color);
+    text-align: left;
+}
+
+.service-history-table th {
+    font-size: 0.9em;
+    color: var(--text-very-subtle);
+}
+
+#service-history-placeholder {
+    text-align: center;
+    color: var(--text-subtle);
+    padding: 20px 0;
+}
+
+#service-history-placeholder.error-text {
+    color: var(--error-text);
+}

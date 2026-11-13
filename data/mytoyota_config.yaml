@@ -1,4 +1,6 @@
-logging_level: DEBUG
+logging:
+  levels:
+    app: INFO
 api_retries: 5
 api_retry_delay_seconds: 20
 web_server:
