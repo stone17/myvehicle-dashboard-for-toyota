@@ -35,6 +35,13 @@ async def read_trips(request: Request):
     )
 
 
+@router.get("/analytics", response_class=HTMLResponse)
+async def read_analytics_page(request: Request):
+    return templates.TemplateResponse(
+        request=request, name="analytics.html", context={"cache_buster": get_cache_buster()}
+    )
+
+
 @router.get("/logs", response_class=HTMLResponse)
 async def read_logs_page(request: Request):
     return templates.TemplateResponse(
