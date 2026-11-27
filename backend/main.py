@@ -35,7 +35,7 @@ from .config import config_manager
 from .geocoder import BaseGeocoder
 from .logging_config import setup_logging
 from .polling_service import PollingService
-from .routers import pages, system, trips, vehicles
+from .routers import analytics, pages, system, trips, vehicles
 
 setup_logging()
 _LOGGER = logging.getLogger(__name__)
@@ -77,5 +77,6 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 app.include_router(pages.router)
 app.include_router(trips.router)
+app.include_router(analytics.router)
 app.include_router(vehicles.router)
 app.include_router(system.router)

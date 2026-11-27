@@ -1,0 +1,323 @@
+{% extends "base.html" %}
+{% set active_page = 'analytics' %}
+
+{% block title %}Driving Analytics - MyVehicle Dashboard{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="/static/css/analytics.css?v={{ cache_buster }}">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="page-layout analytics-layout">
+    <div class="analytics-top-bar">
+        <div class="analytics-title-wrap">
+            <h1 class="analytics-page-title" data-i18n="analytics.title">Driving Analytics</h1>
+            <span id="analytics-subtitle-badge" class="trip-count-badge"></span>
+        </div>
+        <div class="preset-bar" id="analytics-preset-bar">
+            <span class="preset-label" data-i18n="analytics.presets_label">Quick Presets:</span>
+            <button type="button" class="preset-chip active" data-preset="fuel_windows" data-i18n="analytics.preset_fuel_windows">Fuel Rolling Windows</button>
+            <button type="button" class="preset-chip" data-preset="fuel_ev" data-i18n="analytics.preset_fuel_ev">Consumption vs EV %</button>
+            <button type="button" class="preset-chip" data-preset="fuel_speed" data-i18n="analytics.preset_fuel_speed">Consumption vs Speed</button>
+            <button type="button" class="preset-chip" data-preset="fuel_highway" data-i18n="analytics.preset_fuel_highway">Consumption vs Highway %</button>
+            <button type="button" class="preset-chip" data-preset="hybrid_scores" data-i18n="analytics.preset_hybrid_scores">Hybrid &amp; Scores</button>
+        </div>
+    </div>
+
+    <!-- Global Scope & Filter Toolbar -->
+    <section class="panel analytics-filter-panel">
+        <div class="filter-toolbar">
+            <div class="filter-field hidden" id="analytics-vehicle-group">
+                <label for="analytics-vehicle-select" data-i18n="analytics.vehicle">Vehicle:</label>
+                <select id="analytics-vehicle-select" class="vehicle-select"></select>
+            </div>
+
+            <div class="filter-field">
+                <label for="analytics-period-select" data-i18n="analytics.period">Period:</label>
+                <select id="analytics-period-select">
+                    <option value="7" data-i18n="analytics.last_7_days">Last 7 Days</option>
+                    <option value="30" data-i18n="analytics.last_30_days">Last 30 Days</option>
+                    <option value="90" selected data-i18n="analytics.last_90_days">Last 90 Days</option>
+                    <option value="180" data-i18n="analytics.last_180_days">Last 180 Days</option>
+                    <option value="365" data-i18n="analytics.last_year">Last Year</option>
+                    <option value="all" data-i18n="analytics.all_time">All Time</option>
+                    <option value="custom" data-i18n="analytics.custom_range">Custom Range</option>
+                </select>
+            </div>
+
+            <div class="filter-field custom-date-field hidden" id="analytics-from-wrap">
+                <label for="analytics-from-date" data-i18n="analytics.from_date">From:</label>
+                <input type="date" id="analytics-from-date">
+            </div>
+
+            <div class="filter-field custom-date-field hidden" id="analytics-to-wrap">
+                <label for="analytics-to-date" data-i18n="analytics.to_date">To:</label>
+                <input type="date" id="analytics-to-date">
+            </div>
+
+            <div class="filter-field">
+                <label for="analytics-country-select" data-i18n="analytics.country">Country:</label>
+                <select id="analytics-country-select">
+                    <option value="all" data-i18n="analytics.all_countries">[All Countries]</option>
+                </select>
+            </div>
+
+            <div class="filter-field">
+                <label for="analytics-min-dist"><span data-i18n="analytics.min_distance">Min Trip Distance:</span> <span id="min-dist-unit-label" class="unit-hint">(km)</span></label>
+                <input type="number" id="analytics-min-dist" min="0" max="500" step="0.5" value="0" placeholder="0">
+            </div>
+
+            <div class="filter-field">
+                <label for="analytics-time-of-day" data-i18n="analytics.time_of_day">Time of Day:</label>
+                <select id="analytics-time-of-day">
+                    <option value="all" selected data-i18n="analytics.time_all">All Trips</option>
+                    <option value="day" data-i18n="analytics.time_day">Daytime Only</option>
+                    <option value="night" data-i18n="analytics.time_night">Night Only</option>
+                </select>
+            </div>
+
+            <div class="filter-actions">
+                <button type="button" id="analytics-reset-btn" class="small-btn secondary-btn" data-i18n="analytics.reset">Reset</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- KPI Summary Cards -->
+    <section class="kpi-strip" aria-label="Filtered Summary">
+        <div class="panel kpi-card">
+            <span class="kpi-label" data-i18n="analytics.kpi_trips">Trips Analyzed</span>
+            <strong class="kpi-value" id="kpi-trips-val">--</strong>
+            <span class="kpi-sub" id="kpi-trips-sub"></span>
+        </div>
+        <div class="panel kpi-card">
+            <span class="kpi-label" data-i18n="analytics.kpi_consumption">Weighted Consumption</span>
+            <strong class="kpi-value accent" id="kpi-consumption-val">--</strong>
+            <span class="kpi-sub" id="kpi-consumption-sub"></span>
+        </div>
+        <div class="panel kpi-card">
+            <span class="kpi-label" data-i18n="analytics.kpi_distance">Total Distance</span>
+            <strong class="kpi-value" id="kpi-distance-val">--</strong>
+            <span class="kpi-sub" id="kpi-distance-sub"></span>
+        </div>
+        <div class="panel kpi-card">
+            <span class="kpi-label" data-i18n="analytics.kpi_ev_ratio">EV Distance Share</span>
+            <strong class="kpi-value" id="kpi-ev-val">--</strong>
+            <span class="kpi-sub" id="kpi-ev-sub"></span>
+        </div>
+        <div class="panel kpi-card">
+            <span class="kpi-label" data-i18n="analytics.kpi_avg_speed">Average Speed</span>
+            <strong class="kpi-value" id="kpi-speed-val">--</strong>
+            <span class="kpi-sub" id="kpi-speed-sub"></span>
+        </div>
+        <div class="panel kpi-card">
+            <span class="kpi-label" data-i18n="analytics.kpi_score">Global Score</span>
+            <strong class="kpi-value" id="kpi-score-val">--</strong>
+            <span class="kpi-sub" id="kpi-score-sub"></span>
+        </div>
+    </section>
+
+    <!-- Panel 1: Multi-Window Rolling Trend & Overlay Explorer -->
+    <section class="panel analytics-chart-panel">
+        <div class="panel-header analytics-panel-header">
+            <h3 data-i18n="analytics.rolling_title">Rolling Window &amp; Trend Explorer</h3>
+            <div class="header-inline-controls">
+                <label class="inline-control-label">
+                    <span data-i18n="analytics.x_basis">X-Axis Basis:</span>
+                    <select id="rolling-basis-select">
+                        <option value="daily" selected data-i18n="analytics.basis_daily">Daily</option>
+                        <option value="trip" data-i18n="analytics.basis_trip">Per Trip</option>
+                    </select>
+                </label>
+                <label class="inline-control-label">
+                    <span data-i18n="analytics.window_unit">Rolling Window Unit:</span>
+                    <select id="rolling-unit-select">
+                        <option value="days" selected data-i18n="analytics.unit_days">Days</option>
+                        <option value="trips" data-i18n="analytics.unit_trips">Trips</option>
+                        <option value="distance" data-i18n="analytics.unit_distance">Distance</option>
+                    </select>
+                </label>
+                <label class="inline-control-label">
+                    <span data-i18n="analytics.weighting">Aggregation:</span>
+                    <select id="rolling-weight-select">
+                        <option value="weighted" selected data-i18n="analytics.weighted">Weighted (True Rate)</option>
+                        <option value="simple" data-i18n="analytics.simple">Simple Mean</option>
+                    </select>
+                </label>
+            </div>
+        </div>
+
+        <div class="rolling-controls-grid">
+            <div class="filter-field">
+                <label for="rolling-left-metric" data-i18n="analytics.left_metric">Primary Metric (Left):</label>
+                <select id="rolling-left-metric"></select>
+            </div>
+            <div class="filter-field">
+                <label for="rolling-right-metric" data-i18n="analytics.right_metric">Overlay Metric (Right):</label>
+                <select id="rolling-right-metric"></select>
+            </div>
+        </div>
+
+        <div class="rolling-windows-bar">
+            <label class="series-toggle">
+                <input type="checkbox" id="rolling-show-raw" checked>
+                <span class="swatch swatch-raw"></span>
+                <span data-i18n="analytics.show_raw">Raw Values</span>
+            </label>
+
+            <div class="window-pill">
+                <label>
+                    <input type="checkbox" id="rolling-w1-enabled" checked>
+                    <span class="swatch swatch-w1"></span>
+                    <span data-i18n="analytics.win_short">Window 1</span>
+                </label>
+                <input type="number" id="rolling-w1-size" min="2" max="5000" step="1" value="7" aria-label="Window 1 size">
+                <span class="win-unit-tag">d</span>
+            </div>
+
+            <div class="window-pill">
+                <label>
+                    <input type="checkbox" id="rolling-w2-enabled" checked>
+                    <span class="swatch swatch-w2"></span>
+                    <span data-i18n="analytics.win_med">Window 2</span>
+                </label>
+                <input type="number" id="rolling-w2-size" min="2" max="5000" step="1" value="30" aria-label="Window 2 size">
+                <span class="win-unit-tag">d</span>
+            </div>
+
+            <div class="window-pill">
+                <label>
+                    <input type="checkbox" id="rolling-w3-enabled">
+                    <span class="swatch swatch-w3"></span>
+                    <span data-i18n="analytics.win_long">Window 3</span>
+                </label>
+                <input type="number" id="rolling-w3-size" min="2" max="10000" step="1" value="90" aria-label="Window 3 size">
+                <span class="win-unit-tag">d</span>
+            </div>
+
+            <div class="quick-win-chips" id="rolling-quick-win-chips"></div>
+
+            <label class="series-toggle">
+                <input type="checkbox" id="rolling-show-mean" checked>
+                <span class="swatch swatch-mean"></span>
+                <span data-i18n="analytics.show_mean">Period Mean</span>
+            </label>
+
+            <label class="series-toggle hidden" id="rolling-smooth-right-wrap">
+                <input type="checkbox" id="rolling-smooth-right" checked>
+                <span class="swatch swatch-right"></span>
+                <span data-i18n="analytics.smooth_right">Smooth Overlay (Win 1)</span>
+            </label>
+        </div>
+
+        <div class="analytics-canvas-wrap rolling-canvas-wrap">
+            <canvas id="rolling-trend-chart"></canvas>
+        </div>
+        <div class="chart-stats-footer" id="rolling-stats-footer"></div>
+    </section>
+
+    <!-- Panel 2: Correlation Scatter + Ranked Correlation Explorer -->
+    <div class="analytics-corr-grid">
+        <section class="panel analytics-chart-panel corr-scatter-panel">
+            <div class="panel-header analytics-panel-header">
+                <h3 data-i18n="analytics.corr_title">Correlation &amp; Scatter Explorer</h3>
+                <button type="button" id="corr-swap-btn" class="small-btn secondary-btn" title="Swap X and Y axes">&#8644; X / Y</button>
+            </div>
+
+            <div class="corr-controls-grid">
+                <div class="filter-field">
+                    <label for="corr-x-metric" data-i18n="analytics.x_metric">X-Axis (Factor):</label>
+                    <select id="corr-x-metric"></select>
+                </div>
+                <div class="filter-field">
+                    <label for="corr-y-metric" data-i18n="analytics.y_metric">Y-Axis (Target):</label>
+                    <select id="corr-y-metric"></select>
+                </div>
+                <div class="filter-field">
+                    <label for="corr-color-metric" data-i18n="analytics.color_metric">Color Points By:</label>
+                    <select id="corr-color-metric"></select>
+                </div>
+                <div class="filter-field">
+                    <label for="corr-source-select" data-i18n="analytics.corr_source">Data Points:</label>
+                    <select id="corr-source-select">
+                        <option value="trips" selected data-i18n="analytics.source_trips">Individual Trips</option>
+                        <option value="daily" data-i18n="analytics.source_daily">Active Days</option>
+                        <option value="rolling" data-i18n="analytics.source_rolling">Rolling Window 1</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="corr-toggles-row">
+                <label class="series-toggle">
+                    <input type="checkbox" id="corr-show-trendline" checked>
+                    <span class="swatch swatch-trend"></span>
+                    <span data-i18n="analytics.show_trendline">Linear Trendline</span>
+                </label>
+                <label class="series-toggle">
+                    <input type="checkbox" id="corr-show-binned" checked>
+                    <span class="swatch swatch-binned"></span>
+                    <span data-i18n="analytics.show_binned_curve">Binned Avg Curve</span>
+                </label>
+                <label class="series-toggle">
+                    <input type="checkbox" id="corr-filter-outliers">
+                    <span data-i18n="analytics.filter_outliers">Filter Outliers (IQR)</span>
+                </label>
+            </div>
+
+            <div class="corr-badges-strip" id="corr-badges-strip"></div>
+
+            <div class="analytics-canvas-wrap scatter-canvas-wrap">
+                <canvas id="correlation-scatter-chart"></canvas>
+            </div>
+            <div class="color-scale-bar hidden" id="corr-color-legend"></div>
+        </section>
+
+        <aside class="panel analytics-ranking-panel">
+            <div class="panel-header analytics-panel-header">
+                <h3><span data-i18n="analytics.ranking_title">Correlations with Target</span></h3>
+                <select id="ranking-method-select" aria-label="Correlation method">
+                    <option value="pearson" selected>Pearson r</option>
+                    <option value="spearman">Spearman &rho;</option>
+                </select>
+            </div>
+            <p class="ranking-target-banner">Target: <strong id="ranking-target-name"></strong></p>
+            <p class="subtle-hint" data-i18n="analytics.ranking_hint">Click any metric below to plot it on the X-axis</p>
+            <div class="ranking-list" id="correlation-ranking-list"></div>
+        </aside>
+    </div>
+
+    <!-- Panel 3: Factor Breakdown & Distribution -->
+    <section class="panel analytics-chart-panel">
+        <div class="panel-header analytics-panel-header">
+            <h3 data-i18n="analytics.breakdown_title">Factor Breakdown &amp; Distribution</h3>
+            <div class="header-inline-controls">
+                <label class="inline-control-label">
+                    <span data-i18n="analytics.group_by">Group Trips By:</span>
+                    <select id="breakdown-group-select">
+                        <option value="distance" selected data-i18n="analytics.group_distance">Trip Distance</option>
+                        <option value="speed" data-i18n="analytics.group_speed">Average Speed</option>
+                        <option value="ev_ratio" data-i18n="analytics.group_ev">EV Share (%)</option>
+                        <option value="hour" data-i18n="analytics.group_hour">Hour of Day</option>
+                        <option value="weekday" data-i18n="analytics.group_weekday">Day of Week</option>
+                        <option value="month" data-i18n="analytics.group_month">Month</option>
+                        <option value="day_night" data-i18n="analytics.group_day_night">Day vs Night</option>
+                    </select>
+                </label>
+                <label class="inline-control-label">
+                    <span data-i18n="analytics.y_metric">Y-Axis (Target):</span>
+                    <select id="breakdown-metric-select"></select>
+                </label>
+            </div>
+        </div>
+        <div class="analytics-canvas-wrap breakdown-canvas-wrap">
+            <canvas id="factor-breakdown-chart"></canvas>
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/analyticsMetrics.js?v={{ cache_buster }}"></script>
+<script src="/static/js/analyticsCharts.js?v={{ cache_buster }}"></script>
+<script src="/static/js/analytics.js?v={{ cache_buster }}"></script>
+{% endblock %}
