@@ -52,3 +52,7 @@ dashboard_sensors:
   charging_status: true
   max_speed: true
   countries: true
+toyota_api:
+  os_name: Android
+  os_version: "14"
+  extra_headers: {}

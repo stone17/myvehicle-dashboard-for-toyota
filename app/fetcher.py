@@ -106,6 +106,17 @@ async def save_raw_response(endpoint: str, response: dict):
         _LOGGER.warning(f"Failed to save raw response for {endpoint}: {e}")
 
 
+async def _close_client(client):
+    """Releases the pooled httpx client of a MyT instance (pytoyoda 7.x aclose(), legacy _session fallback)."""
+    try:
+        if hasattr(client, "aclose"):
+            await client.aclose()
+        elif hasattr(client, "_session") and client._session and not client._session.is_closed:
+            await client._session.aclose()
+    except Exception as e:
+        _LOGGER.warning(f"Failed to close Toyota API client: {e}")
+
+
 async def _reverse_geocode_trip(trip_id: int, force: bool = False):
     """Performs reverse geocoding for a specific trip, respecting the semaphore."""
     async with GEOCODE_SEMAPHORE:
@@ -344,8 +355,7 @@ async def run_fetch_cycle():
         return None
     finally:
         await save_poll_metadata()
-        if hasattr(client, "_session") and client._session and not client._session.is_closed:
-            await client._session.aclose()
+        await _close_client(client)
 
     return all_vehicle_data
 
@@ -384,8 +394,7 @@ async def backfill_trips(vin: str, period: str):
         return {"error": "An internal error occurred during the fetch."}
     finally:
         await save_poll_metadata()
-        if hasattr(client, "_session") and client._session and not client._session.is_closed:
-            await client._session.aclose()
+        await _close_client(client)
 
 
 async def backfill_geocoding(force_all: bool = False):
@@ -431,5 +440,4 @@ async def fetch_service_history(vin: str):
         return {"error": "An error occurred during the service history fetch."}
     finally:
         await save_poll_metadata()
-        if hasattr(client, "_session") and client._session and not client._session.is_closed:
-            await client._session.aclose()
+        await _close_client(client)
