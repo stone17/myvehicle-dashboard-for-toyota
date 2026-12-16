@@ -6,7 +6,6 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from pytoyoda.api import Api
-from pytoyoda.const import CLIENT_VERSION
 from pytoyoda.controller import Controller
 from pytoyoda.exceptions import ToyotaApiError
 from pytoyoda.utils.helpers import generate_hmac_sha256
@@ -14,7 +13,7 @@ from pytoyoda.utils.helpers import generate_hmac_sha256
 import app.fetcher
 import app.toyota_interceptor  # Ensures monkeypatch is applied
 from app.config import config_manager
-from app.toyota_interceptor import PatchedController
+from app.toyota_interceptor import DEFAULT_MIN_APP_VERSION, PatchedController
 
 
 @pytest.mark.asyncio
@@ -72,9 +71,9 @@ def test_prepare_headers_injects_os_headers_and_keeps_pytoyoda_headers(controlle
     assert headers["vin"] == "VIN123"
     assert headers["x-channel"] == "ONEAPP"
     assert headers["x-api-key"]
-    # x-appversion and x-client-ref must stay paired and untouched
-    assert headers["x-appversion"] == CLIENT_VERSION
-    assert headers["x-client-ref"] == generate_hmac_sha256(CLIENT_VERSION, "uuid-123")
+    # pytoyoda's CLIENT_VERSION (2.14.0) is rejected by the gateway: bump it and keep x-client-ref paired
+    assert headers["x-appversion"] == DEFAULT_MIN_APP_VERSION
+    assert headers["x-client-ref"] == generate_hmac_sha256(DEFAULT_MIN_APP_VERSION, "uuid-123")
 
 
 def test_prepare_headers_respects_additional_headers_case_insensitive(controller, toyota_api_cfg):
@@ -90,7 +89,12 @@ def test_prepare_headers_respects_upstream_os_headers(controller, toyota_api_cfg
 
     headers = controller._prepare_headers()
 
-    assert headers == {"X-OsName": "iOS", "x-osversion": "17"}
+    assert headers == {
+        "X-OsName": "iOS",
+        "x-osversion": "17",
+        "x-appversion": "2.26.1",
+        "x-client-ref": generate_hmac_sha256("2.26.1", "uuid-123"),
+    }
 
 
 def test_prepare_headers_uses_config_values(controller, toyota_api_cfg):
@@ -122,6 +126,101 @@ def test_prepare_headers_ignores_invalid_config(controller, monkeypatch):
 
     assert headers["x-osname"] == "Android"
     assert headers["x-osversion"] == "14"
+
+
+def _fake_upstream_headers(app_version, uuid="uuid-123"):
+    def _prepare(self, vin=None, additional_headers=None):
+        headers = {
+            "x-guid": uuid,
+            "guid": uuid,
+            "x-client-ref": generate_hmac_sha256(app_version, uuid),
+            "x-appversion": app_version,
+            "x-channel": "ONEAPP",
+        }
+        headers.update(additional_headers or {})
+        return headers
+
+    return _prepare
+
+
+def test_parse_version():
+    assert PatchedController._parse_version("2.14.0") == (2, 14, 0)
+    assert PatchedController._parse_version(" 2.26.1 ") == (2, 26, 1)
+    assert PatchedController._parse_version("") is None
+    assert PatchedController._parse_version(None) is None
+    assert PatchedController._parse_version("2.x.0") is None
+    assert PatchedController._compute_client_ref("2.26.1", "uuid-123") == generate_hmac_sha256("2.26.1", "uuid-123")
+
+
+def test_prepare_headers_upgrades_pytoyoda_2_14_0(controller, toyota_api_cfg, monkeypatch):
+    monkeypatch.setattr(Controller, "_prepare_headers", _fake_upstream_headers("2.14.0"))
+
+    headers = controller._prepare_headers("VIN123")
+
+    assert headers["x-appversion"] == "2.26.1"
+    assert headers["x-client-ref"] == generate_hmac_sha256("2.26.1", "uuid-123")
+
+
+def test_prepare_headers_keeps_newer_upstream_app_version(controller, toyota_api_cfg, monkeypatch):
+    monkeypatch.setattr(Controller, "_prepare_headers", _fake_upstream_headers("2.30.0"))
+
+    headers = controller._prepare_headers("VIN123")
+
+    assert headers["x-appversion"] == "2.30.0"
+    assert headers["x-client-ref"] == generate_hmac_sha256("2.30.0", "uuid-123")
+
+
+def test_prepare_headers_config_min_app_version(controller, toyota_api_cfg, monkeypatch):
+    monkeypatch.setattr(Controller, "_prepare_headers", _fake_upstream_headers("2.30.0"))
+    toyota_api_cfg["min_app_version"] = "2.31.0"
+
+    headers = controller._prepare_headers("VIN123")
+
+    assert headers["x-appversion"] == "2.31.0"
+    assert headers["x-client-ref"] == generate_hmac_sha256("2.31.0", "uuid-123")
+
+
+def test_prepare_headers_config_app_version_pin(controller, toyota_api_cfg):
+    toyota_api_cfg["app_version"] = "2.25.0"
+
+    headers = controller._prepare_headers("VIN123")
+
+    assert headers["x-appversion"] == "2.25.0"
+    assert headers["x-client-ref"] == generate_hmac_sha256("2.25.0", "uuid-123")
+
+
+def test_prepare_headers_extra_headers_app_version_recomputes_client_ref(controller, toyota_api_cfg):
+    toyota_api_cfg["extra_headers"] = {"X-APPVERSION": "2.27.0"}
+
+    headers = controller._prepare_headers("VIN123")
+
+    assert _keys_matching(headers, "x-appversion") == ["x-appversion"]
+    assert headers["x-appversion"] == "2.27.0"
+    assert headers["x-client-ref"] == generate_hmac_sha256("2.27.0", "uuid-123")
+
+
+def test_prepare_headers_extra_headers_explicit_client_ref_kept(controller, toyota_api_cfg):
+    toyota_api_cfg["extra_headers"] = {"X-APPVERSION": "2.27.0", "X-Client-Ref": "custom-ref"}
+
+    headers = controller._prepare_headers("VIN123")
+
+    assert headers["x-appversion"] == "2.27.0"
+    assert headers["x-client-ref"] == "custom-ref"
+    assert _keys_matching(headers, "x-client-ref") == ["x-client-ref"]
+
+
+def test_prepare_headers_caller_app_version_recomputes_client_ref(controller, toyota_api_cfg):
+    headers = controller._prepare_headers("VIN123", {"x-appversion": "2.28.0"})
+
+    assert headers["x-appversion"] == "2.28.0"
+    assert headers["x-client-ref"] == generate_hmac_sha256("2.28.0", "uuid-123")
+
+    headers = controller._prepare_headers(
+        vin="VIN123", additional_headers={"x-appversion": "2.28.0", "x-client-ref": "caller-ref"}
+    )
+
+    assert headers["x-appversion"] == "2.28.0"
+    assert headers["x-client-ref"] == "caller-ref"
 
 
 @pytest.mark.asyncio
@@ -199,7 +298,13 @@ async def test_request_raw_fallback_when_prepare_headers_missing(monkeypatch, ca
         assert await ctrl.request_raw("GET", "/v2/vehicle/guid", "VIN1", headers={"X-OSNAME": "iOS"}) == "response"
 
         sent_headers = mock_request_raw.await_args.args[5]
-        assert sent_headers == {"X-OSNAME": "iOS", "x-osversion": "14"}
+        assert sent_headers == {"X-OSNAME": "iOS", "x-osversion": "14", "x-appversion": "2.26.1"}
+
+        ctrl._token_info = SimpleNamespace(access_token="token", refresh_token="refresh", uuid="uuid-123")
+        await ctrl.request_raw("GET", "/v2/vehicle/guid", "VIN1")
+        sent_headers = mock_request_raw.await_args.args[5]
+        assert sent_headers["x-appversion"] == "2.26.1"
+        assert sent_headers["x-client-ref"] == generate_hmac_sha256("2.26.1", "uuid-123")
     finally:
         monkeypatch.undo()
         Api.get_trips = original_get_trips

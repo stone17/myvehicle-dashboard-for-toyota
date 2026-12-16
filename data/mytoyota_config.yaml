@@ -55,4 +55,6 @@ dashboard_sensors:
 toyota_api:
   os_name: Android
   os_version: "14"
+  min_app_version: "2.26.1"
+  app_version: ""
   extra_headers: {}

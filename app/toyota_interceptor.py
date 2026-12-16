@@ -1,4 +1,6 @@
 import functools
+import hashlib
+import hmac
 import inspect
 import json
 import logging
@@ -19,6 +21,11 @@ DEFAULT_OS_HEADERS = {
     "x-osversion": ("os_version", "14"),
 }
 
+# Minimum OneApp version accepted by the Toyota EU API gateway (APIGW-403
+# "2.14.0 is not allowed"). pytoyoda's CLIENT_VERSION is raised to at least this
+# value; newer upstream versions are kept. Matches com.toyota.oneapp.eu 2.26.1.
+DEFAULT_MIN_APP_VERSION = "2.26.1"
+
 # pytoyoda raises ToyotaApiError(f"Request Failed. {status_code}, {response.text}.")
 _REQUEST_FAILED_PATTERN = re.compile(r"^Request Failed\. (\d{3}), (.*)\.$", re.DOTALL)
 
@@ -26,7 +33,7 @@ _HAS_PREPARE_HEADERS = hasattr(Controller, "_prepare_headers")
 if not _HAS_PREPARE_HEADERS:
     _LOGGER.warning(
         "pytoyoda Controller has no _prepare_headers(); falling back to request_raw() "
-        "header injection for x-osname/x-osversion."
+        "header injection for x-osname/x-osversion/x-appversion."
     )
 
 # Patch Api.get_trips to handle signature mismatch (e.g. unexpected 'route' keyword argument) across pytoyoda versions
@@ -58,33 +65,94 @@ class PatchedController(Controller):
         elif overwrite:
             headers[existing_key] = str(value)
 
-    @classmethod
-    def _apply_oneapp_headers(cls, headers: dict) -> dict:
-        """Injects the OneApp OS headers plus any configured extra headers into headers."""
+    @staticmethod
+    def _get_header_case_insensitive(headers: dict, key: str) -> str | None:
+        """Returns the value of a header regardless of its key's case, or None."""
+        if not isinstance(headers, dict):
+            return None
+        return next((v for k, v in headers.items() if str(k).lower() == key.lower()), None)
+
+    @staticmethod
+    def _parse_version(value: Any) -> tuple[int, ...] | None:
+        """Parses a dotted numeric version such as "2.14.0" into (2, 14, 0)."""
+        if value is None:
+            return None
+        parts = str(value).strip().split(".")
+        if not parts or not all(part.isdigit() for part in parts):
+            return None
+        return tuple(int(part) for part in parts)
+
+    @staticmethod
+    def _compute_client_ref(app_version: str, uuid: str) -> str:
+        """Computes x-client-ref the same way pytoyoda does: HMAC-SHA256(key=app version, msg=uuid)."""
+        return hmac.new(app_version.encode("utf-8"), uuid.encode("utf-8"), hashlib.sha256).hexdigest()
+
+    def _apply_oneapp_headers(self, headers: dict, additional_headers: dict | None = None) -> dict:
+        """Injects the OneApp OS/app-version headers plus any configured extra headers.
+
+        x-client-ref is an HMAC of x-appversion keyed with the user's UUID, so whenever
+        x-appversion changes it is recomputed (unless explicitly supplied) to keep both paired.
+        """
         toyota_cfg = config_manager.settings.get("toyota_api")
         if not isinstance(toyota_cfg, dict):
             toyota_cfg = {}
+        if not isinstance(additional_headers, dict):
+            additional_headers = {}
 
-        # x-appversion / x-client-ref are intentionally never touched: x-client-ref is an
-        # HMAC of pytoyoda's CLIENT_VERSION and must stay paired with x-appversion.
+        initial_app_version = self._get_header_case_insensitive(headers, "x-appversion")
+        initial_client_ref = self._get_header_case_insensitive(headers, "x-client-ref")
+
         for header, (cfg_key, default) in DEFAULT_OS_HEADERS.items():
-            cls._set_header_case_insensitive(headers, header, toyota_cfg.get(cfg_key) or default)
+            self._set_header_case_insensitive(headers, header, toyota_cfg.get(cfg_key) or default)
+
+        explicit_app_version = str(toyota_cfg.get("app_version") or "").strip()
+        min_app_version = str(toyota_cfg.get("min_app_version") or DEFAULT_MIN_APP_VERSION).strip()
+        caller_app_version = self._get_header_case_insensitive(additional_headers, "x-appversion") is not None
+
+        if explicit_app_version:
+            self._set_header_case_insensitive(headers, "x-appversion", explicit_app_version, overwrite=True)
+        elif not caller_app_version and min_app_version:
+            current = self._parse_version(initial_app_version)
+            minimum = self._parse_version(min_app_version)
+            if initial_app_version is None or (minimum is not None and (current is None or current < minimum)):
+                self._set_header_case_insensitive(headers, "x-appversion", min_app_version, overwrite=True)
 
         extra_headers = toyota_cfg.get("extra_headers")
-        if isinstance(extra_headers, dict):
-            for key, value in extra_headers.items():
-                if key and value not in (None, ""):
-                    cls._set_header_case_insensitive(headers, str(key), value, overwrite=True)
+        if not isinstance(extra_headers, dict):
+            extra_headers = {}
+        for key, value in extra_headers.items():
+            if key and value not in (None, ""):
+                self._set_header_case_insensitive(headers, str(key), value, overwrite=True)
+
+        final_app_version = self._get_header_case_insensitive(headers, "x-appversion")
+        explicit_client_ref = any(
+            self._get_header_case_insensitive(source, "x-client-ref") not in (None, "")
+            for source in (additional_headers, extra_headers)
+        )
+        if final_app_version and not explicit_client_ref:
+            uuid = (
+                getattr(self, "_uuid", None)
+                or self._get_header_case_insensitive(headers, "x-guid")
+                or self._get_header_case_insensitive(headers, "guid")
+            )
+            if uuid and (
+                final_app_version != initial_app_version or caller_app_version or initial_client_ref is None
+            ):
+                self._set_header_case_insensitive(
+                    headers, "x-client-ref", self._compute_client_ref(str(final_app_version), str(uuid)), overwrite=True
+                )
         return headers
 
     def _prepare_headers(self, *args, **kwargs) -> dict:
+        additional_headers = args[1] if len(args) >= 2 else kwargs.get("additional_headers")
         headers = super()._prepare_headers(*args, **kwargs)
-        return self._apply_oneapp_headers(headers)
+        return self._apply_oneapp_headers(headers, additional_headers if isinstance(additional_headers, dict) else None)
 
     if not _HAS_PREPARE_HEADERS:
         async def request_raw(self, method, endpoint, vin=None, body=None, params=None, headers=None, **kwargs):
             """Fallback for pytoyoda versions without _prepare_headers()."""
-            merged_headers = self._apply_oneapp_headers(dict(headers or {}))
+            caller_headers = dict(headers or {})
+            merged_headers = self._apply_oneapp_headers(dict(caller_headers), caller_headers)
             return await super().request_raw(method, endpoint, vin, body, params, merged_headers, **kwargs)
 
     @staticmethod
