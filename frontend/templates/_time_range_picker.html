@@ -1,0 +1,43 @@
+{# Shared time range picker markup; behaviour lives in /static/js/timeRangePicker.js #}
+{% macro time_range_picker(picker_id) %}
+<div class="time-range-picker" id="{{ picker_id }}">
+    <div class="trp-presets" role="group" data-i18n-title="time_range.presets_label" title="Quick ranges">
+        <button type="button" class="trp-preset" data-preset="7d" data-i18n="time_range.preset_7d">7D</button>
+        <button type="button" class="trp-preset" data-preset="30d" data-i18n="time_range.preset_30d">30D</button>
+        <button type="button" class="trp-preset" data-preset="90d" data-i18n="time_range.preset_90d">90D</button>
+        <button type="button" class="trp-preset" data-preset="ytd" data-i18n="time_range.preset_ytd">YTD</button>
+        <button type="button" class="trp-preset" data-preset="1y" data-i18n="time_range.preset_1y">1Y</button>
+        <button type="button" class="trp-preset" data-preset="all" data-i18n="time_range.preset_all">All</button>
+    </div>
+    <div class="trp-stepper">
+        <button type="button" class="trp-step" data-step="-1" aria-label="Previous period" data-i18n-title="time_range.previous" title="Previous period">&lsaquo;</button>
+        <button type="button" class="trp-range-btn" aria-haspopup="dialog" aria-expanded="false" data-i18n-title="time_range.custom_range" title="Custom range">
+            <svg class="trp-calendar-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10zm0-12H5V6h14v2z"></path></svg>
+            <span class="trp-range-text"></span>
+        </button>
+        <button type="button" class="trp-step" data-step="1" aria-label="Next period" data-i18n-title="time_range.next" title="Next period">&rsaquo;</button>
+    </div>
+    <div class="trp-popover hidden" role="dialog">
+        <div class="trp-shortcuts">
+            <button type="button" class="trp-shortcut" data-shortcut="this_month" data-i18n="time_range.this_month">This Month</button>
+            <button type="button" class="trp-shortcut" data-shortcut="last_month" data-i18n="time_range.last_month">Last Month</button>
+            <button type="button" class="trp-shortcut" data-shortcut="this_year" data-i18n="time_range.this_year">This Year</button>
+            <button type="button" class="trp-shortcut" data-shortcut="last_year" data-i18n="time_range.last_year">Last Year</button>
+        </div>
+        <div class="trp-date-fields">
+            <label class="trp-date-field">
+                <span data-i18n="time_range.from">From</span>
+                <input type="date" class="trp-from">
+            </label>
+            <label class="trp-date-field">
+                <span data-i18n="time_range.to">To</span>
+                <input type="date" class="trp-to">
+            </label>
+        </div>
+        <div class="trp-actions">
+            <button type="button" class="small-btn secondary-btn trp-cancel" data-i18n="time_range.cancel">Cancel</button>
+            <button type="button" class="small-btn trp-apply" data-i18n="time_range.apply">Apply</button>
+        </div>
+    </div>
+</div>
+{% endmacro %}

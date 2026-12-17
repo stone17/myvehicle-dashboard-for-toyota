@@ -1,13 +1,14 @@
-# tests/conftest.py
 import pytest
 import pytest_asyncio
-from httpx import AsyncClient, ASGITransport
-from unittest.mock import patch
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+from unittest.mock import patch
 
-from app.main import app
-from app.database import Base
+from backend.database import Base
+from backend.main import app
+
 
 @pytest_asyncio.fixture(scope="function")
 async def client():
@@ -16,35 +17,39 @@ async def client():
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
 
+
 @pytest.fixture(scope="function")
 def test_data_dir(tmp_path):
     """
-    Creates a temporary data directory for each test function and patches the
-    application's DATA_DIR constant to use it. This isolates file-based tests.
+    Creates a temporary data directory for each test function and patches
+    backend.config.DATA_DIR so all services isolate file operations.
     """
     data_dir = tmp_path / "data"
     data_dir.mkdir()
 
-    with patch("app.config.DATA_DIR", data_dir), \
-         patch("app.credentials_manager.DATA_DIR", data_dir), \
-         patch("app.fetcher.DATA_DIR", data_dir), \
-         patch("app.database.DATA_DIR", data_dir):
-        from app.config import config_manager
-        config_manager.load()  # Reload config to use the new path
+    with patch("backend.config.DATA_DIR", data_dir):
+        from backend.config import config_manager
+
+        config_manager.load()
         yield data_dir
+
 
 @pytest.fixture(scope="function")
 def test_db_session(test_data_dir):
     """
     Provides a clean, in-memory SQLite database session for each test function
-    by patching the database engine used by the application.
+    by patching the database engine and SessionLocal factory.
     """
-    test_engine = create_engine("sqlite:///:memory:")
+    test_engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
     TestSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=test_engine)
 
-    # Patch both the engine and the SessionLocal factory to ensure full isolation
-    with patch("app.database.engine", test_engine), \
-         patch("app.database.SessionLocal", TestSessionLocal):
+    with patch("backend.database.engine", test_engine), patch(
+        "backend.database.SessionLocal", TestSessionLocal
+    ):
         Base.metadata.create_all(bind=test_engine)
         yield
         Base.metadata.drop_all(bind=test_engine)

@@ -13,3 +13,4 @@ uvicorn.log
 *codetree*
 
 .aider*
+.venv/

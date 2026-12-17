@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+{% from "_time_range_picker.html" import time_range_picker %}
+{% set active_page = 'analytics' %}
+
+{% block title %}Driving Statistics - MyVehicle Dashboard{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="/static/css/analytics.css?v={{ cache_buster }}">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="page-layout analytics-layout">
+    <div class="analytics-top-bar">
+        <div class="analytics-title-wrap">
+            <h1 class="analytics-page-title" data-i18n="analytics.title">Driving Statistics</h1>
+            <span id="analytics-subtitle-badge" class="trip-count-badge"></span>
+        </div>
+        <div class="page-toolbar analytics-toolbar">
+            <div class="toolbar-field hidden" id="analytics-vehicle-group">
+                <label for="analytics-vehicle-select" data-i18n="analytics.vehicle">Vehicle:</label>
+                <select id="analytics-vehicle-select" class="vehicle-select"></select>
+            </div>
+            {{ time_range_picker('analytics-time-range') }}
+            <button type="button" id="analytics-filters-toggle" class="small-btn secondary-btn filters-toggle-btn" aria-expanded="false" aria-controls="analytics-filter-strip">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 18h4v-2h-4v2zM3 6v2h18V6H3zm3 7h12v-2H6v2z"></path></svg>
+                <span data-i18n="analytics.filters">Filters</span>
+                <span id="analytics-filter-count" class="filter-count-badge hidden"></span>
+            </button>
+        </div>
+    </div>
+
+    <section id="analytics-filter-strip" class="panel analytics-filter-strip hidden">
+        <div class="filter-field">
+            <label for="analytics-country-select" data-i18n="analytics.country">Country:</label>
+            <select id="analytics-country-select">
+                <option value="all" data-i18n="analytics.all_countries">[All Countries]</option>
+            </select>
+        </div>
+        <div class="filter-field">
+            <label for="analytics-time-of-day" data-i18n="analytics.time_of_day">Time of Day:</label>
+            <select id="analytics-time-of-day">
+                <option value="all" selected data-i18n="analytics.time_all">All Trips</option>
+                <option value="day" data-i18n="analytics.time_day">Daytime Only</option>
+                <option value="night" data-i18n="analytics.time_night">Night Only</option>
+            </select>
+        </div>
+        <div class="filter-field">
+            <label for="analytics-min-dist"><span data-i18n="analytics.min_distance">Min Trip Distance:</span> <span id="min-dist-unit-label" class="unit-hint">(km)</span></label>
+            <input type="number" id="analytics-min-dist" min="0" max="500" step="0.5" value="0" placeholder="0">
+        </div>
+        <div class="filter-actions">
+            <button type="button" id="analytics-reset-btn" class="small-btn secondary-btn" data-i18n="analytics.reset">Reset</button>
+        </div>
+    </section>
+
+    <section class="kpi-strip" aria-label="Summary">
+        <div class="panel kpi-card">
+            <span class="kpi-label" data-i18n="analytics.kpi_trips">Trips</span>
+            <strong class="kpi-value" id="kpi-trips-val">--</strong>
+            <span class="kpi-sub" id="kpi-trips-sub"></span>
+        </div>
+        <div class="panel kpi-card">
+            <span class="kpi-label" data-i18n="analytics.kpi_consumption">Avg Consumption</span>
+            <strong class="kpi-value accent" id="kpi-consumption-val">--</strong>
+            <span class="kpi-sub" id="kpi-consumption-sub"></span>
+        </div>
+        <div class="panel kpi-card">
+            <span class="kpi-label" data-i18n="analytics.kpi_distance">Total Distance</span>
+            <strong class="kpi-value" id="kpi-distance-val">--</strong>
+            <span class="kpi-sub" id="kpi-distance-sub"></span>
+        </div>
+        <div class="panel kpi-card">
+            <span class="kpi-label" data-i18n="analytics.kpi_ev_ratio">EV Share</span>
+            <strong class="kpi-value" id="kpi-ev-val">--</strong>
+            <span class="kpi-sub" id="kpi-ev-sub"></span>
+        </div>
+        <div class="panel kpi-card">
+            <span class="kpi-label" data-i18n="analytics.kpi_avg_speed">Average Speed</span>
+            <strong class="kpi-value" id="kpi-speed-val">--</strong>
+            <span class="kpi-sub" id="kpi-speed-sub"></span>
+        </div>
+        <div class="panel kpi-card">
+            <span class="kpi-label" data-i18n="analytics.kpi_score">Driving Score</span>
+            <strong class="kpi-value" id="kpi-score-val">--</strong>
+            <span class="kpi-sub" id="kpi-score-sub"></span>
+        </div>
+    </section>
+
+    <section class="panel analytics-chart-panel">
+        <div class="panel-header analytics-panel-header">
+            <h3 data-i18n="analytics.trend_title">Trend Over Time</h3>
+            <div class="segmented-toggle" role="group" id="trend-basis-toggle">
+                <button type="button" class="segment active" data-basis="daily" data-i18n="analytics.basis_daily">Daily</button>
+                <button type="button" class="segment" data-basis="trip" data-i18n="analytics.basis_trip">Per Trip</button>
+            </div>
+        </div>
+
+        <div class="chart-controls-row">
+            <label class="inline-control-label">
+                <span data-i18n="analytics.metric">Metric:</span>
+                <select id="trend-metric"></select>
+            </label>
+            <label class="inline-control-label">
+                <span data-i18n="analytics.compare_with">Compare with:</span>
+                <select id="trend-compare"></select>
+            </label>
+        </div>
+
+        <div class="series-toggles-row">
+            <label class="series-toggle">
+                <input type="checkbox" id="trend-show-raw" checked>
+                <span class="swatch swatch-raw"></span>
+                <span class="series-label" data-series-label="raw"></span>
+            </label>
+            <label class="series-toggle">
+                <input type="checkbox" id="trend-show-short" checked>
+                <span class="swatch swatch-short"></span>
+                <span class="series-label" data-series-label="short"></span>
+            </label>
+            <label class="series-toggle">
+                <input type="checkbox" id="trend-show-long">
+                <span class="swatch swatch-long"></span>
+                <span class="series-label" data-series-label="long"></span>
+            </label>
+            <label class="series-toggle">
+                <input type="checkbox" id="trend-show-mean" checked>
+                <span class="swatch swatch-mean"></span>
+                <span data-i18n="analytics.period_avg">Period Avg</span>
+            </label>
+        </div>
+
+        <div class="analytics-canvas-wrap trend-canvas-wrap">
+            <canvas id="trend-chart"></canvas>
+        </div>
+        <p class="chart-stats-footer" id="trend-footer"></p>
+    </section>
+
+    <div class="analytics-bottom-grid">
+        <section class="panel analytics-chart-panel">
+            <div class="panel-header analytics-panel-header">
+                <h3 data-i18n="analytics.distribution_title">Trip Distribution</h3>
+            </div>
+            <div class="chart-controls-row">
+                <label class="inline-control-label">
+                    <span data-i18n="analytics.metric">Metric:</span>
+                    <select id="breakdown-metric-select"></select>
+                </label>
+                <label class="inline-control-label">
+                    <span data-i18n="analytics.view_mode">View:</span>
+                    <select id="breakdown-group-select">
+                        <option value="histogram" selected data-i18n="analytics.view_histogram">Histogram (Trip Count)</option>
+                        <option value="weekday" data-i18n="analytics.group_weekday">By Day of Week</option>
+                        <option value="hour" data-i18n="analytics.group_hour">By Hour of Day</option>
+                        <option value="month" data-i18n="analytics.group_month">By Month</option>
+                        <option value="day_night" data-i18n="analytics.group_day_night">By Day vs Night</option>
+                    </select>
+                </label>
+            </div>
+            <div class="analytics-canvas-wrap breakdown-canvas-wrap">
+                <canvas id="factor-breakdown-chart"></canvas>
+            </div>
+            <p class="chart-stats-footer" id="breakdown-summary"></p>
+        </section>
+
+        <section class="panel analytics-chart-panel">
+            <div class="panel-header analytics-panel-header">
+                <h3 data-i18n="analytics.scatter_title">Factor Comparison</h3>
+            </div>
+            <div class="chart-controls-row">
+                <label class="inline-control-label">
+                    <span data-i18n="analytics.x_axis">X-Axis:</span>
+                    <select id="scatter-x-metric"></select>
+                </label>
+                <button type="button" id="scatter-swap-btn" class="small-btn secondary-btn swap-btn" data-i18n-title="analytics.swap_axes" title="Swap X and Y axes">&#8644;</button>
+                <label class="inline-control-label">
+                    <span data-i18n="analytics.y_axis">Y-Axis:</span>
+                    <select id="scatter-y-metric"></select>
+                </label>
+            </div>
+            <div class="series-toggles-row">
+                <label class="series-toggle">
+                    <input type="checkbox" id="scatter-show-trendline" checked>
+                    <span class="swatch swatch-trend"></span>
+                    <span data-i18n="analytics.show_trendline">Trendline</span>
+                </label>
+                <label class="series-toggle">
+                    <input type="checkbox" id="scatter-show-binned" checked>
+                    <span class="swatch swatch-binned"></span>
+                    <span data-i18n="analytics.show_binned">Binned Average</span>
+                </label>
+                <label class="series-toggle">
+                    <input type="checkbox" id="scatter-exclude-outliers" checked>
+                    <span data-i18n="analytics.hide_outliers">Hide Outliers</span>
+                </label>
+            </div>
+            <div class="analytics-canvas-wrap scatter-canvas-wrap">
+                <canvas id="factor-scatter-chart"></canvas>
+            </div>
+            <p class="chart-stats-footer" id="scatter-summary"></p>
+        </section>
+    </div>
+
+    <section class="panel analytics-chart-panel analytics-correlations-panel">
+        <div class="panel-header analytics-panel-header">
+            <h3 data-i18n="analytics.correlations_title">Parameter Correlations</h3>
+            <span id="correlations-scope" class="correlations-scope"></span>
+        </div>
+        <div class="chart-controls-row">
+            <label class="inline-control-label">
+                <span data-i18n="analytics.correlations_parameter">Parameter:</span>
+                <select id="correlation-target-metric"></select>
+            </label>
+            <label class="series-toggle">
+                <input type="checkbox" id="correlation-exclude-outliers" checked>
+                <span data-i18n="analytics.hide_outliers">Hide Outliers</span>
+            </label>
+            <button type="button" id="compute-correlations-btn" class="small-btn">
+                <span data-i18n="analytics.compute_correlations">Compute Correlations</span>
+            </button>
+        </div>
+        <div id="correlations-results-wrap" class="correlations-results-wrap">
+            <p class="correlations-hint" data-i18n="analytics.correlations_hint">Choose a parameter and click Compute Correlations to rank how strongly other parameters relate to it.</p>
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/timeRangePicker.js?v={{ cache_buster }}"></script>
+<script src="/static/js/analyticsMetrics.js?v={{ cache_buster }}"></script>
+<script src="/static/js/analyticsCharts.js?v={{ cache_buster }}"></script>
+<script src="/static/js/analyticsCorrelations.js?v={{ cache_buster }}"></script>
+<script src="/static/js/analytics.js?v={{ cache_buster }}"></script>
+{% endblock %}
