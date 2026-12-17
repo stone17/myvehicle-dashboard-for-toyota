@@ -68,6 +68,9 @@
             if (consumptionUnit) {
                 consumptionUnit.textContent = labels.consumptionShort;
             }
+            document.querySelectorAll('th .unit[data-unit-type="temperature"]').forEach((span) => {
+                span.textContent = labels.temperature;
+            });
         }
 
         updateSortIndicators() {
@@ -86,7 +89,7 @@
 
         setCenteredMessage(message) {
             if (!this.tripsTableBody) return;
-            this.tripsTableBody.innerHTML = `<tr><td colspan="27" class="centered-cell">${message}</td></tr>`;
+            this.tripsTableBody.innerHTML = `<tr><td colspan="28" class="centered-cell">${message}</td></tr>`;
         }
 
         renderTable(trips) {
@@ -95,7 +98,7 @@
             }
             this.displayedTrips = trips;
             const uf = window.unitFormatter;
-            const { isImperial, isUk } = uf.getUnitFlags();
+            const { isImperial, isUk, isFahrenheit } = uf.getUnitFlags();
             const tz = window.appConfig?.timezone || 'UTC';
 
             this.tripsTableBody.innerHTML = '';
@@ -134,6 +137,8 @@
             let totalHdcChgDistKm = 0;
             let totalHdcChgDurS = 0;
             let validFuelTripsDistKm = 0;
+            let tempWeightedSum = 0;
+            let tempWeight = 0;
 
             trips.forEach((trip) => {
                 if (trip.distance_km) totalDistKm += trip.distance_km;
@@ -157,7 +162,14 @@
                 if (trip.hdc_power_duration_seconds) totalHdcPwrDurS += trip.hdc_power_duration_seconds;
                 if (trip.hdc_charge_distance_km) totalHdcChgDistKm += trip.hdc_charge_distance_km;
                 if (trip.hdc_charge_duration_seconds) totalHdcChgDurS += trip.hdc_charge_duration_seconds;
+                // 0.0 °C is a valid reading: only skip missing temperatures.
+                if (trip.outside_temp_c !== null && trip.outside_temp_c !== undefined) {
+                    const weight = trip.duration_seconds > 0 ? trip.duration_seconds : 1;
+                    tempWeightedSum += trip.outside_temp_c * weight;
+                    tempWeight += weight;
+                }
             });
+            const avgTempC = tempWeight > 0 ? tempWeightedSum / tempWeight : null;
 
             const avgFuelL100km = validFuelTripsDistKm > 0 ? (totalFuelLiters / validFuelTripsDistKm) * 100 : 0;
             const avgMpg = uf.l100kmToMpg(avgFuelL100km, isUk);
@@ -178,6 +190,7 @@
                 <td data-column="score-global"></td>
                 <td data-column="night-trip"></td>
                 <td data-column="countries"></td>
+                <td data-column="outside-temp">${formatNumber(uf.convertTemperature(avgTempC, isFahrenheit), 1)}</td>
                 <td data-column="overspeed-dist">${formatNumber(uf.convertDistance(totalOverspeedDistKm, isImperial))}</td>
                 <td data-column="overspeed-dur">${formatDuration(totalOverspeedDurS)}</td>
                 <td data-column="highway-dist">${formatNumber(uf.convertDistance(totalHighwayDistKm, isImperial))}</td>
@@ -209,6 +222,7 @@
                     <td data-column="score-global">${trip.score_global || 'N/A'}</td>
                     <td data-column="night-trip">${formatBoolean(trip.night_trip)}</td>
                     <td data-column="countries">${formatArray(trip.countries)}</td>
+                    <td data-column="outside-temp">${formatNumber(uf.convertTemperature(trip.outside_temp_c, isFahrenheit), 1)}</td>
                     <td data-column="overspeed-dist">${formatNumber(uf.convertDistance(trip.length_overspeed_km, isImperial))}</td>
                     <td data-column="overspeed-dur">${formatDuration(trip.duration_overspeed_seconds)}</td>
                     <td data-column="highway-dist">${formatNumber(uf.convertDistance(trip.length_highway_km, isImperial))}</td>
@@ -257,7 +271,9 @@
                     const preferences = JSON.parse(raw);
                     if (preferences) {
                         this.columnSelector.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
-                            cb.checked = preferences[cb.dataset.column] === undefined ? true : preferences[cb.dataset.column];
+                            cb.checked = preferences[cb.dataset.column] === undefined
+                                ? cb.defaultChecked
+                                : preferences[cb.dataset.column];
                         });
                     }
                 } catch (error) {

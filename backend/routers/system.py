@@ -1,3 +1,5 @@
+import asyncio
+import datetime
 import logging
 import os
 from typing import Optional
@@ -11,9 +13,10 @@ from .. import database, fetcher
 from ..cache_manager import vehicle_cache
 from ..config import REDACTED_VALUE, ConfigManager, config_manager
 from ..credentials_manager import get_username, save_credentials
-from ..geocoder import GoogleMapsGeocoder, NominatimGeocoder, OpenCageGeocoder
+from ..geocoder import GoogleMapsGeocoder, NominatimGeocoder, OpenCageGeocoder, redact_secrets
 from ..logging_config import log_stream_broker
 from ..raw_archive import raw_archive
+from ..weather import WeatherProviderFactory
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -39,6 +42,15 @@ class GeocodeTestRequest(BaseModel):
     google_maps_api_key: Optional[str] = None
 
 
+class WeatherTestRequest(BaseModel):
+    lat: float
+    lon: float
+    timestamp: Optional[str] = None
+    provider: str = "open_meteo"
+    visual_crossing_api_key: Optional[str] = None
+    openweathermap_api_key: Optional[str] = None
+
+
 @router.get("/logs")
 async def stream_logs(request: Request):
     """Streams historical and live application logs via Server-Sent Events (SSE)."""
@@ -52,7 +64,7 @@ def get_geocode_status(db: Session = Depends(database.get_db)):
     """Returns the number of trips pending reverse geocoding."""
     pending_count = (
         db.query(database.Trip)
-        .filter(database.Trip.start_address == "Geocoding...")
+        .filter(database.Trip.pending_geocode_clause())
         .count()
     )
     total_count = db.query(database.Trip).count()
@@ -71,7 +83,7 @@ async def force_poll(request: Request):
                 f"Publishing data for {len(all_vehicles_data)} vehicles to MQTT..."
             )
             for vehicle_data in all_vehicles_data:
-                mqtt_handler.publish(vehicle_data, autodiscovery=True)
+                await asyncio.to_thread(mqtt_handler.publish, vehicle_data, autodiscovery=True)
         return {"message": "Data poll completed successfully."}
     except Exception as e:
         _LOGGER.error(f"Error during manual poll: {e}", exc_info=True)
@@ -103,8 +115,8 @@ async def mqtt_test(request: Request, test_config: MqttTestRequest):
 
     try:
         for vehicle in vehicles:
-            mqtt_handler.publish(
-                vehicle, autodiscovery=True, override_config=config_dict
+            await asyncio.to_thread(
+                mqtt_handler.publish, vehicle, autodiscovery=True, override_config=config_dict
             )
         return {"message": "Test message sent successfully to MQTT broker."}
     except Exception as e:
@@ -256,3 +268,67 @@ async def test_geocoding_endpoint(request: GeocodeTestRequest):
     except Exception as e:
         _LOGGER.error(f"Geocoding test failed: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Geocoding test failed: {str(e)}")
+
+
+@router.get("/weather_status")
+def get_weather_status(db: Session = Depends(database.get_db)):
+    """Returns the number of trips still lacking an outdoor temperature."""
+    pending_count = (
+        db.query(database.Trip)
+        .filter(database.Trip.pending_weather_clause())
+        .count()
+    )
+    total_count = db.query(database.Trip).count()
+    return {"pending": pending_count, "total": total_count}
+
+
+@router.post("/backfill_weather")
+async def trigger_weather_backfill(force_all: bool = False):
+    """Queues outdoor temperature fetches for trips missing one (or all trips when forced)."""
+    try:
+        result = await fetcher.backfill_weather(force_all=force_all)
+        if "error" in result:
+            raise HTTPException(status_code=500, detail=result["error"])
+        return result
+    except HTTPException:
+        raise
+    except Exception as e:
+        _LOGGER.error(f"Error during outdoor temperature backfill: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=500,
+            detail="An internal error occurred during the temperature backfill.",
+        )
+
+
+@router.post("/weather/test")
+async def test_weather_endpoint(request: WeatherTestRequest):
+    """Tests the selected weather provider, resolving redacted API keys from saved config."""
+    provider = (request.provider or "open_meteo").lower()
+    _provider_cls, key_field = WeatherProviderFactory.PROVIDER_CLASSES.get(
+        provider, WeatherProviderFactory.PROVIDER_CLASSES["open_meteo"]
+    )
+    api_key = (getattr(request, key_field, None) or "") if key_field else ""
+    if api_key == REDACTED_VALUE:
+        api_key = (config_manager.settings.get("weather", {}) or {}).get(key_field, "")
+    provider_obj = WeatherProviderFactory.create(provider, api_key)
+
+    try:
+        if request.timestamp:
+            target = datetime.datetime.fromisoformat(request.timestamp.replace("Z", "+00:00"))
+        else:
+            target = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=1)
+    except ValueError as e:
+        _LOGGER.warning(f"Rejected invalid weather test timestamp '{request.timestamp}': {e}")
+        raise HTTPException(status_code=400, detail="Invalid timestamp. Use ISO-8601 format.")
+
+    try:
+        temp_c = await provider_obj.get_trip_temperature_c(request.lat, request.lon, target)
+    except Exception as e:
+        _LOGGER.error(f"Weather test failed: {redact_secrets(e)}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Weather test failed: {redact_secrets(e)}")
+    if temp_c is None:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{provider_obj.provider_name} could not resolve a temperature (check the API key or try again later).",
+        )
+    return {"temperature_c": temp_c, "provider": provider_obj.provider_name}

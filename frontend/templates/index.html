@@ -26,7 +26,7 @@
             </div>
             <div class="vehicle-controls">
                 <button class="small-btn force-poll" data-i18n="dashboard.refresh_data">Refresh Data</button>
-                <p class="last-updated"><span data-i18n="dashboard.last_updated">Last updated:</span> <span class="last-updated-time" data-i18n="dashboard.never">Never</span></p>
+                <p class="last-updated"><span data-i18n="dashboard.last_updated">Last updated:</span> <span class="last-updated-time">Never</span></p>
             </div>
         </div>
 
@@ -102,11 +102,11 @@
                     
                     <div class="input-container period">
                         <select id="chart-period-select" class="chart-period-select">
-                            <option value="7">Last <span data-i18n="dashboard.days_7">7 Days</span></option>
-                            <option value="30" selected>Last <span data-i18n="dashboard.days_30">30 Days</span></option>
+                            <option value="7" data-i18n="dashboard.last_7_days">Last 7 Days</option>
+                            <option value="30" selected data-i18n="dashboard.last_30_days">Last 30 Days</option>
                             <option value="90" data-i18n="dashboard.last_90_days">Last 90 Days</option>
                             <option value="365" data-i18n="dashboard.last_year">Last Year</option>
-                            <option value="all"><span data-i18n="dashboard.all_time">All Time</span></option>
+                            <option value="all" data-i18n="dashboard.all_time">All Time</option>
                         </select>
                     </div>
                 </div>

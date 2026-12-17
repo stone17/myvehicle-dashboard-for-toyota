@@ -36,6 +36,7 @@ from .geocoder import BaseGeocoder
 from .logging_config import setup_logging
 from .polling_service import PollingService
 from .routers import analytics, pages, system, trips, vehicles
+from .weather import BaseWeatherProvider
 
 setup_logging()
 _LOGGER = logging.getLogger(__name__)
@@ -66,6 +67,7 @@ async def lifespan(app_instance: FastAPI):
         await polling_service.stop()
         mqtt_handler.stop_listener()
         await BaseGeocoder.close_http_client()
+        await BaseWeatherProvider.close_http_client()
         _LOGGER.info("Background services stopped cleanly.")
 
 

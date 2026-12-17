@@ -1,11 +1,19 @@
 import asyncio
 import logging
+import re
 from abc import ABC, abstractmethod
 from typing import Optional
 
 import httpx
 
 _LOGGER = logging.getLogger(__name__)
+
+_SECRET_QUERY_PATTERN = re.compile(r"([?&](?:key|api_key|apikey|appid)=)[^&\s'\"]+", re.IGNORECASE)
+
+
+def redact_secrets(text: str) -> str:
+    """Masks API key query parameter values so secrets never reach logs."""
+    return _SECRET_QUERY_PATTERN.sub(r"\1***REDACTED***", str(text))
 
 
 class BaseGeocoder(ABC):
@@ -29,17 +37,19 @@ class BaseGeocoder(ABC):
             await cls._http_client.aclose()
             cls._http_client = None
 
-    async def _fetch_json(self, url: str, headers: Optional[dict] = None) -> Optional[dict]:
+    async def _fetch_json(
+        self, url: str, headers: Optional[dict] = None, params: Optional[dict] = None
+    ) -> Optional[dict]:
         """Performs rate-limited async HTTP GET and returns parsed JSON or None on failure."""
         if self.rate_limit_seconds > 0:
             await asyncio.sleep(self.rate_limit_seconds)
         try:
             client = self.get_http_client()
-            response = await client.get(url, headers=headers)
+            response = await client.get(url, headers=headers, params=params)
             response.raise_for_status()
             return response.json()
         except Exception as e:
-            _LOGGER.error(f"{self.provider_name} error: {e}")
+            _LOGGER.error(f"{self.provider_name} error: {redact_secrets(e)}")
             return None
 
     @abstractmethod
@@ -55,13 +65,14 @@ class NominatimGeocoder(BaseGeocoder):
     rate_limit_seconds = 1.5
 
     async def reverse_geocode(self, lat: float, lon: float) -> tuple[Optional[str], Optional[str]]:
-        if not lat or not lon:
+        if lat is None or lon is None:
             return None, None
 
-        headers = {"User-Agent": "Vehicle-Dashboard/1.0"}
-        url = f"https://nominatim.openstreetmap.org/reverse?format=json&lat={lat}&lon={lon}&addressdetails=1"
-
-        data = await self._fetch_json(url, headers=headers)
+        data = await self._fetch_json(
+            "https://nominatim.openstreetmap.org/reverse",
+            headers={"User-Agent": "Vehicle-Dashboard/1.0"},
+            params={"format": "json", "lat": lat, "lon": lon, "addressdetails": 1},
+        )
         if not data:
             return "Unavailable", None
 
@@ -102,8 +113,10 @@ class OpenCageGeocoder(BaseGeocoder):
             _LOGGER.error("OpenCage API key is missing.")
             return None, None
 
-        url = f"https://api.opencagedata.com/geocode/v1/json?q={lat}+{lon}&key={self.api_key}"
-        data = await self._fetch_json(url)
+        data = await self._fetch_json(
+            "https://api.opencagedata.com/geocode/v1/json",
+            params={"q": f"{lat},{lon}", "key": self.api_key},
+        )
         if data and data.get("results"):
             res = data["results"][0]
             country_code = res.get("components", {}).get("country_code", "").upper() or None
@@ -125,8 +138,10 @@ class GoogleMapsGeocoder(BaseGeocoder):
             _LOGGER.error("Google Maps API key is missing.")
             return None, None
 
-        url = f"https://maps.googleapis.com/maps/api/geocode/json?latlng={lat},{lon}&key={self.api_key}"
-        data = await self._fetch_json(url)
+        data = await self._fetch_json(
+            "https://maps.googleapis.com/maps/api/geocode/json",
+            params={"latlng": f"{lat},{lon}", "key": self.api_key},
+        )
         if data and data.get("results"):
             res = data["results"][0]
             formatted_address = res.get("formatted_address")

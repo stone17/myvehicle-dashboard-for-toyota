@@ -46,12 +46,12 @@ class GeocoderTester {
         this.clearMapLayers();
 
         const bounds = [];
-        if (startLat && startLon) {
+        if (window.hasCoordinates(startLat, startLon)) {
             this.startMarker = L.marker([startLat, startLon]).addTo(this.geocodingMap);
             this.startMarker.bindTooltip('Start');
             bounds.push([startLat, startLon]);
         }
-        if (endLat && endLon) {
+        if (window.hasCoordinates(endLat, endLon)) {
             this.endMarker = L.marker([endLat, endLon]).addTo(this.geocodingMap);
             this.endMarker.bindTooltip('End');
             bounds.push([endLat, endLon]);
@@ -134,7 +134,9 @@ class GeocoderTester {
         const endLat = document.getElementById('test-end-lat')?.value || '';
         const endLon = document.getElementById('test-end-lon')?.value || '';
 
-        if ((!startLat || !startLon) && (!endLat || !endLon)) {
+        const hasStart = window.hasCoordinates(startLat, startLon);
+        const hasEnd = window.hasCoordinates(endLat, endLon);
+        if (!hasStart && !hasEnd) {
             window.showStatusMessage(
                 this.geocodingTestResult,
                 'Please provide at least one set of coordinates.',
@@ -153,45 +155,41 @@ class GeocoderTester {
 
         this.updateMapWithCoords(startLat, startLon, endLat, endLon);
 
+        const requestBase = {
+            provider,
+            opencage_api_key: opencageKey,
+            google_maps_api_key: googleMapsKey,
+        };
+        const points = [
+            { label: 'Start', enabled: hasStart, lat: startLat, lon: startLon, marker: this.startMarker },
+            { label: 'End', enabled: hasEnd, lat: endLat, lon: endLon, marker: this.endMarker },
+        ];
+
         try {
-            let resultsHTML = '';
-
-            if (startLat && startLon) {
+            const resultNodes = [];
+            for (const point of points.filter((p) => p.enabled)) {
+                const line = document.createElement('div');
+                const strong = document.createElement('strong');
+                line.appendChild(strong);
                 try {
-                    const startData = await window.apiClient.postJson('/api/geocoding/test', {
-                        lat: parseFloat(startLat),
-                        lon: parseFloat(startLon),
-                        provider,
-                        opencage_api_key: opencageKey,
-                        google_maps_api_key: googleMapsKey,
+                    const data = await window.apiClient.postJson('/api/geocoding/test', {
+                        ...requestBase,
+                        lat: parseFloat(point.lat),
+                        lon: parseFloat(point.lon),
                     });
-                    resultsHTML += `<strong>Start:</strong> ${startData.address}<br>`;
-                    if (this.startMarker) {
-                        this.startMarker.bindPopup(`<b>Start Result:</b><br>${startData.address}`).openPopup();
+                    strong.textContent = `${point.label}: `;
+                    line.appendChild(document.createTextNode(data.address ?? ''));
+                    if (point.marker) {
+                        const popup = document.createElement('div');
+                        popup.textContent = `${point.label} Result: ${data.address ?? ''}`;
+                        point.marker.bindPopup(popup).openPopup();
                     }
-                } catch (startErr) {
-                    console.error('Start coordinate geocoding test failed:', startErr);
-                    resultsHTML += `<strong>Start Error:</strong> ${startErr.message}<br>`;
+                } catch (pointErr) {
+                    console.error(`${point.label} coordinate geocoding test failed:`, pointErr);
+                    strong.textContent = `${point.label} Error: `;
+                    line.appendChild(document.createTextNode(pointErr.message));
                 }
-            }
-
-            if (endLat && endLon) {
-                try {
-                    const endData = await window.apiClient.postJson('/api/geocoding/test', {
-                        lat: parseFloat(endLat),
-                        lon: parseFloat(endLon),
-                        provider,
-                        opencage_api_key: opencageKey,
-                        google_maps_api_key: googleMapsKey,
-                    });
-                    resultsHTML += `<strong>End:</strong> ${endData.address}<br>`;
-                    if (this.endMarker) {
-                        this.endMarker.bindPopup(`<b>End Result:</b><br>${endData.address}`).openPopup();
-                    }
-                } catch (endErr) {
-                    console.error('End coordinate geocoding test failed:', endErr);
-                    resultsHTML += `<strong>End Error:</strong> ${endErr.message}<br>`;
-                }
+                resultNodes.push(line);
             }
 
             if (this.geocodingTestResult) {
@@ -199,7 +197,7 @@ class GeocoderTester {
                     clearTimeout(this.geocodingTestResult.timeoutId);
                     this.geocodingTestResult.timeoutId = null;
                 }
-                this.geocodingTestResult.innerHTML = resultsHTML;
+                this.geocodingTestResult.replaceChildren(...resultNodes);
                 this.geocodingTestResult.className = 'status-message success visible';
             }
         } catch (err) {

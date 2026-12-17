@@ -113,3 +113,59 @@ def test_publish_method_logic():
         handler.publish(vehicle_data, autodiscovery=False)
         mock_autodiscovery.assert_not_called()
         mock_publish_data.assert_called_once_with(mock_client, vehicle_data, None)
+
+
+def _publish_with_mocked_client(mock_client):
+    handler = MqttHandler()
+    test_mqtt_config = {
+        "enabled": True,
+        "broker": "localhost",
+        "base_topic": "mytoyota/{vin}",
+        "enabled_sensors": {"odometer": True, "fuel_level": True},
+    }
+    from backend.config import config_manager
+
+    with patch.dict(config_manager.settings, {"mqtt": test_mqtt_config}), patch.object(
+        handler, "_get_publisher_client", return_value=mock_client
+    ):
+        handler.publish(
+            {"vin": "WAITVIN", "dashboard": {"odometer": 100, "fuel_level": 50}},
+            autodiscovery=True,
+        )
+
+
+def test_publish_waits_for_message_handles_before_disconnect():
+    """Every queued message is confirmed via wait_for_publish before the client disconnects."""
+    tracker = MagicMock()
+    mock_client = MagicMock()
+    info = MagicMock()
+    info.is_published.return_value = True
+    mock_client.publish.return_value = info
+    tracker.attach_mock(info.wait_for_publish, "wait_for_publish")
+    tracker.attach_mock(mock_client.disconnect, "disconnect")
+    tracker.attach_mock(mock_client.loop_stop, "loop_stop")
+
+    _publish_with_mocked_client(mock_client)
+
+    # 2 autodiscovery configs + 2 state messages
+    assert mock_client.publish.call_count == 4
+    call_names = [c[0] for c in tracker.mock_calls]
+    assert call_names.count("wait_for_publish") == 4
+    assert call_names.index("disconnect") > max(
+        i for i, name in enumerate(call_names) if name == "wait_for_publish"
+    )
+    info.wait_for_publish.assert_called_with(timeout=5.0)
+
+
+def test_publish_logs_failed_handles_and_still_disconnects(caplog):
+    mock_client = MagicMock()
+    info = MagicMock()
+    info.mid = 7
+    info.wait_for_publish.side_effect = RuntimeError("connection lost")
+    mock_client.publish.return_value = info
+
+    _publish_with_mocked_client(mock_client)
+
+    assert "failed to publish: connection lost" in caplog.text
+    mock_client.disconnect.assert_called_once()
+    mock_client.loop_stop.assert_called_once()

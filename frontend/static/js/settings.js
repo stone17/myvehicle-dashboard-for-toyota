@@ -49,13 +49,19 @@ class SettingsPage {
         this.langSelect = document.getElementById('language-select');
 
         this.geocoderTester = new window.GeocoderTester();
+        this.weatherSettings = new window.WeatherSettingsPanel();
     }
 
     async init() {
         this.populateTimezones();
         this.populateCheckboxes(this.mqttSensorSelection, MQTT_SENSORS, 'mqtt-sensor');
         this.bindEvents();
-        this.geocoderTester.init();
+        this.weatherSettings.bind();
+        try {
+            this.geocoderTester.init();
+        } catch (err) {
+            console.error('Failed to initialize geocoder tester:', err);
+        }
         await Promise.all([this.loadUsername(), this.loadSettings()]);
     }
 
@@ -236,6 +242,8 @@ class SettingsPage {
                 setVal('google-maps-api-key', geocoding.google_maps_api_key || '');
                 this.toggleGeocodingProviderFields();
             }
+
+            this.weatherSettings.load(config.weather || {});
 
             const mqtt = config.mqtt || {};
             setCheck('mqtt-enabled', mqtt.enabled || false);
@@ -431,7 +439,6 @@ class SettingsPage {
         if (this.backfillGeocodeBtn) {
             this.backfillGeocodeBtn.addEventListener('click', async () => {
                 this.backfillGeocodeBtn.disabled = true;
-                this.backfillGeocodeBtn.textContent = 'Queuing...';
                 window.showStatusMessage(
                     this.geocodingStatusMessage,
                     'Starting geocoding backfill. This may take some time.',
@@ -445,7 +452,6 @@ class SettingsPage {
                     window.showStatusMessage(this.geocodingStatusMessage, `Error: ${err.message}`, 'error');
                 } finally {
                     this.backfillGeocodeBtn.disabled = false;
-                    this.backfillGeocodeBtn.textContent = 'Geocode Missing Addresses';
                 }
             });
         }
@@ -456,7 +462,6 @@ class SettingsPage {
                     return;
                 }
                 this.forceRegeocodeBtn.disabled = true;
-                this.forceRegeocodeBtn.textContent = 'Queuing...';
                 window.showStatusMessage(
                     this.geocodingStatusMessage,
                     'Starting forced geocoding for all trips. This will take a while.',
@@ -470,7 +475,6 @@ class SettingsPage {
                     window.showStatusMessage(this.geocodingStatusMessage, `Error: ${err.message}`, 'error');
                 } finally {
                     this.forceRegeocodeBtn.disabled = false;
-                    this.forceRegeocodeBtn.textContent = 'Force Re-Geocode All';
                 }
             });
         }

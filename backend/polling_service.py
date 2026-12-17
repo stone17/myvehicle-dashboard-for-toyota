@@ -58,7 +58,7 @@ class PollingService:
         if self.mqtt_handler and all_vehicles_data:
             _LOGGER.info(f"Publishing data for {len(all_vehicles_data)} vehicles to MQTT...")
             for vehicle_data in all_vehicles_data:
-                self.mqtt_handler.publish(vehicle_data, autodiscovery=True)
+                await asyncio.to_thread(self.mqtt_handler.publish, vehicle_data, autodiscovery=True)
         return all_vehicles_data
 
     @staticmethod

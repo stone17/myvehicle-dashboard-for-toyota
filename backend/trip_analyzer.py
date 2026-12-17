@@ -153,12 +153,21 @@ class TripCoordinates:
 class TripAnalyzer:
     """Handles fetching, parsing, and storing vehicle trip data."""
 
-    PROTECTED_FIELDS = {"start_address", "end_address", "countries"}
+    PROTECTED_FIELDS = {"start_address", "end_address", "countries", "outside_temp_c"}
 
-    def __init__(self, vehicle, db_session, geocode_callback=None):
+    def __init__(self, vehicle, db_session, geocode_callback=None, weather_callback=None):
         self.vehicle = vehicle
         self.db_session = db_session
         self.geocode_callback = geocode_callback
+        self.weather_callback = weather_callback
+
+    def _schedule_weather(self, trip_id: int) -> None:
+        """Queues outdoor temperature enrichment for a trip when weather fetching is enabled."""
+        if not self.weather_callback:
+            return
+        if not (config_manager.settings.get("weather", {}) or {}).get("enabled", True):
+            return
+        asyncio.create_task(self.weather_callback(trip_id))
 
     async def fetch_and_process(self, from_date, to_date):
         _LOGGER.info(f"Fetching trip summaries for VIN {self.vehicle.vin} from {from_date} to {to_date}...")
@@ -342,13 +351,15 @@ class TripAnalyzer:
 
             if not existing_trip.countries and self.geocode_callback:
                 asyncio.create_task(self.geocode_callback(existing_trip.id))
+            if existing_trip.outside_temp_c is None:
+                self._schedule_weather(existing_trip.id)
             return existing_trip.id
         else:
             new_trip = database.Trip(
                 vin=self.vehicle.vin,
                 start_timestamp=start_ts_utc,
-                start_address="Geocoding...",
-                end_address="Geocoding...",
+                start_address=database.Trip.GEOCODING_PLACEHOLDER,
+                end_address=database.Trip.GEOCODING_PLACEHOLDER,
                 **new_data,
             )
             self.db_session.add(new_trip)
@@ -357,4 +368,5 @@ class TripAnalyzer:
             counts["new"] += 1
             if self.geocode_callback:
                 asyncio.create_task(self.geocode_callback(new_trip.id))
+            self._schedule_weather(new_trip.id)
             return new_trip.id

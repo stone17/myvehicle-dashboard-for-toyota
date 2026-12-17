@@ -1,4 +1,8 @@
 /* --- Trips Page (trips.html) --- */
+.trips-toolbar {
+    margin-bottom: 12px;
+}
+
 .controls-container {
     display: flex;
     flex-wrap: wrap;
@@ -114,10 +118,6 @@
     min-height: 150px;
 }
 
-.main-content {
-    min-width: 0;
-}
-
 #geocode-progress-container {
     display: none;
     margin-bottom: 15px;
@@ -142,8 +142,13 @@
 
 .trips-list-container {
     flex: 1 1 60%;
+    min-width: 0;
+    max-width: 100%;
     max-height: 70vh;
+    overflow-x: auto;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    box-sizing: border-box;
     border-radius: 8px;
     box-shadow: var(--card-shadow);
     background: var(--card-bg);
@@ -227,6 +232,7 @@
 
 #map-panel {
     flex: 1 1 40%;
+    min-width: 0;
     position: sticky;
     top: 20px;
     display: none;
@@ -248,13 +254,17 @@
     flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
+    gap: 6px 10px;
     padding: 10px 15px;
+    min-width: 0;
     background-color: var(--card-bg);
     border-bottom: 1px solid var(--border-color);
 }
 
 #map-panel-title {
     margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
     color: var(--accent-color);
     font-size: 1.1em;
 }
@@ -291,11 +301,6 @@
     display: none;
 }
 
-.leaflet-draw-toolbar a {
-    background-image: none !important;
-    background-repeat: no-repeat !important;
-}
-
 #heatmap-overlay {
     position: fixed;
     top: 0;
@@ -316,8 +321,10 @@
 }
 
 #heatmap-overlay-content {
-    width: 95%;
-    height: 95%;
+    width: min(95vw, 1200px);
+    height: min(90dvh, 850px);
+    box-sizing: border-box;
+    overflow: hidden;
     background: var(--card-bg);
     border-radius: 8px;
     display: flex;
@@ -348,7 +355,9 @@
 }
 
 #heatmap-map {
-    flex-grow: 1;
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
 }
 
 #heatmap-loading {
@@ -390,6 +399,18 @@
 @media (max-width: 1024px) {
     .trips-layout {
         flex-direction: column;
+        align-items: stretch;
+    }
+    .trips-list-container {
+        flex: none;
+        width: 100%;
+        max-width: 100%;
+    }
+    #map-panel {
+        flex: none;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
     }
     #map-panel.is-overlay.visible {
         position: fixed;
@@ -398,19 +419,18 @@
         width: 100%;
         height: 100%;
         background: rgba(0, 0, 0, 0.7);
-        z-index: 1000;
+        z-index: 1600;
         display: flex;
         align-items: center;
         justify-content: center;
-        padding: 15px;
+        padding: 12px;
         box-sizing: border-box;
     }
     .is-overlay #map-panel-wrapper {
         width: 100%;
-        max-width: 800px;
-        height: 90vh;
-        height: 90dvh;
-        max-height: 700px;
+        max-width: min(800px, calc(100vw - 24px));
+        height: min(88dvh, 700px);
+        box-sizing: border-box;
         display: flex;
         flex-direction: column;
     }
@@ -428,5 +448,49 @@
         right: 0;
         height: 100%;
         width: 100%;
+    }
+    #map-trip-stats {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+        width: 100%;
+        font-size: 0.85em;
+        color: var(--text-subtle);
+    }
+    #map-trip-stats:empty {
+        display: none;
+    }
+    #map-trip-stats strong {
+        color: var(--text-color);
+    }
+}
+
+@media (max-width: 768px) {
+    .map-title-stats {
+        display: none;
+    }
+    #map-panel-header {
+        padding: 8px 10px;
+    }
+    .map-header-controls {
+        gap: 6px;
+        margin-left: auto;
+    }
+    .map-nav-btn {
+        padding: 4px 8px;
+        font-size: 0.85em;
+    }
+}
+
+@media (max-width: 600px) {
+    .trips-list-container th,
+    .trips-list-container td {
+        padding: 8px 8px;
+    }
+    .trips-list-container td {
+        font-size: 0.9em;
+    }
+    #heatmap-overlay {
+        padding: 8px;
     }
 }

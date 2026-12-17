@@ -13,6 +13,8 @@
 
 .logs-header {
     display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
     justify-content: space-between;
     align-items: center;
     border-bottom: 2px solid var(--border-color);
@@ -79,7 +81,9 @@
 
 .logs-panel-card {
     flex: 1;
-    min-width: 300px;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
 }
@@ -204,6 +208,7 @@
     border-radius: 8px;
     padding: 15px;
     overflow-y: auto;
+    overflow-x: auto;
     max-height: 40%;
 }
 
@@ -341,4 +346,24 @@
 #modal-map {
     flex: 1;
     width: 100%;
+}
+
+@media (max-width: 768px) {
+    .raw-viewer-layout {
+        flex-direction: column;
+        height: auto;
+        max-height: none;
+    }
+    #raw-file-list {
+        width: 100%;
+        max-height: 200px;
+        box-sizing: border-box;
+    }
+    #raw-response-content {
+        min-height: 300px;
+        max-height: 60vh;
+    }
+    .logs-header-actions {
+        flex-wrap: wrap;
+    }
 }

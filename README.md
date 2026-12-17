@@ -4,29 +4,74 @@ An independent, self-hosted dashboard for visualizing data from Toyota vehicles,
 
 ## Features
 
-*   **Live Dashboard:** View current vehicle stats like odometer, fuel level, range, and location on a map.
-*   **Historical Charts:** Interactive charts to track your driving distance, fuel consumption, EV ratio, and more over time.
+### Vehicle & Trips
+
+*   **Live Dashboard:** Current vehicle stats such as odometer, fuel level, range, EV distance and highway share, plus the car's location on an OpenStreetMap map. Choose which tiles to show.
+*   **Historical Charts:** Interactive dual-axis charts of daily distance, fuel consumption, EV ratio, and more.
 *   **Detailed Vehicle Status:** A compact, icon-driven panel showing the status of doors, windows, hood, and trunk.
-*   **Trip History:** A sortable and filterable table of all your trips, with an integrated map view for each route.
+*   **Trip History:** A sortable, filterable table of all your trips with configurable, reorderable columns. Click a trip to see its GPS route on the map, and step through trips with *Prev / Next*.
+*   **Map Analysis Tools:** Filter trips by drawing an area (or separate start/end areas) on the map, filter by country, and show a heatmap of the selected trips.
+*   **CSV Export:** Export the filtered trip list, including the outdoor temperature, to CSV.
+*   **Notifications:** View the notifications the vehicle reported.
+
+### Driving Statistics
+
+*   **Shared Time Range Picker:** One-click presets (*7D, 30D, 90D, YTD, 1Y, All*), a custom date range, and arrows to step back or forward a period. It is used on both the Statistics and Trip History pages.
+*   **KPI Overview:** Trip count, average consumption, total distance, EV share (distance and time), average speed, and driving score for the selected range.
+*   **Trend Over Time:** Any metric per day or per trip, with 7-day and 30-day rolling averages, the period average, and an optional second metric to compare against.
+*   **Trip Distribution:** A histogram of any metric showing median and typical (25–75%) range, or a breakdown by weekday, hour of day, month, or day vs. night.
+*   **Factor Comparison:** A scatter plot of any two metrics (e.g. outdoor temperature vs. fuel consumption) with a trendline, binned averages, and the correlation coefficient.
+*   **Parameter Correlations:** Pick a parameter (fuel consumption by default) or *All Combinations*, then click *Compute Correlations*. You get a table with Pearson *r*, Spearman *ρ*, *R²*, strength, and trip count for every factor. Click a row to plot that pair.
+*   **Outlier Handling:** *Hide Outliers* (on by default) removes extreme values, such as very short trips with huge L/100km readings, from the scatter plot and correlations. Trendlines are clipped to physically valid ranges.
+
+### Weather & Location Enrichment
+
+*   **Outdoor Temperature per Trip:** The average outdoor temperature along each trip is fetched automatically for new trips from a weather-history provider. It is available on every Statistics chart, in the correlation table, and as a Trip History column. Providers are [Open-Meteo](https://open-meteo.com/) (free, no API key, default), Visual Crossing, and OpenWeatherMap. Missing temperatures can be backfilled from the Settings page.
+*   **Reverse Geocoding:** Trip start/end coordinates are converted to street addresses with Nominatim (free, default), OpenCage, or Google Maps. Includes a provider tester and backfill buttons.
+
+### Integration & Operation
+
 *   **Data Import & Backfill:** Import trip history from a CSV file exported from the Toyota app, or backfill historical data directly from the Toyota API.
 *   **MQTT Integration:** Push live vehicle data to an MQTT broker for integration with home automation systems like Home Assistant and Domoticz. Includes support for Home Assistant MQTT Auto-Discovery.
-*   **Secure Credential Management:** Securely save your connected services username and password via the web interface.  Credentials are encrypted on disk.
-*   **Configurable Polling:** Set the data refresh schedule to a fixed interval or a specific time of day.
 *   **Dynamic Control via MQTT:** Trigger data refreshes and control application settings (like polling frequency) via MQTT commands.
+*   **Configurable Polling:** Set the data refresh schedule to a fixed interval or a specific time of day.
+*   **Secure Credential Management:** Securely save your connected services username and password via the web interface. Credentials are encrypted on disk, and API keys are masked in the UI and logs.
+*   **Localization & Units:** UI in English, German, Spanish, French, and Dutch. Metric, imperial (US) or imperial (UK) units (including °C/°F), and a configurable timezone.
+*   **Responsive UI:** Collapsible sidebar on desktop; on phones, a slide-in menu opened from the top-left button. Light and dark themes.
 *   **Docker Support:** Easy to deploy and update using Docker and Docker Compose.
 
-## Screenshot
+## Screenshots
 
-![Dashboard Screenshot](interface1.png "Vehicle Dashboard Interface")
-![Trip History Screenshot](interface2.png "Vehicle Dashboard Interface")
+> The screenshots use a synthetic demo vehicle and generated trips. They contain no real vehicle or location data.
+
+**Dashboard**
+
+![Dashboard](docs/screenshots/dashboard.png "Vehicle dashboard")
+
+**Trip History** with route map and time range picker
+
+![Trip History](docs/screenshots/trips.png "Trip history")
+
+**Driving Statistics**: trend, distribution, factor comparison (outdoor temperature vs. fuel consumption), and parameter correlations
+
+![Driving Statistics](docs/screenshots/statistics.png "Driving statistics")
+
+**Mobile**: navigation menu, trip map, and statistics
+
+![Mobile views](docs/screenshots/mobile.png "Mobile views")
+
+**Weather settings**
+
+![Weather settings](docs/screenshots/settings-weather.png "Weather & outdoor temperature settings")
+
 ---
 
 ## How It Works
 
 The application is built with a Python backend and a vanilla JavaScript frontend.
 
-*   **Backend:** A `FastAPI` server that handles API requests, fetches data from Toyota's servers using the `pytoyoda` library, publishes data to an MQTT broker, and serves the web interface.
-*   **Frontend:** A clean HTML, CSS, and JavaScript interface that uses Chart.js for graphing and communicates with the backend via a REST API.
+*   **Backend:** A `FastAPI` server that handles API requests, fetches data from Toyota's servers using the `pytoyoda` library, enriches trips with addresses (reverse geocoding) and outdoor temperatures (weather history) in the background, publishes data to an MQTT broker, and serves the web interface.
+*   **Frontend:** A clean HTML, CSS, and JavaScript interface that uses Chart.js for graphing and Leaflet/OpenStreetMap for maps, and communicates with the backend via a REST API.
 *   **Data Storage:**
     *   **`data/mytoyota.db`**: An SQLite database that stores all historical trip and vehicle reading data.
     *   **`data/vehicle_data.json`**: A cache file holding the latest live data polled from the vehicle to ensure the dashboard loads quickly.
@@ -76,7 +121,9 @@ Using Docker is the easiest and most reliable way to run the application.
     * The application will now be able to fetch your vehicle data. 
     * Configure the polling interval. 
     * Optionally, configure the MQTT integration on the Settings page to connect to your home automation system.
-    * Go to the **Trip History** page and click *Fetch all* to retrieve your full trip history. 
+    * Optionally, set your timezone, unit system and language, and review the **Geocoding** and **Weather & Outdoor Temperature** sections.
+    * Go to the **Trip History** page and click *Fetch all* to retrieve your full trip history.
+    * Once the trips are imported, click *Fetch Missing Temperatures* in the **Weather & Outdoor Temperature** settings to add outdoor temperatures to existing trips. New trips get them automatically.
 
 **Updating the Application:**
 
@@ -134,6 +181,19 @@ The base settings are stored on the `data/mytoyota_config.yaml` file and should 
     *   `mode`: Can be `interval` (poll every X seconds) or `fixed_time` (poll once per day at a specific time).
     *   `interval_seconds`: The interval for `interval` mode.
     *   `fixed_time`: The time for `fixed_time` mode (e.g., `"07:00"`).
+*   `timezone`: IANA timezone used for all displayed dates and day boundaries (e.g., `Europe/Berlin`). Defaults to `UTC`.
+*   `unit_system`: `metric` (km, L/100km, °C), `imperial_us` (miles, US MPG, °F) or `imperial_uk` (miles, UK MPG, °C).
+*   `geocoding`: Reverse geocoding of trip addresses.
+    *   `provider`: `nominatim` (free, default), `opencage` or `google_maps`.
+    *   `opencage_api_key` / `google_maps_api_key`: API key for the selected provider.
+*   `reverse_geocode_enabled`: Enable or disable converting trip coordinates into addresses.
+*   `weather`: Outdoor temperature per trip.
+    *   `enabled`: Fetch the average outdoor temperature for new trips automatically.
+    *   `provider`: `open_meteo` (free, no API key, default), `visual_crossing` or `openweathermap`.
+    *   `visual_crossing_api_key` / `openweathermap_api_key`: API key for the selected provider (OpenWeatherMap needs a *One Call 3.0* subscription for historical data).
+*   `dashboard_sensors`: Choose which tiles appear in the dashboard's *Current Statistics* panel.
+
+> **Privacy note:** Reverse geocoding and weather lookups send trip coordinates and timestamps to the selected third-party provider. Disable them in the settings if you don't want that.
 
 ## Dynamic Control via MQTT (Recommended)
 

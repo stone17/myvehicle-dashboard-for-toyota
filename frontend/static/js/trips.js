@@ -6,9 +6,6 @@ document.addEventListener('DOMContentLoaded', () => {
         constructor() {
             this.vinSelect = document.getElementById('global-vehicle-select');
             this.vehicleSelectorGroup = document.getElementById('vehicle-selector-group');
-            this.periodSelect = document.getElementById('period-select');
-            this.fromDateInput = document.getElementById('from-date-input');
-            this.toDateInput = document.getElementById('to-date-input');
             this.countrySelect = document.getElementById('country-select');
 
             this.filterAreaBtn = document.getElementById('filter-area-btn');
@@ -29,6 +26,14 @@ document.addEventListener('DOMContentLoaded', () => {
             this.originalTrips = [];
             this.vehiclesList = [];
             this.geocodeInterval = null;
+            this.tripsRequestId = 0;
+
+            this.timeRange = new window.TimeRangePicker(document.getElementById('trips-time-range'), {
+                onChange: () => {
+                    this.saveTripFilters();
+                    this.loadTrips(true);
+                }
+            });
 
             this.tableCtrl = new window.TripsTableController({
                 onRowClick: (trip, index) => this.mapCtrl.showTripOnMap(trip, index),
@@ -44,18 +49,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         buildDateAndCountryParams() {
             const params = new URLSearchParams();
-            const periodDays = this.periodSelect.value;
-            if (periodDays === 'custom') {
-                if (this.fromDateInput.value) params.append('start_date', this.fromDateInput.value);
-                if (this.toDateInput.value) params.append('end_date', this.toDateInput.value);
-            } else if (periodDays !== 'all') {
-                const date = new Date();
-                date.setDate(date.getDate() - parseInt(periodDays, 10));
-                const year = date.getFullYear();
-                const month = String(date.getMonth() + 1).padStart(2, '0');
-                const day = String(date.getDate()).padStart(2, '0');
-                params.append('start_date', `${year}-${month}-${day}`);
-            }
+            const { startDate, endDate } = this.timeRange.getRange();
+            if (startDate) params.append('start_date', startDate);
+            if (endDate) params.append('end_date', endDate);
 
             const selectedCountries = Array.from(this.countrySelect.selectedOptions).map((opt) => opt.value);
             if (selectedCountries.length > 0 && !selectedCountries.includes('all')) {
@@ -67,28 +63,32 @@ document.addEventListener('DOMContentLoaded', () => {
         saveTripFilters() {
             const selectedCountries = Array.from(this.countrySelect.selectedOptions).map((opt) => opt.value);
             const filters = {
-                period: this.periodSelect.value,
-                countries: selectedCountries,
-                fromDate: this.fromDateInput.value,
-                toDate: this.toDateInput.value
+                timeRange: this.timeRange.getState(),
+                countries: selectedCountries
             };
             localStorage.setItem(TRIP_FILTERS_STORAGE_KEY, JSON.stringify(filters));
         }
 
         loadAndApplyTripFilters() {
             const raw = getStorageItem(TRIP_FILTERS_STORAGE_KEY, 'mytoyota_trip_list_filters');
-            if (!raw) return {};
+            if (!raw) {
+                this.timeRange.applyPreset(this.timeRange.getState().preset, false);
+                return {};
+            }
             try {
                 const savedFilters = JSON.parse(raw);
-                if (savedFilters) {
-                    if (savedFilters.period) this.periodSelect.value = savedFilters.period;
-                    if (savedFilters.fromDate) this.fromDateInput.value = savedFilters.fromDate;
-                    if (savedFilters.toDate) this.toDateInput.value = savedFilters.toDate;
+                const rangeState = savedFilters && (savedFilters.timeRange
+                    || (savedFilters.period ? window.TimeRangePicker.fromLegacy(savedFilters) : null));
+                if (rangeState) {
+                    this.timeRange.setState(rangeState);
+                } else {
+                    this.timeRange.applyPreset(this.timeRange.getState().preset, false);
                 }
                 return savedFilters || {};
             } catch (error) {
                 console.error('Failed to parse saved trip filters:', error);
                 localStorage.removeItem(TRIP_FILTERS_STORAGE_KEY);
+                this.timeRange.applyPreset(this.timeRange.getState().preset, false);
                 return {};
             }
         }
@@ -160,6 +160,7 @@ document.addEventListener('DOMContentLoaded', () => {
             this.tableCtrl.setCenteredMessage(loadingText);
             this.tableCtrl.updateSortIndicators();
 
+            const requestId = ++this.tripsRequestId;
             try {
                 const params = this.buildDateAndCountryParams();
                 params.set('sort_by', this.tableCtrl.currentSort.by);
@@ -167,7 +168,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 params.set('unit_system', window.appConfig?.unit_system || 'metric');
                 params.set('vin', selectedVin);
 
-                this.originalTrips = await window.apiClient.getJson(`/api/trips?${params.toString()}`);
+                const trips = await window.apiClient.getJson(`/api/trips?${params.toString()}`);
+                if (requestId !== this.tripsRequestId) return;
+                this.originalTrips = Array.isArray(trips) ? trips : [];
+                this.updateTimeRangeDataBounds();
 
                 if (keepFilters) {
                     this.applyFilters();
@@ -176,6 +180,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     this.applyFilters();
                 }
             } catch (error) {
+                if (requestId !== this.tripsRequestId) return;
                 console.error('Error loading trips:', error);
                 const errMsg = window.i18n
                     ? `${window.i18n.t('trips.error_loading')} ${error.message}`
@@ -184,27 +189,16 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
+        updateTimeRangeDataBounds() {
+            const days = this.originalTrips
+                .map((trip) => (typeof trip.start_timestamp === 'string' ? trip.start_timestamp.slice(0, 10) : null))
+                .filter(Boolean)
+                .sort();
+            if (days.length > 0) this.timeRange.setDataBounds(days[0], days[days.length - 1]);
+        }
+
         applyFilters() {
-            let filteredTrips = this.originalTrips;
-
-            if (this.periodSelect.value === 'custom') {
-                const fromDate = this.fromDateInput.value;
-                const toDate = this.toDateInput.value;
-                if (fromDate) {
-                    filteredTrips = filteredTrips.filter((trip) => {
-                        if (!trip.start_timestamp) return false;
-                        return trip.start_timestamp.split('T')[0] >= fromDate;
-                    });
-                }
-                if (toDate) {
-                    filteredTrips = filteredTrips.filter((trip) => {
-                        if (!trip.start_timestamp) return false;
-                        return trip.start_timestamp.split('T')[0] <= toDate;
-                    });
-                }
-            }
-
-            filteredTrips = this.mapCtrl.filterTripsByBounds(filteredTrips);
+            const filteredTrips = this.mapCtrl.filterTripsByBounds(this.originalTrips);
             this.tableCtrl.renderTable(filteredTrips);
             this.updateActiveFiltersDisplay();
             this.mapCtrl.saveFiltersToStorage();
@@ -272,27 +266,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 this.mapCtrl.showBulkHeatmap(selectedVin, filterParams);
             });
 
-            this.periodSelect.addEventListener('change', () => {
-                if (this.periodSelect.value !== 'custom') {
-                    this.fromDateInput.value = '';
-                    this.toDateInput.value = '';
-                }
-                this.saveTripFilters();
-                this.loadTrips(true);
-            });
-
-            this.fromDateInput.addEventListener('change', () => {
-                if (this.fromDateInput.value) this.periodSelect.value = 'custom';
-                this.saveTripFilters();
-                this.loadTrips(true);
-            });
-
-            this.toDateInput.addEventListener('change', () => {
-                if (this.toDateInput.value) this.periodSelect.value = 'custom';
-                this.saveTripFilters();
-                this.loadTrips(true);
-            });
-
             this.countrySelect.addEventListener('change', () => {
                 const selectedValues = Array.from(this.countrySelect.selectedOptions).map((opt) => opt.value);
                 const allOption = this.countrySelect.querySelector('option[value="all"]');
@@ -353,10 +326,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         async init() {
+            await window.apiClient.loadAppConfig();
             const savedFilters = this.loadAndApplyTripFilters();
             this.mapCtrl.init();
             this.mapCtrl.loadFiltersFromStorage();
-            await window.apiClient.loadAppConfig();
             this.tableCtrl.updateUnitHeaders();
             this.tableCtrl.init();
             this.bindControls();

@@ -74,3 +74,28 @@ async def test_heatmap_endpoint_with_filters(client, test_db_session):
     empty_resp = await client.get("/api/vehicles/TESTVIN123/heatmap?countries=FR")
     assert empty_resp.status_code == 200
     assert empty_resp.json() == []
+
+
+def test_calculate_overall_trip_stats_returns_total_distance(test_db_session):
+    """The overall stats must expose total_distance_km so 'All Cars' aggregation can weight ratios."""
+    base = datetime.datetime(2026, 6, 1, 8, 0, tzinfo=datetime.timezone.utc)
+    database.insert_trips(
+        [
+            MockAPITrip(id=1, vin="STATSVIN", start_timestamp=base, end_timestamp=base,
+                        distance_km=40.0, fuel_consumption_l_100km=5.0),
+            MockAPITrip(id=2, vin="STATSVIN", start_timestamp=base + datetime.timedelta(days=1),
+                        end_timestamp=base + datetime.timedelta(days=1),
+                        distance_km=60.25, fuel_consumption_l_100km=4.0),
+        ]
+    )
+    db = database.SessionLocal()
+    try:
+        stats = database.db_manager.calculate_overall_trip_stats(db, "STATSVIN")
+        assert stats["total_distance_km"] == pytest.approx(100.25)
+        assert stats["total_fuel_l"] == pytest.approx(4.41)
+        assert stats["fuel_consumption_l_100km"] == pytest.approx(4.4, abs=0.01)
+
+        empty = database.db_manager.calculate_overall_trip_stats(db, "UNKNOWNVIN")
+        assert empty["total_distance_km"] == 0.0
+    finally:
+        db.close()

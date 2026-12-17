@@ -12,17 +12,37 @@
             });
         }
 
+        getThemeColors() {
+            const style = getComputedStyle(document.documentElement);
+            return {
+                grid: style.getPropertyValue('--border-color').trim() || '#e0e0e0',
+                text: style.getPropertyValue('--text-subtle').trim() || '#888',
+            };
+        }
+
         updateChartColors() {
             if (typeof Chart === 'undefined') return;
-            const style = getComputedStyle(document.documentElement);
-            const gridColor = style.getPropertyValue('--border-color').trim() || '#e0e0e0';
-            const textColor = style.getPropertyValue('--text-subtle').trim() || '#888';
+            const { grid, text } = this.getThemeColors();
 
-            Chart.defaults.color = textColor;
-            Chart.defaults.borderColor = gridColor;
+            Chart.defaults.color = text;
+            Chart.defaults.borderColor = grid;
 
             Object.values(this.vehicleCharts).forEach((chart) => {
+                Object.values(chart.options.scales || {}).forEach((scale) => {
+                    if (scale.grid && scale.grid.drawOnChartArea !== false) scale.grid.color = grid;
+                    if (scale.ticks) scale.ticks.color = text;
+                    if (scale.title) scale.title.color = text;
+                });
                 chart.update();
+            });
+        }
+
+        toDisplayValues(values, config, isImperial) {
+            return values.map((val) => {
+                if (val === null || val === undefined) return null;
+                let converted = isImperial && config.convert ? config.convert(val) : val;
+                if (config.isDuration) converted /= 60;
+                return converted;
             });
         }
 
@@ -53,7 +73,8 @@
                 ev_duration_seconds: {
                     label: t('dashboard.metrics.ev_duration_seconds', 'EV Duration'),
                     unit: { metric: 'minutes', imperial: 'minutes' },
-                    color: '#f0ad4e'
+                    color: '#f0ad4e',
+                    isDuration: true
                 },
                 score_global: {
                     label: t('dashboard.metrics.score_global', 'Driving Score'),
@@ -75,7 +96,8 @@
                 duration_seconds: {
                     label: t('dashboard.metrics.duration_seconds', 'Trip Duration'),
                     unit: { metric: 'minutes', imperial: 'minutes' },
-                    color: '#777'
+                    color: '#777',
+                    isDuration: true
                 },
                 none: {
                     label: t('dashboard.metrics.none', 'None'),
@@ -90,14 +112,7 @@
             const config = metricConfig[metric];
             if (!config) return null;
 
-            let processedValues = [...values];
-            if (isImperial && config.convert) {
-                processedValues = processedValues.map((val) => (val !== null && val !== undefined ? config.convert(val) : null));
-            }
-            if (metric === 'ev_duration_seconds' || metric === 'duration_seconds') {
-                processedValues = processedValues.map((s) => (s !== null && s !== undefined ? s / 60 : null));
-            }
-
+            const processedValues = this.toDisplayValues(values, config, isImperial);
             const filteredValues = processedValues.filter((v) => v !== null && v > 0);
             if (filteredValues.length === 0) {
                 const avgText = window.i18n ? window.i18n.t('dashboard.avg') : 'Avg';
@@ -256,12 +271,7 @@
                     data = chartData.map((d) => d[metric]);
                 }
 
-                if (isImperial && config.convert) {
-                    data = data.map((val) => (val === null || val === undefined ? null : config.convert(val)));
-                }
-                if (metric === 'ev_duration_seconds' || metric === 'duration_seconds') {
-                    data = data.map((s) => (s ? s / 60 : 0));
-                }
+                data = this.toDisplayValues(data, config, isImperial);
 
                 return {
                     label: isRollingAvgY ? `${config.label} (7-day Avg)` : config.label,
@@ -289,7 +299,7 @@
                     display: true,
                     position: 'left',
                     title: { display: true, text: `${config1.label} (${config1.unit[isImperial ? 'imperial' : 'metric']})` },
-                    grid: { color: '#ddd' }
+                    grid: { color: this.getThemeColors().grid }
                 };
             }
 
@@ -342,10 +352,7 @@
             if (metric === 'none') return;
             const config = metricConfig[metric];
 
-            let values = [...tripValues];
-            if (isImperial && config.convert) {
-                values = values.map(config.convert);
-            }
+            const values = this.toDisplayValues(tripValues, config, isImperial).filter((v) => v !== null);
 
             if (values.length < 4) {
                 const ctx = canvas.getContext('2d');

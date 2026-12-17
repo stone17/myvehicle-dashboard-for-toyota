@@ -40,6 +40,7 @@
 .scrollable-panel-content {
     max-height: 65vh;
     overflow-y: auto;
+    overflow-x: auto;
 }
 
 .service-history-table {

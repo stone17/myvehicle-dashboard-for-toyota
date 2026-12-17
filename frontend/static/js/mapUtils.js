@@ -1,9 +1,19 @@
+const OSM_TILE_SPEC = {
+    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    options: { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' },
+};
+
 class MapUtils {
+    createOsmTileLayer() {
+        return L.tileLayer(OSM_TILE_SPEC.url, OSM_TILE_SPEC.options);
+    }
+
+    addOsmTileLayer(map) {
+        return this.createOsmTileLayer().addTo(map);
+    }
+
     createBaseLayers() {
-        const streets = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-            attribution: '&copy; OpenStreetMap contributors',
-        });
+        const streets = this.createOsmTileLayer();
         const satellite = L.tileLayer(
             'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
             {
@@ -58,10 +68,7 @@ class MapUtils {
         containerEl.appendChild(mapDiv);
 
         const map = L.map(mapDiv).setView([lat, lon], 15);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-            attribution: '&copy; OpenStreetMap contributors',
-        }).addTo(map);
+        this.addOsmTileLayer(map);
 
         const marker = L.marker([lat, lon]).addTo(map);
         if (label) {

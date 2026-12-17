@@ -102,6 +102,7 @@ class TripRecordExtractor(BaseRecordAggregator):
         ev_dur_sec = self.safe_float(trip.ev_duration_seconds)
         highway_dist_km = self.safe_float(trip.length_highway_km)
         overspeed_dist_km = self.safe_float(trip.length_overspeed_km)
+        temp_c = self.safe_float(getattr(trip, "outside_temp_c", None))
 
         fuel_liters: Optional[float] = None
         if (
@@ -154,6 +155,7 @@ class TripRecordExtractor(BaseRecordAggregator):
             "overspeed_distance_km": (
                 round(overspeed_dist_km, 3) if overspeed_dist_km is not None else None
             ),
+            "outside_temp_c": round(temp_c, 1) if temp_c is not None else None,
         }
 
         for ratio_key, spec in ANALYTICS_RATIO_SPECS.items():
@@ -173,27 +175,73 @@ class DailyRecordAggregator(BaseRecordAggregator):
 
     MAX_CALENDAR_FILL_DAYS = 1500
 
-    def aggregate(self, trips: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    # Zero-trip idle day template (C-struct-like defaults); totals are 0, rates are undefined.
+    IDLE_DAY_DEFAULTS: Dict[str, Any] = {
+        "trip_count": 0,
+        "distance_km": 0.0,
+        "fuel_liters": 0.0,
+        "fuel_consumption_l_100km": None,
+        "duration_min": 0.0,
+        "average_speed_kmh": None,
+        "max_speed_kmh": None,
+        "ev_distance_km": 0.0,
+        "ev_duration_min": 0.0,
+        "ev_time_ratio_pct": None,
+        "highway_distance_km": 0.0,
+        "overspeed_distance_km": 0.0,
+        "outside_temp_c": None,
+        **{ratio_key: None for ratio_key in ANALYTICS_RATIO_SPECS},
+        **{score_key: None for score_key in ANALYTICS_SCORE_FIELDS},
+    }
+
+    @staticmethod
+    def _parse_bound(value: Optional[str]) -> Optional[datetime.date]:
+        if not value:
+            return None
+        try:
+            return datetime.date.fromisoformat(str(value)[:10])
+        except ValueError as err:
+            raise ValueError(f"Invalid date bound '{value}'. Use YYYY-MM-DD.") from err
+
+    def _resolve_day_keys(
+        self,
+        active_days: List[str],
+        start_date: Optional[str],
+        end_date: Optional[str],
+    ) -> List[str]:
+        """Returns the calendar day keys to emit: explicit bounds win over first/last active trip."""
+        first_day = self._parse_bound(start_date) or datetime.date.fromisoformat(active_days[0])
+        last_day = self._parse_bound(end_date) or datetime.date.fromisoformat(active_days[-1])
+        if first_day > last_day:
+            first_day, last_day = last_day, first_day
+
+        span_days = (last_day - first_day).days + 1
+        if span_days > self.MAX_CALENDAR_FILL_DAYS:
+            _LOGGER.debug(
+                f"Daily range of {span_days} days exceeds {self.MAX_CALENDAR_FILL_DAYS}; "
+                "emitting active days only."
+            )
+            first_iso, last_iso = first_day.isoformat(), last_day.isoformat()
+            return [d for d in active_days if first_iso <= d <= last_iso]
+        return [
+            (first_day + datetime.timedelta(days=offset)).isoformat()
+            for offset in range(span_days)
+        ]
+
+    def aggregate(
+        self,
+        trips: List[Dict[str, Any]],
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
         if not trips:
             return []
 
         grouped: Dict[str, List[Dict[str, Any]]] = {}
         for trip in trips:
-            day_key = trip["date"]
-            grouped.setdefault(day_key, []).append(trip)
+            grouped.setdefault(trip["date"], []).append(trip)
 
-        sorted_active_days = sorted(grouped.keys())
-        first_day = datetime.date.fromisoformat(sorted_active_days[0])
-        last_day = datetime.date.fromisoformat(sorted_active_days[-1])
-        span_days = (last_day - first_day).days + 1
-
-        if 0 < span_days <= self.MAX_CALENDAR_FILL_DAYS:
-            day_keys = [
-                (first_day + datetime.timedelta(days=offset)).isoformat()
-                for offset in range(span_days)
-            ]
-        else:
-            day_keys = sorted_active_days
+        day_keys = self._resolve_day_keys(sorted(grouped.keys()), start_date, end_date)
 
         daily_records: List[Dict[str, Any]] = []
         for day_str in day_keys:
@@ -205,28 +253,7 @@ class DailyRecordAggregator(BaseRecordAggregator):
                         "date": day_str,
                         "weekday": day_dt.weekday(),
                         "month": day_dt.month,
-                        "trip_count": 0,
-                        "distance_km": 0.0,
-                        "fuel_liters": 0.0,
-                        "fuel_consumption_l_100km": None,
-                        "duration_min": 0.0,
-                        "average_speed_kmh": None,
-                        "max_speed_kmh": None,
-                        "ev_distance_km": 0.0,
-                        "ev_duration_min": 0.0,
-                        "ev_ratio_pct": None,
-                        "ev_time_ratio_pct": None,
-                        "eco_ratio_pct": None,
-                        "power_ratio_pct": None,
-                        "charge_ratio_pct": None,
-                        "highway_distance_km": 0.0,
-                        "highway_ratio_pct": None,
-                        "overspeed_distance_km": 0.0,
-                        "overspeed_ratio_pct": None,
-                        "score_global": None,
-                        "score_acceleration": None,
-                        "score_braking": None,
-                        "score_constant_speed": None,
+                        **self.IDLE_DAY_DEFAULTS,
                     }
                 )
                 continue
@@ -273,6 +300,7 @@ class DailyRecordAggregator(BaseRecordAggregator):
                 ),
                 "highway_distance_km": round(total_hw_dist, 3),
                 "overspeed_distance_km": round(total_os_dist, 3),
+                "outside_temp_c": self.weighted_average(day_trips, "outside_temp_c", "duration_min"),
             }
 
             for ratio_key in ANALYTICS_RATIO_SPECS:
@@ -306,6 +334,7 @@ class OverallSummaryAggregator(BaseRecordAggregator):
                 "weighted_highway_ratio_pct": None,
                 "weighted_average_speed_kmh": None,
                 "weighted_score_global": None,
+                "weighted_outside_temp_c": None,
             }
 
         total_dist = sum(t["distance_km"] or 0.0 for t in trips)
@@ -342,6 +371,9 @@ class OverallSummaryAggregator(BaseRecordAggregator):
             "weighted_score_global": self.weighted_average(
                 trips, "score_global", "distance_km"
             ),
+            "weighted_outside_temp_c": self.weighted_average(
+                trips, "outside_temp_c", "duration_min"
+            ),
         }
 
 
@@ -373,6 +405,9 @@ class AnalyticsService:
             and min_distance_km > max_distance_km
         ):
             raise ValueError("min_distance_km cannot be greater than max_distance_km.")
+
+        if start_date and not end_date:
+            end_date = time_utils.get_local_today(self.config_mgr).isoformat()
 
         query = db.query(database.Trip).options(
             defer(database.Trip.route),
@@ -413,7 +448,9 @@ class AnalyticsService:
                     exc_info=True,
                 )
 
-        daily_records = self.daily_aggregator.aggregate(extracted_trips)
+        daily_records = self.daily_aggregator.aggregate(
+            extracted_trips, start_date=start_date, end_date=end_date
+        )
         summary = self.summary_aggregator.summarize(extracted_trips)
 
         return {

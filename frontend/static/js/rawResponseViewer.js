@@ -289,12 +289,15 @@ class RawResponseViewer {
             this.mapLayers.push(startMarker, endMarker);
         });
 
-        if (bounds.isValid()) {
-            setTimeout(() => {
-                this.modalMap.invalidateSize();
+        setTimeout(() => {
+            this.modalMap.invalidateSize();
+            if (!bounds.isValid()) return;
+            if (bounds.getNorthEast().equals(bounds.getSouthWest())) {
+                this.modalMap.setView(bounds.getCenter(), 15);
+            } else {
                 this.modalMap.fitBounds(bounds, { padding: [30, 30] });
-            }, 100);
-        }
+            }
+        }, 100);
     }
 
     truncateJsonData(data) {
@@ -376,7 +379,7 @@ class RawResponseViewer {
                 distKm = trip.summary.length / 1000;
             }
             distKm = distKm || 0;
-            const convertedDist = window.unitFormatter.convertDistance(distKm) ?? 0;
+            const convertedDist = window.unitFormatter.convertDistance(distKm, unitFlags.isImperial) ?? 0;
             distTd.textContent = `${convertedDist.toFixed(1)} ${unitFlags.isImperial ? 'mi' : 'km'}`;
             tr.appendChild(distTd);
 

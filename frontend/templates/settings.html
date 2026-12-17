@@ -235,6 +235,40 @@
                 <div id="geocoding-map"></div>
             </form>
         </section>
+
+        <section class="settings-section">
+            <h2 data-i18n="settings.weather_settings">Weather &amp; Outdoor Temperature</h2>
+            <p data-i18n="settings.weather_desc">Fetches the average outdoor temperature of every trip from a weather history provider.</p>
+            <form id="weather-settings-form">
+                <div class="form-group">
+                    <label><input type="checkbox" id="weather-enabled" name="enabled"> <span data-i18n="settings.weather_enabled">Enable Outdoor Temperature Fetching</span></label>
+                    <p data-i18n="settings.weather_enabled_desc">New trips are enriched automatically after each poll. Coordinates and trip times are sent to the selected provider.</p>
+                </div>
+                <div class="form-group">
+                    <label for="weather-provider" data-i18n="settings.weather_provider">Weather Provider</label>
+                    <select id="weather-provider" name="provider">
+                        <option value="open_meteo" data-i18n="settings.weather_open_meteo">Open-Meteo (Free / Default)</option>
+                        <option value="visual_crossing" data-i18n="settings.weather_visual_crossing">Visual Crossing</option>
+                        <option value="openweathermap" data-i18n="settings.weather_openweathermap">OpenWeatherMap</option>
+                    </select>
+                </div>
+                <div class="form-group hidden" id="visual-crossing-key-group">
+                    <label for="visual-crossing-api-key" data-i18n="settings.visual_crossing_key">Visual Crossing API Key</label>
+                    <input type="text" id="visual-crossing-api-key" name="visual_crossing_api_key">
+                </div>
+                <div class="form-group hidden" id="openweathermap-key-group">
+                    <label for="openweathermap-api-key" data-i18n="settings.openweathermap_key">OpenWeatherMap API Key</label>
+                    <input type="text" id="openweathermap-api-key" name="openweathermap_api_key">
+                </div>
+                <div class="form-buttons">
+                    <button type="submit" data-i18n="settings.save_weather">Save Weather Settings</button>
+                    <button id="test-weather-btn" type="button" class="secondary-btn"><span data-i18n="settings.test_weather">Test Weather Provider</span></button>
+                    <button id="backfill-weather-btn" type="button" class="secondary-btn"><span data-i18n="settings.weather_missing">Fetch Missing Temperatures</span></button>
+                    <button id="force-reweather-btn" type="button" class="secondary-btn btn-danger"><span data-i18n="settings.weather_force">Re-Fetch All Temperatures</span></button>
+                </div>
+                <p id="weather-status-message" class="status-message"></p>
+            </form>
+        </section>
     </div>
 </main>
 {% endblock %}
@@ -242,5 +276,6 @@
 {% block scripts %}
 <script src="/static/js/mapUtils.js?v={{ cache_buster }}"></script>
 <script src="/static/js/geocoderTester.js?v={{ cache_buster }}"></script>
+<script src="/static/js/weatherSettings.js?v={{ cache_buster }}"></script>
 <script src="/static/js/settings.js?v={{ cache_buster }}"></script>
 {% endblock %}

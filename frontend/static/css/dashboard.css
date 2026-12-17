@@ -343,3 +343,14 @@
     .chart-controls label[for="chart-period-select"] { grid-row: 5; }
     .chart-controls .input-container.period { grid-row: 6; }
 }
+
+@media (max-width: 600px) {
+    .vehicle-controls {
+        flex-wrap: wrap;
+        flex-shrink: 1;
+        min-width: 0;
+    }
+    .last-updated {
+        white-space: normal;
+    }
+}

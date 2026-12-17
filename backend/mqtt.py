@@ -3,7 +3,7 @@ import json
 import logging
 import os
 import uuid
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from paho.mqtt import client as mqtt_client
 
@@ -257,7 +257,7 @@ class MqttHandler:
             if all_vehicles_data:
                 _LOGGER.info(f"Publishing data for {len(all_vehicles_data)} vehicles to MQTT after poll...")
                 for vehicle_data in all_vehicles_data:
-                    self.publish(vehicle_data, autodiscovery=True)
+                    await asyncio.to_thread(self.publish, vehicle_data, autodiscovery=True)
         except Exception as e:
             _LOGGER.error(f"Error during MQTT-triggered poll: {e}", exc_info=True)
 
@@ -355,10 +355,10 @@ class MqttHandler:
         client: mqtt_client.Client,
         vehicle_data: dict,
         override_config: Optional[dict] = None,
-    ) -> None:
+    ) -> List[mqtt_client.MQTTMessageInfo]:
         vin = vehicle_data.get("vin")
         if not vin:
-            return
+            return []
 
         _LOGGER.info(f"Publishing MQTT auto-discovery configs for VIN {vin}...")
         current_mqtt_config = (
@@ -378,6 +378,7 @@ class MqttHandler:
             "manufacturer": "Toyota",
         }
 
+        handles: List[mqtt_client.MQTTMessageInfo] = []
         for sensor_key, sensor_meta in SENSOR_DEFINITIONS.items():
             if not enabled_sensors.get(sensor_key, False):
                 continue
@@ -400,19 +401,21 @@ class MqttHandler:
             if "device_class" in sensor_meta:
                 payload["device_class"] = sensor_meta["device_class"]
 
-            client.publish(config_topic, json.dumps(payload), retain=True)
+            handles.append(client.publish(config_topic, json.dumps(payload), retain=True))
+        return handles
 
     def _publish_vehicle_data(
         self,
         client: mqtt_client.Client,
         vehicle_data: dict,
         override_config: Optional[dict] = None,
-    ) -> None:
+    ) -> List[mqtt_client.MQTTMessageInfo]:
         vin = vehicle_data.get("vin")
         if not vin:
             _LOGGER.warning("Cannot publish MQTT data, VIN not found in vehicle data.")
-            return
+            return []
 
+        handles: List[mqtt_client.MQTTMessageInfo] = []
         try:
             current_mqtt_config = (
                 override_config if override_config is not None else config_manager.settings.get("mqtt", {})
@@ -428,10 +431,12 @@ class MqttHandler:
                 extractor: Callable[[dict, str], Any] = sensor_meta["extractor"]
                 value = extractor(vehicle_data, unit_system)
                 if value is not None:
-                    client.publish(
-                        f"{base_topic}/{sensor_key}",
-                        json.dumps({"value": value}),
-                        retain=True,
+                    handles.append(
+                        client.publish(
+                            f"{base_topic}/{sensor_key}",
+                            json.dumps({"value": value}),
+                            retain=True,
+                        )
                     )
                 else:
                     _LOGGER.debug(
@@ -441,6 +446,20 @@ class MqttHandler:
             _LOGGER.info(f"Finished publishing data for VIN {vin}")
         except Exception as e:
             _LOGGER.error(f"Error publishing vehicle data to MQTT for VIN {vin}: {e}", exc_info=True)
+        return handles
+
+    @staticmethod
+    def _wait_for_handles(handles: List[mqtt_client.MQTTMessageInfo], timeout: float = 5.0) -> None:
+        """Blocks until every queued message is handed to the broker (or times out)."""
+        for info in handles:
+            if info is None:
+                continue
+            try:
+                info.wait_for_publish(timeout=timeout)
+                if not info.is_published():
+                    _LOGGER.warning(f"MQTT message mid={info.mid} not confirmed within {timeout}s.")
+            except (ValueError, RuntimeError) as e:
+                _LOGGER.error(f"MQTT message mid={getattr(info, 'mid', '?')} failed to publish: {e}")
 
     def publish(
         self,
@@ -456,9 +475,11 @@ class MqttHandler:
             return
 
         try:
+            handles: List[mqtt_client.MQTTMessageInfo] = []
             if autodiscovery:
-                self._publish_autodiscovery_configs(client, vehicle_data, override_config)
-            self._publish_vehicle_data(client, vehicle_data, override_config)
+                handles.extend(self._publish_autodiscovery_configs(client, vehicle_data, override_config))
+            handles.extend(self._publish_vehicle_data(client, vehicle_data, override_config))
+            self._wait_for_handles(handles)
         finally:
             client.disconnect()
             client.loop_stop()

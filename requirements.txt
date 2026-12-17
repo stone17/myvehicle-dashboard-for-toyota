@@ -5,10 +5,6 @@ pytoyoda
 aiofiles
 httpx
 Jinja2
-loguru
-aiohttp
 SQLAlchemy
-python-multipart
-geopy
 cryptography
 paho-mqtt

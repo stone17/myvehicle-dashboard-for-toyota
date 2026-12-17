@@ -19,6 +19,11 @@ geocoding:
   opencage_api_key: ""
   google_maps_api_key: ""
 reverse_geocode_enabled: true
+weather:
+  enabled: true
+  provider: open_meteo
+  visual_crossing_api_key: ""
+  openweathermap_api_key: ""
 fetch_full_trip_route: true
 mqtt:
   enabled: false

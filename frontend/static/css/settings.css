@@ -76,12 +76,14 @@
 
 .coord-row {
     display: flex;
+    flex-wrap: wrap;
     gap: 10px;
     margin-bottom: 10px;
 }
 
 .coord-row .form-group {
-    flex: 1;
+    flex: 1 1 140px;
+    min-width: 0;
     margin-bottom: 0;
 }
 

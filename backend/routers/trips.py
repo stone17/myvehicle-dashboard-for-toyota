@@ -7,7 +7,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from sqlalchemy import text
+from sqlalchemy import case
 from sqlalchemy.orm import Session
 
 from .. import database, time_utils
@@ -43,26 +43,19 @@ def _resolve_sort_column(sort_by: str, unit_system: str) -> str:
     return imperial_map.get(sort_by, sort_by)
 
 
-def _build_sort_expression(sort_by: str, sort_column_name: str, sort_direction: str, unit_system: str):
-    if sort_by == "fuel_consumption_l_100km":
-        if unit_system.startswith("imperial"):
-            if sort_direction == "desc":
-                return text(
-                    f"CASE WHEN {sort_column_name} IS NULL OR {sort_column_name} = 0 THEN 1 ELSE 0 END, {sort_column_name} DESC"
-                )
-            return text(
-                f"CASE WHEN {sort_column_name} IS NULL OR {sort_column_name} = 0 THEN 0 ELSE 1 END, {sort_column_name} ASC"
-            )
-        if sort_direction == "desc":
-            return text(
-                f"CASE WHEN {sort_column_name} IS NULL THEN 1 ELSE 0 END, {sort_column_name} ASC"
-            )
-        return text(
-            f"CASE WHEN {sort_column_name} IS NULL THEN 1 ELSE 0 END, {sort_column_name} DESC"
-        )
+# MPG columns store 0.0 for trips without fuel use; they are ranked with NULLs (always last).
+_ZERO_AS_MISSING_COLUMNS = {"mpg", "mpg_uk"}
 
-    direction_sql = "DESC" if sort_direction == "desc" else "ASC"
-    return text(f"{sort_column_name} {direction_sql} NULLS LAST")
+
+def _build_sort_expression(sort_column_name: str, sort_direction: str) -> Tuple[Any, Any]:
+    """Builds (missing-last, value) ORDER BY clauses; numeric order always follows the sort arrow."""
+    column = getattr(database.Trip, sort_column_name)
+    missing_condition = column.is_(None)
+    if sort_column_name in _ZERO_AS_MISSING_COLUMNS:
+        missing_condition = missing_condition | (column == 0)
+    missing_last = case((missing_condition, 1), else_=0)
+    ordered = column.desc() if sort_direction == "desc" else column.asc()
+    return missing_last, ordered
 
 
 # C-struct-like CSV column specification: (header_template, extractor(trip, unit_system))
@@ -94,6 +87,7 @@ CSV_COLUMN_SPECS: List[Tuple[str, Callable[[Any, str], Any]]] = [
     ("hdc_power_duration_seconds", lambda t, _u: t.hdc_power_duration_seconds),
     ("hdc_charge_distance_{dist}", lambda t, u: UnitConverter.convert_distance(t.hdc_charge_distance_km, u)),
     ("hdc_charge_duration_seconds", lambda t, _u: t.hdc_charge_duration_seconds),
+    ("outside_temp_{temp}", lambda t, u: UnitConverter.convert_temperature(t.outside_temp_c, u, round_digits=1)),
 ]
 
 
@@ -114,9 +108,9 @@ def get_trips(
         raise HTTPException(status_code=400, detail="Invalid sort_by parameter.")
 
     sort_column_name = _resolve_sort_column(sort_by, unit_system)
-    sort_expression = _build_sort_expression(
-        sort_by, sort_column_name, sort_direction, unit_system
-    )
+    if sort_direction not in ("asc", "desc"):
+        raise HTTPException(status_code=400, detail="Invalid sort_direction parameter.")
+    sort_expressions = _build_sort_expression(sort_column_name, sort_direction)
 
     try:
         query = database.db_manager.build_filtered_trips_query(
@@ -131,7 +125,7 @@ def get_trips(
         _LOGGER.warning(f"Invalid trip filter query parameter: {e}")
         raise HTTPException(status_code=400, detail=str(e))
 
-    trips = query.order_by(sort_expression).all()
+    trips = query.order_by(*sort_expressions).all()
 
     trip_dicts = []
     for trip in trips:
@@ -261,6 +255,7 @@ def export_trips_to_csv(
             if is_imperial
             else "l_100km"
         ),
+        "temp": "f" if unit_system == "imperial_us" else "c",
     }
 
     headers = [tpl.format(**unit_tokens) for tpl, _ in CSV_COLUMN_SPECS]
@@ -274,6 +269,6 @@ def export_trips_to_csv(
         output,
         media_type="text/csv",
         headers={
-            "Content-Disposition": f"attachment; filename=trips_export_{vin}_{datetime.date.today()}.csv"
+            "Content-Disposition": f"attachment; filename=trips_export_{vin}_{time_utils.get_local_today(config_manager)}.csv"
         },
     )

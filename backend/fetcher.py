@@ -11,7 +11,7 @@ from . import config, database, time_utils
 from .cache_manager import vehicle_cache
 from .config import config_manager
 from .credentials_manager import load_credentials
-from .geocoder import GeocoderFactory
+from .geocoder import GeocoderFactory, redact_secrets
 from .raw_archive import (
     current_poll_id,
     current_poll_updates,
@@ -20,10 +20,12 @@ from .raw_archive import (
 from .toyota_interceptor import PatchedController
 from .trip_analyzer import TripAnalyzer
 from .vehicle_parser import VehicleParser
+from .weather import WeatherProviderFactory
 
 _LOGGER = logging.getLogger(__name__)
 
 GEOCODE_SEMAPHORE = asyncio.Semaphore(1)
+WEATHER_SEMAPHORE = asyncio.Semaphore(1)
 
 # Re-export raw archive helpers for compatibility
 save_raw_response = raw_archive.save_raw_response
@@ -77,39 +79,42 @@ class ToyotaFetcherService:
                 if not trip:
                     return
 
-                needs_address = force or trip.start_address == "Geocoding..."
+                placeholder = database.Trip.GEOCODING_PLACEHOLDER
+                needs_start_address = force or trip.start_address == placeholder
+                needs_end_address = force or trip.end_address == placeholder
+                needs_address = needs_start_address or needs_end_address
                 needs_countries = force or not trip.countries
 
                 if not needs_address and not needs_countries:
                     return
 
+                endpoints = (
+                    {"attr": "start_address", "lat": trip.start_lat, "lon": trip.start_lon, "needs": needs_start_address},
+                    {"attr": "end_address", "lat": trip.end_lat, "lon": trip.end_lon, "needs": needs_end_address},
+                )
+
                 if not config_manager.settings.get("reverse_geocode_enabled", True):
-                    if needs_address:
-                        trip.start_address = f"{trip.start_lat}, {trip.start_lon}"
-                        trip.end_address = f"{trip.end_lat}, {trip.end_lon}"
+                    for point in endpoints:
+                        if point["needs"]:
+                            setattr(trip, point["attr"], f"{point['lat']}, {point['lon']}")
                     db.commit()
                     return
 
                 geocoder = GeocoderFactory.get_geocoder(config_manager)
                 countries = set()
 
-                if trip.start_lat is not None and trip.start_lon is not None:
-                    start_addr, start_country = await geocoder.reverse_geocode(
-                        trip.start_lat, trip.start_lon
-                    )
-                    if needs_address:
-                        trip.start_address = start_addr or "Unknown"
-                    if needs_countries and start_country:
-                        countries.add(start_country)
-
-                if trip.end_lat is not None and trip.end_lon is not None:
-                    end_addr, end_country = await geocoder.reverse_geocode(
-                        trip.end_lat, trip.end_lon
-                    )
-                    if needs_address:
-                        trip.end_address = end_addr or "Unknown"
-                    if needs_countries and end_country:
-                        countries.add(end_country)
+                for point in endpoints:
+                    if not (point["needs"] or needs_countries):
+                        continue
+                    if point["lat"] is None or point["lon"] is None:
+                        if point["needs"]:
+                            setattr(trip, point["attr"], "Unknown")
+                        continue
+                    address, country = await geocoder.reverse_geocode(point["lat"], point["lon"])
+                    if point["needs"]:
+                        setattr(trip, point["attr"], address or "Unknown")
+                    if needs_countries and country:
+                        countries.add(country)
 
                 if needs_countries and countries:
                     trip.countries = sorted(countries)
@@ -118,6 +123,42 @@ class ToyotaFetcherService:
                 _LOGGER.info(f"Successfully geocoded trip {trip_id}.")
             except Exception as e:
                 _LOGGER.error(f"Error during background geocoding for trip {trip_id}: {e}", exc_info=True)
+                db.rollback()
+            finally:
+                db.close()
+
+    async def fetch_trip_weather(self, trip_id: int, force: bool = False) -> None:
+        """Resolves and stores the average outdoor temperature of a trip (serialized via semaphore)."""
+        async with WEATHER_SEMAPHORE:
+            if not force and not (config_manager.settings.get("weather", {}) or {}).get("enabled", True):
+                return
+            db = database.SessionLocal()
+            try:
+                trip = db.query(database.Trip).filter(database.Trip.id == trip_id).first()
+                if not trip or (trip.outside_temp_c is not None and not force):
+                    return
+                provider = WeatherProviderFactory.get_provider(config_manager)
+                temp_c = await provider.get_trip_temperature_c(
+                    trip.start_lat,
+                    trip.start_lon,
+                    trip.start_timestamp,
+                    trip.end_lat,
+                    trip.end_lon,
+                    trip.end_timestamp,
+                )
+                if temp_c is None:
+                    _LOGGER.warning(
+                        f"{provider.provider_name} could not resolve an outdoor temperature for trip {trip_id}."
+                    )
+                    return
+                trip.outside_temp_c = temp_c
+                db.commit()
+                _LOGGER.info(f"Stored outdoor temperature {temp_c} °C for trip {trip_id}.")
+            except Exception as e:
+                _LOGGER.error(
+                    f"Error fetching outdoor temperature for trip {trip_id}: {redact_secrets(e)}",
+                    exc_info=True,
+                )
                 db.rollback()
             finally:
                 db.close()
@@ -196,7 +237,7 @@ class ToyotaFetcherService:
                 )
                 database.add_reading(vehicle_info)
 
-                to_date = datetime.date.today()
+                to_date = time_utils.get_local_today(config_manager)
                 from_date = (
                     (to_date - datetime.timedelta(days=7))
                     if is_first_run
@@ -206,7 +247,10 @@ class ToyotaFetcherService:
                 _LOGGER.info(f"Auto-fetching recent trips from {from_date} to {to_date}.")
                 try:
                     analyzer = TripAnalyzer(
-                        vehicle, db_session, geocode_callback=self.reverse_geocode_trip
+                        vehicle,
+                        db_session,
+                        geocode_callback=self.reverse_geocode_trip,
+                        weather_callback=self.fetch_trip_weather,
                     )
                     await analyzer.fetch_and_process(from_date, to_date)
                 except Exception as e:
@@ -288,13 +332,16 @@ class ToyotaFetcherService:
                 if not target_vehicle:
                     return {"error": f"Vehicle with VIN {vin} not found on this account."}
 
-                to_date = datetime.date.today()
+                to_date = time_utils.get_local_today(config_manager)
                 from_date = to_date - datetime.timedelta(days=period_map[period])
 
                 db = database.SessionLocal()
                 try:
                     analyzer = TripAnalyzer(
-                        target_vehicle, db, geocode_callback=self.reverse_geocode_trip
+                        target_vehicle,
+                        db,
+                        geocode_callback=self.reverse_geocode_trip,
+                        weather_callback=self.fetch_trip_weather,
                     )
                     result = await analyzer.fetch_and_process(from_date, to_date)
                     return {"message": f"Fetch for '{period}' complete.", **result}
@@ -311,7 +358,7 @@ class ToyotaFetcherService:
         try:
             query = db.query(database.Trip)
             if not force_all:
-                query = query.filter(database.Trip.start_address == "Geocoding...")
+                query = query.filter(database.Trip.pending_geocode_clause())
 
             pending_trips = query.all()
             if not pending_trips:
@@ -321,6 +368,35 @@ class ToyotaFetcherService:
                 asyncio.create_task(self.reverse_geocode_trip(trip.id, force=force_all))
 
             return {"message": f"Successfully queued {len(pending_trips)} trips for geocoding."}
+        finally:
+            db.close()
+
+    async def backfill_weather(self, force_all: bool = False) -> dict:
+        """Finds trips lacking an outdoor temperature (or all with coordinates) and queues fetches."""
+        _LOGGER.info(f"Starting outdoor temperature backfill (force_all={force_all})...")
+        db = database.SessionLocal()
+        try:
+            query = db.query(database.Trip.id)
+            if force_all:
+                query = query.filter(
+                    database.Trip.start_lat.is_not(None),
+                    database.Trip.start_lon.is_not(None),
+                    database.Trip.start_timestamp.is_not(None),
+                )
+            else:
+                query = query.filter(database.Trip.pending_weather_clause())
+            trip_ids = [row.id for row in query.order_by(database.Trip.start_timestamp).all()]
+            if not trip_ids:
+                return {"message": "No trips require outdoor temperature data.", "queued": 0}
+            for trip_id in trip_ids:
+                asyncio.create_task(self.fetch_trip_weather(trip_id, force=force_all))
+            return {
+                "message": f"Successfully queued {len(trip_ids)} trips for outdoor temperature fetching.",
+                "queued": len(trip_ids),
+            }
+        except Exception as e:
+            _LOGGER.error(f"Error during outdoor temperature backfill: {e}", exc_info=True)
+            return {"error": "An internal error occurred during the temperature backfill."}
         finally:
             db.close()
 
@@ -350,4 +426,5 @@ _reverse_geocode_trip = fetcher_service.reverse_geocode_trip
 run_fetch_cycle = fetcher_service.run_fetch_cycle
 backfill_trips = fetcher_service.backfill_trips
 backfill_geocoding = fetcher_service.backfill_geocoding
+backfill_weather = fetcher_service.backfill_weather
 fetch_service_history = fetcher_service.fetch_service_history

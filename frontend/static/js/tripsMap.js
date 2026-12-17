@@ -37,10 +37,17 @@
         }
 
         isMobile() {
-            return window.matchMedia('(max-width: 1024px)').matches;
+            return this.overlayQuery.matches;
         }
 
         init() {
+            this.overlayQuery = window.matchMedia('(max-width: 1024px)');
+            this.overlayQuery.addEventListener('change', () => {
+                if (!this.mapPanel || !this.mapPanel.classList.contains('visible')) return;
+                this.mapPanel.classList.toggle('is-overlay', this.isMobile());
+                setTimeout(() => this.map?.invalidateSize(), 50);
+            });
+
             this.map = window.mapUtils.createLayeredMap('map', [55.7, 13.2], 9);
             this.drawnItems = new L.FeatureGroup();
             this.map.addLayer(this.drawnItems);
@@ -124,8 +131,8 @@
             }
             const bounds = L.latLngBounds();
             trips.forEach((trip) => {
-                if (trip.start_lat && trip.start_lon) bounds.extend([trip.start_lat, trip.start_lon]);
-                if (trip.end_lat && trip.end_lon) bounds.extend([trip.end_lat, trip.end_lon]);
+                if (window.hasCoordinates(trip.start_lat, trip.start_lon)) bounds.extend([trip.start_lat, trip.start_lon]);
+                if (window.hasCoordinates(trip.end_lat, trip.end_lon)) bounds.extend([trip.end_lat, trip.end_lon]);
             });
             if (bounds.isValid()) {
                 this.map.fitBounds(bounds.pad(0.1));
@@ -209,7 +216,7 @@
             if (!this.mapPanel.classList.contains('visible')) {
                 this.clearMap();
                 this.mapPanelTitle.textContent = 'Select Area on Map';
-                this.mapTripStats.innerHTML = '';
+                this.mapTripStats.replaceChildren();
                 this.mapPanel.classList.toggle('is-overlay', this.isMobile());
                 this.mapPanel.classList.add('visible');
                 setTimeout(() => {
@@ -249,18 +256,18 @@
             let filtered = trips;
             if (this.activeFilters.area.bounds) {
                 filtered = filtered.filter((trip) =>
-                    (trip.start_lat && this.activeFilters.area.bounds.contains([trip.start_lat, trip.start_lon])) ||
-                    (trip.end_lat && this.activeFilters.area.bounds.contains([trip.end_lat, trip.end_lon]))
+                    (window.hasCoordinates(trip.start_lat, trip.start_lon) && this.activeFilters.area.bounds.contains([trip.start_lat, trip.start_lon])) ||
+                    (window.hasCoordinates(trip.end_lat, trip.end_lon) && this.activeFilters.area.bounds.contains([trip.end_lat, trip.end_lon]))
                 );
             }
             if (this.activeFilters.start.bounds) {
                 filtered = filtered.filter((trip) =>
-                    trip.start_lat && this.activeFilters.start.bounds.contains([trip.start_lat, trip.start_lon])
+                    window.hasCoordinates(trip.start_lat, trip.start_lon) && this.activeFilters.start.bounds.contains([trip.start_lat, trip.start_lon])
                 );
             }
             if (this.activeFilters.end.bounds) {
                 filtered = filtered.filter((trip) =>
-                    trip.end_lat && this.activeFilters.end.bounds.contains([trip.end_lat, trip.end_lon])
+                    window.hasCoordinates(trip.end_lat, trip.end_lon) && this.activeFilters.end.bounds.contains([trip.end_lat, trip.end_lon])
                 );
             }
             return filtered;
@@ -294,7 +301,7 @@
 
         plotEstimatedRoute(startLat, startLon, endLat, endLon) {
             this.clearMap();
-            if (!startLat || !startLon || !endLat || !endLon) return;
+            if (!window.hasCoordinates(startLat, startLon) || !window.hasCoordinates(endLat, endLon)) return;
             const { startIcon, endIcon } = window.mapUtils.getMarkerIcons();
             const startLatLng = [startLat, startLon];
             const endLatLng = [endLat, endLon];
@@ -328,19 +335,30 @@
             const duration = window.unitFormatter.formatDurationHms(trip.duration_seconds || 0);
             const dateStr = window.safeLocaleDateString(trip.start_timestamp, undefined, { timeZone: window.appConfig?.timezone || 'UTC' });
 
-            this.mapPanelTitle.innerHTML = `Trip on ${dateStr} <span class="map-title-stats">(${distance.toFixed(1)} ${isImperial ? 'mi' : 'km'} | ${duration} | ${consumption.toFixed(1)} ${isImperial ? 'mpg' : 'L/100km'})</span>`;
+            const distText = `${distance.toFixed(1)} ${isImperial ? 'mi' : 'km'}`;
+            const consText = `${consumption.toFixed(1)} ${isImperial ? 'mpg' : 'L/100km'}`;
 
-            if (this.isMobile()) {
-                this.mapPanel.classList.add('is-overlay');
-                this.mapTripStats.innerHTML = `
-                    <div><span>Time:</span> <strong>${duration}</strong></div>
-                    <div><span>Dist:</span> <strong>${distance.toFixed(1)} ${isImperial ? 'mi' : 'km'}</strong></div>
-                    <div><span>EV:</span> <strong>${evRatio.toFixed(0)}%</strong></div>
-                    <div><span>Fuel:</span> <strong>${consumption.toFixed(1)} ${isImperial ? 'mpg' : 'L/100km'}</strong></div>
-                `;
-            } else {
-                this.mapPanel.classList.remove('is-overlay');
-            }
+            const titleStats = document.createElement('span');
+            titleStats.className = 'map-title-stats';
+            titleStats.textContent = `(${distText} | ${duration} | ${consText})`;
+            this.mapPanelTitle.replaceChildren(document.createTextNode(`Trip on ${dateStr} `), titleStats);
+
+            const statItems = [
+                ['Time', duration],
+                ['Dist', distText],
+                ['EV', `${evRatio.toFixed(0)}%`],
+                ['Fuel', consText],
+            ];
+            this.mapTripStats.replaceChildren(...statItems.map(([label, value]) => {
+                const item = document.createElement('div');
+                const labelEl = document.createElement('span');
+                labelEl.textContent = `${label}:`;
+                const valueEl = document.createElement('strong');
+                valueEl.textContent = value;
+                item.append(labelEl, ' ', valueEl);
+                return item;
+            }));
+            this.mapPanel.classList.toggle('is-overlay', this.isMobile());
 
             this.mapPanel.classList.add('visible');
             this.updateNavButtonsState();

@@ -1,3 +1,8 @@
+html,
+body {
+    overflow-x: clip;
+}
+
 body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     background-color: var(--bg-color);
@@ -10,6 +15,22 @@ body {
 .app-shell {
     display: flex;
     min-height: 100vh;
+}
+
+.app-shell,
+.app-content,
+.page-layout,
+.main-content {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+/* Mobile-only top header and drawer backdrop (hidden on desktop) */
+.mobile-topbar,
+.sidebar-backdrop {
+    display: none;
 }
 
 .main-header {
@@ -38,10 +59,15 @@ body {
 .sidebar-top {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px;
+    justify-content: flex-start;
+    gap: 10px;
     margin-bottom: 24px;
     padding: 0 4px;
+}
+
+.main-header.collapsed .sidebar-top {
+    justify-content: center;
+    padding: 0;
 }
 
 .header-title {
@@ -192,55 +218,112 @@ body {
     }
 }
 
-/* --- Responsive Small Screens: Top Navigation Bar --- */
+/* --- Responsive Small Screens: Top Header + Off-Canvas Drawer --- */
 @media (max-width: 768px) {
     .app-shell {
         flex-direction: column;
     }
 
+    .mobile-topbar {
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 10px;
+        position: sticky;
+        top: 0;
+        z-index: 1100;
+        width: 100%;
+        height: 52px;
+        padding: 0 12px 0 8px;
+        box-sizing: border-box;
+        background-color: var(--header-bg);
+        color: var(--header-text);
+        box-shadow: var(--card-shadow);
+    }
+
+    .mobile-topbar-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        font-weight: bold;
+        line-height: 1.1;
+    }
+
+    .mobile-topbar-text {
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .sidebar-backdrop {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 1190;
+        background: rgba(0, 0, 0, 0.45);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.2s ease;
+    }
+
+    .sidebar-backdrop.visible {
+        opacity: 1;
+        pointer-events: auto;
+    }
+
+    /* Drawer: hidden off-canvas on the left by default, independent of desktop collapsed state */
     .main-header,
     .main-header.collapsed {
-        width: 100%;
-        min-width: 100%;
-        height: auto;
-        flex-direction: row;
-        align-items: center;
-        padding: 8px 12px;
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: auto;
+        width: min(260px, 82vw);
+        min-width: 0;
+        height: 100dvh;
+        z-index: 1200;
+        transform: translateX(-100%);
+        visibility: hidden;
+        transition: transform 0.25s ease, visibility 0.25s;
+        overflow-y: auto;
     }
 
-    .sidebar-top {
-        margin-bottom: 0;
+    .main-header.mobile-open {
+        transform: translateX(0);
+        visibility: visible;
     }
 
-    .sidebar-toggle-btn {
-        display: none;
+    /* Keep the top-left 3-bar button inside the open drawer (closes it) */
+    .main-header .sidebar-toggle-btn {
+        display: flex;
     }
 
-    .main-header.collapsed .header-title,
-    .header-title {
+    .main-header.collapsed .sidebar-top {
+        justify-content: flex-start;
+        padding: 0 4px;
+    }
+
+    .main-header.collapsed .header-title {
         display: block;
-        font-size: 1em;
     }
 
-    .main-nav {
-        flex-direction: row;
-        justify-content: center;
-        gap: 4px;
-    }
-
-    .nav-link,
     .main-header.collapsed .nav-link {
-        padding: 10px;
-        gap: 0;
+        justify-content: flex-start;
+        padding: 12px 14px;
     }
 
-    .nav-link span {
-        display: none;
+    .main-header.collapsed .nav-link span {
+        display: inline;
     }
 
-    .header-extra {
-        border-top: none;
-        padding-top: 0;
+    .mobile-topbar .mobile-menu-btn {
+        display: flex;
+    }
+
+    body.mobile-nav-open {
+        overflow: hidden;
     }
 
     .app-content {

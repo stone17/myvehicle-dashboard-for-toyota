@@ -39,11 +39,25 @@ class UnitConverter:
             return cls.l100km_to_mpg_uk(l100km)
         return cls.l100km_to_mpg_us(l100km)
 
+    @staticmethod
+    def _round(val: float, round_digits: Optional[int]) -> float:
+        if round_digits is None:
+            return val
+        return round(val) if round_digits == 0 else round(val, round_digits)
+
+    @classmethod
+    def convert_temperature(
+        cls, temp_c: Optional[float], unit_system: str, round_digits: Optional[int] = None
+    ) -> Optional[float]:
+        """°C for metric/imperial_uk, °F for imperial_us; 0.0 and negative values are preserved."""
+        if temp_c is None:
+            return None
+        val = float(temp_c) * 9.0 / 5.0 + 32.0 if unit_system == "imperial_us" else float(temp_c)
+        return cls._round(val, round_digits)
+
     @classmethod
     def convert_distance(cls, km: Optional[float], unit_system: str, round_digits: Optional[int] = None) -> Optional[float]:
         if km is None:
             return None
         val = km * cls.KM_TO_MI if unit_system.startswith("imperial") else km
-        if round_digits is not None:
-            return round(val) if round_digits == 0 else round(val, round_digits)
-        return val
+        return cls._round(val, round_digits)

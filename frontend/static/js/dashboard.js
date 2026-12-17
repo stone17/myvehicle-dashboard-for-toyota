@@ -42,7 +42,15 @@ document.addEventListener('DOMContentLoaded', () => {
             window.dashboardStats.buildStatCards(vehicleCard);
             window.dashboardStats.populateStatValues(vehicleCard, vehicleToRender);
 
-            vehicleCard.querySelector('.alias').innerHTML = vehicleToRender.alias;
+            const aliasEl = vehicleCard.querySelector('.alias');
+            if (vehicleToRender.aliasLink) {
+                const link = document.createElement('a');
+                link.href = vehicleToRender.aliasLink;
+                link.textContent = vehicleToRender.alias;
+                aliasEl.replaceChildren(link);
+            } else {
+                aliasEl.textContent = vehicleToRender.alias;
+            }
             vehicleCard.querySelector('.model-name').textContent = vehicleToRender.model_name || '';
 
             const vehicleSelect = vehicleCard.querySelector('.vehicle-select');
@@ -91,7 +99,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const dashboard = vehicleToRender.dashboard || {};
             const mapContainer = vehicleContainer.querySelector('.location-map-container');
             if (mapContainer) {
-                if (dashboard.latitude && dashboard.longitude && typeof L !== 'undefined') {
+                if (window.hasCoordinates(dashboard.latitude, dashboard.longitude) && typeof L !== 'undefined') {
                     this.activeLocationMap = window.mapUtils.renderLocationMap(
                         mapContainer,
                         dashboard.latitude,
@@ -102,7 +110,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     const unavailableText = window.i18n
                         ? window.i18n.t('dashboard.location_unavailable')
                         : 'Location data not available.';
-                    mapContainer.innerHTML = `<p class="location-unavailable-msg">${unavailableText}</p>`;
+                    const msg = document.createElement('p');
+                    msg.className = 'location-unavailable-msg';
+                    msg.textContent = unavailableText;
+                    mapContainer.replaceChildren(msg);
                 }
             }
         }
@@ -214,7 +225,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (!vehicles || vehicles.length === 0) {
                     vehicleToRender = {
                         vin: 'N/A',
-                        alias: '<a href="/settings">Please enter credentials</a>',
+                        alias: 'Please enter credentials',
+                        aliasLink: '/settings',
                         model_name: '',
                         dashboard: {},
                         statistics: { overall: {}, daily: {} },
@@ -230,7 +242,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (window.showErrorToast) {
                     window.showErrorToast(`Failed to fetch vehicle data: ${error.message}`);
                 }
-                vehicleContainer.innerHTML = `<p class="error">Failed to fetch data. Is the backend running? Error: ${error.message}</p>`;
+                const errorEl = document.createElement('p');
+                errorEl.className = 'error';
+                errorEl.textContent = `Failed to fetch data. Is the backend running? Error: ${error.message}`;
+                vehicleContainer.replaceChildren(errorEl);
             }
         }
 

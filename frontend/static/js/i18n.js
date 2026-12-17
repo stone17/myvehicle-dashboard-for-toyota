@@ -26,6 +26,7 @@ class I18n {
         }
         document.documentElement.lang = this.locale;
         this.translateDOM();
+        window.dispatchEvent(new Event('i18nUpdated'));
     }
 
     t(key, placeholders = {}) {

@@ -1,5 +1,6 @@
 class VehicleSelector {
     buildAggregatedVehicle(vehicles) {
+        const sumOverall = (pick) => vehicles.reduce((sum, v) => sum + (pick(v.statistics?.overall ?? {}) ?? 0), 0);
         const aggregated = {
             vin: 'all',
             alias: 'All Cars',
@@ -14,11 +15,11 @@ class VehicleSelector {
             },
             statistics: {
                 overall: {
-                    total_distance: vehicles.reduce((sum, v) => sum + (v.statistics?.overall?.total_distance || 0), 0),
-                    total_ev_distance_km: vehicles.reduce((sum, v) => sum + (v.statistics?.overall?.total_ev_distance_km || 0), 0),
-                    total_fuel_l: vehicles.reduce((sum, v) => sum + (v.statistics?.overall?.total_fuel_l || 0), 0),
-                    total_duration_seconds: vehicles.reduce((sum, v) => sum + (v.statistics?.overall?.total_duration_seconds || 0), 0),
-                    total_highway_distance_km: vehicles.reduce((sum, v) => sum + (v.statistics?.overall?.total_highway_distance_km || 0), 0),
+                    total_distance_km: sumOverall((o) => o.total_distance_km ?? o.total_distance),
+                    total_ev_distance_km: sumOverall((o) => o.total_ev_distance_km),
+                    total_fuel_l: sumOverall((o) => o.total_fuel_l),
+                    total_duration_seconds: sumOverall((o) => o.total_duration_seconds),
+                    total_highway_distance_km: sumOverall((o) => o.total_highway_distance_km),
                     overall_max_speed_kmh: Math.max(0, ...vehicles.map((v) => v.statistics?.overall?.overall_max_speed_kmh || 0)),
                     countries: [...new Set(vehicles.flatMap((v) => (v.statistics?.overall?.countries || '').split(', ')))]
                         .filter((c) => c && c !== 'N/A')
@@ -38,7 +39,8 @@ class VehicleSelector {
             last_updated: vehicles[0]?.last_updated || 'Never',
         };
 
-        const totDist = aggregated.statistics.overall.total_distance;
+        const totDist = aggregated.statistics.overall.total_distance_km;
+        aggregated.statistics.overall.total_distance = totDist;
         if (totDist > 0) {
             aggregated.statistics.overall.ev_ratio_percent = Math.round(
                 (aggregated.statistics.overall.total_ev_distance_km / totDist) * 100

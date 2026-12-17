@@ -11,6 +11,7 @@ class UnitFormatter {
             unitSystem: sys,
             isImperial: sys.startsWith('imperial'),
             isUk: sys === 'imperial_uk',
+            isFahrenheit: sys === 'imperial_us',
         };
     }
 
@@ -56,8 +57,14 @@ class UnitFormatter {
         return liters * (isUk ? this.L_TO_GAL_UK : this.L_TO_GAL_US);
     }
 
+    convertTemperature(celsius, isFahrenheit = false) {
+        if (celsius === null || celsius === undefined || Number.isNaN(Number(celsius))) return null;
+        const value = Number(celsius);
+        return isFahrenheit ? value * 9.0 / 5.0 + 32.0 : value;
+    }
+
     getLabels(unitSystem = null) {
-        const { isImperial, isUk } = this.getUnitFlags(unitSystem);
+        const { isImperial, isUk, isFahrenheit } = this.getUnitFlags(unitSystem);
         return {
             isImperial,
             isUk,
@@ -66,6 +73,7 @@ class UnitFormatter {
             consumption: isImperial ? (isUk ? 'UK MPG' : 'US MPG') : 'L/100km',
             consumptionShort: isImperial ? (isUk ? 'mpg (UK)' : 'mpg (US)') : 'L/100km',
             fuel: isImperial ? (isUk ? 'UK gal' : 'US gal') : 'L',
+            temperature: isFahrenheit ? '°F' : '°C',
         };
     }
 

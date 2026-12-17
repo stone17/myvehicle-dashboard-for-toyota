@@ -120,6 +120,26 @@ class Trip(Base):
     average_speed_mph = Column(Float, nullable=True)
     ev_distance_mi = Column(Float, nullable=True)
     route = Column(SafeJSON, nullable=True)
+    outside_temp_c = Column(Float, nullable=True)
+
+    GEOCODING_PLACEHOLDER = "Geocoding..."
+
+    @classmethod
+    def pending_geocode_clause(cls):
+        """SQL clause matching trips whose start or end address still awaits reverse geocoding."""
+        return (cls.start_address == cls.GEOCODING_PLACEHOLDER) | (
+            cls.end_address == cls.GEOCODING_PLACEHOLDER
+        )
+
+    @classmethod
+    def pending_weather_clause(cls):
+        """SQL clause matching trips that can be, but have not yet been, enriched with weather."""
+        return (
+            cls.outside_temp_c.is_(None)
+            & cls.start_lat.is_not(None)
+            & cls.start_lon.is_not(None)
+            & cls.start_timestamp.is_not(None)
+        )
 
 
 class ServiceHistory(Base):
@@ -368,6 +388,7 @@ class DatabaseManager:
             if include_countries:
                 return {}
             return {
+                "total_distance_km": 0.0,
                 "total_ev_distance_km": 0,
                 "total_fuel_l": 0.0,
                 "total_duration_seconds": 0,
@@ -384,6 +405,7 @@ class DatabaseManager:
         total_highway_distance = stats.total_highway_distance or 0.0
 
         result = {
+            "total_distance_km": round(total_distance, 2),
             "total_ev_distance_km": round(total_ev_distance),
             "total_fuel_l": round(total_fuel, 2),
             "total_duration_seconds": total_duration_seconds,

@@ -21,6 +21,11 @@ class TimeHelper:
             _LOGGER.warning(f"Invalid timezone '{tz_string}', falling back to UTC: {e}")
             return ZoneInfo("UTC")
 
+    @classmethod
+    def get_local_today(cls, config_manager=None) -> datetime.date:
+        """Returns today's calendar date in the configured timezone (not the container's)."""
+        return datetime.datetime.now(cls.get_timezone(config_manager)).date()
+
     @staticmethod
     def get_naive_utc_now(config_manager=None) -> datetime.datetime:
         """Returns the current UTC time as a naive datetime (for database storage)."""
@@ -93,6 +98,7 @@ class TimeHelper:
 time_helper = TimeHelper()
 get_timezone = time_helper.get_timezone
 get_naive_utc_now = time_helper.get_naive_utc_now
+get_local_today = time_helper.get_local_today
 convert_to_naive_utc = time_helper.convert_to_naive_utc
 convert_utc_to_local_aware = time_helper.convert_utc_to_local_aware
 get_sqlite_offset_string = time_helper.get_sqlite_offset_string
