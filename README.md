@@ -154,6 +154,13 @@ git pull
 docker compose up -d --build
 ```
 
+Every rebuild that includes new code also installs the newest [pytoyoda](https://pypi.org/project/pytoyoda/). pytoyoda is intentionally not pinned, because Toyota changes its API often and pytoyoda follows quickly. When only a new pytoyoda is out (the dashboard tells you, see [Update Check & Releases](#update-check--releases)), rebuild without the build cache:
+```bash
+docker compose build --pull --no-cache
+docker compose up -d
+```
+For a manual installation, run `pip install --upgrade pytoyoda` and restart the app.
+
 ### Without Docker (Manual/Development)
 
 **Prerequisites:**
@@ -215,13 +222,15 @@ The base settings are stored on the `data/mytoyota_config.yaml` file and should 
     *   `repository` / `branch`: Where to look for updates (default `stone17/myvehicle-dashboard-for-toyota`, `main`).
     *   `dismissed`: Set automatically when a notification is dismissed; it reappears as soon as something newer is published.
 
-> **Privacy note:** Reverse geocoding and weather lookups send trip coordinates and timestamps to the selected third-party provider. Disable them in the settings if you don't want that. The update check only reads public data of the GitHub repository; no personal or vehicle data is sent.
+> **Privacy note:** Reverse geocoding and weather lookups send trip coordinates and timestamps to the selected third-party provider. Disable them in the settings if you don't want that. The update check only reads public data of the GitHub repository and of the pytoyoda package on PyPI; no personal or vehicle data is sent.
 
 ### Update Check & Releases
 
 The running version is identified by `__version__` in `backend/version.py` plus the git commit it was built from. The commit is read from the `.git` directory that `git clone` + `docker compose up --build` copies into the image (no `git` binary needed). For images built without `.git`, pass it explicitly: `docker build --build-arg GIT_SHA=$(git rev-parse HEAD) .`
 
 Each check compares that commit with the head of the configured branch (this works without any releases) and the latest GitHub release, falling back to the highest version tag, with `__version__` (this covers installs without git metadata).
+
+It also compares the installed pytoyoda version with the latest release on PyPI. The installed version is shown in the sidebar under the app version and in the **Updates** section of the settings. When only pytoyoda is outdated, the notification says so and asks for a rebuild without cache (see *Updating the Application* above). A dashboard update takes precedence, since rebuilding for it installs the newest pytoyoda as well.
 
 **Publishing a release (maintainers):** bump `__version__` in `backend/version.py` and push it to `main`. The `Release` workflow then creates the `vX.Y.Z` tag and a GitHub release with generated notes. Versions with a suffix such as `1.0.0-beta1` are published as pre-releases.
 

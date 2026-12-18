@@ -1,12 +1,14 @@
-"""Periodically checks GitHub for a newer version of the dashboard.
+"""Periodically checks GitHub for a newer version of the dashboard, and PyPI for a newer pytoyoda.
 
-Two independent signals are gathered on every check:
+Three independent signals are gathered on every check:
 * commits: the running build's git commit is compared with the head of the configured branch
-  (works without any releases being published), and
+  (works without any releases being published),
 * releases: the latest GitHub release (falling back to the highest version tag) is compared
-  with ``__version__`` (works for installs without git metadata).
+  with ``__version__`` (works for installs without git metadata), and
+* pytoyoda: the latest release on PyPI is compared with the installed pytoyoda. pytoyoda is not
+  pinned because Toyota changes its API often, so a newer release usually means a rebuild is due.
 
-Only public repository data is requested; nothing about the user or vehicle is sent.
+Only public repository and package data is requested; nothing about the user or vehicle is sent.
 """
 
 import asyncio
@@ -22,7 +24,7 @@ from urllib.parse import quote, urlencode
 import httpx
 
 from . import config as config_module
-from .build_info import SHORT_SHA_LENGTH, BuildInfoProvider
+from .build_info import PYTOYODA_PACKAGE, SHORT_SHA_LENGTH, BuildInfoProvider
 from .config import config_manager
 from .version import __version__, is_newer_version, is_prerelease, parse_version
 
@@ -30,6 +32,8 @@ _LOGGER = logging.getLogger(__name__)
 
 GITHUB_API_URL = "https://api.github.com"
 GITHUB_WEB_URL = "https://github.com"
+PYPI_API_URL = "https://pypi.org/pypi"
+PYPI_PROJECT_URL = "https://pypi.org/project"
 STATE_FILENAME = "update_check.json"
 REQUEST_TIMEOUT_SECONDS = 10.0
 MIN_INTERVAL_HOURS = 1.0
@@ -58,8 +62,16 @@ BEHIND_STATES = ("behind", "diverged")
 CURRENT_STATES = ("identical", "ahead")
 
 
-class GitHubApiError(Exception):
+class UpdateSourceError(Exception):
+    """Raised for failures of an update source (GitHub, PyPI) that should be surfaced to the user."""
+
+
+class GitHubApiError(UpdateSourceError):
     """Raised for GitHub API failures that should be surfaced to the user."""
+
+
+class PyPIError(UpdateSourceError):
+    """Raised for PyPI failures that should be surfaced to the user."""
 
 
 class GitHubClient:
@@ -68,6 +80,8 @@ class GitHubClient:
     Responses answered with 304 Not Modified do not count against GitHub's limit of
     60 unauthenticated requests per hour, so the extracted data is cached per URL.
     """
+
+    HEADERS = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
 
     def __init__(self, http_client: httpx.AsyncClient, etag_cache: dict):
         self.http = http_client
@@ -102,7 +116,9 @@ class GitHubClient:
         cache_key = f"{url}?{urlencode(sorted(params.items()))}" if params else url
         self.used_cache_keys.add(cache_key)
         cached = self.etag_cache.get(cache_key)
-        headers = {"If-None-Match": cached["etag"]} if cached and cached.get("etag") else {}
+        headers = dict(self.HEADERS)
+        if cached and cached.get("etag"):
+            headers["If-None-Match"] = cached["etag"]
 
         try:
             response = await self.http.get(url, params=params, headers=headers)
@@ -129,6 +145,36 @@ class GitHubClient:
         if etag:
             self.etag_cache[cache_key] = {"etag": etag, "data": data}
         return data
+
+
+class PyPIClient:
+    """Reads the latest final release of a package from PyPI's JSON API."""
+
+    def __init__(self, http_client: httpx.AsyncClient):
+        self.http = http_client
+
+    @staticmethod
+    def _parse(package: str, data: dict) -> Optional[dict]:
+        version = str(data["info"]["version"]).strip()
+        if parse_version(version) is None or is_prerelease(version):
+            return None
+        return {"version": version, "url": f"{PYPI_PROJECT_URL}/{quote(package, safe='')}/{quote(version, safe='')}/"}
+
+    async def latest_release(self, package: str) -> Optional[dict]:
+        """Returns {'version', 'url'} of the newest final release, or None if PyPI only lists pre-releases."""
+        url = f"{PYPI_API_URL}/{quote(package, safe='')}/json"
+        try:
+            response = await self.http.get(url, headers={"Accept": "application/json"})
+        except httpx.HTTPError as e:
+            raise PyPIError(f"Could not reach PyPI ({type(e).__name__}): {e}") from e
+        if response.status_code == 404:
+            raise PyPIError(f"Package '{package}' was not found on PyPI.")
+        if response.status_code >= 400:
+            raise PyPIError(f"PyPI returned HTTP {response.status_code} for {package}: {response.reason_phrase}")
+        try:
+            return self._parse(package, response.json())
+        except (ValueError, KeyError, TypeError, AttributeError) as e:
+            raise PyPIError(f"Unexpected PyPI response for {package}: {e}") from e
 
 
 class GitHubResponseParser:
@@ -306,11 +352,7 @@ class UpdateChecker:
             timeout=REQUEST_TIMEOUT_SECONDS,
             transport=self.transport,
             follow_redirects=True,
-            headers={
-                "Accept": "application/vnd.github+json",
-                "X-GitHub-Api-Version": "2022-11-28",
-                "User-Agent": f"myvehicle-dashboard/{__version__}",
-            },
+            headers={"User-Agent": f"myvehicle-dashboard/{__version__}"},
         )
 
     @staticmethod
@@ -349,6 +391,10 @@ class UpdateChecker:
             )
         result["latest_release"] = release
 
+    @staticmethod
+    async def _check_pytoyoda(pypi: PyPIClient, result: dict) -> None:
+        result["latest_pytoyoda"] = await pypi.latest_release(PYTOYODA_PACKAGE)
+
     async def _perform_check(self, settings: dict, build: dict) -> dict:
         result = {
             "checked_at": self._now().isoformat(),
@@ -359,32 +405,39 @@ class UpdateChecker:
             "latest_commit": None,
             "comparison": None,
             "latest_release": None,
+            "latest_pytoyoda": None,
             "errors": [],
         }
+        # Invalid GitHub settings only skip the GitHub requests; the pytoyoda check does not use them.
         if not REPOSITORY_PATTERN.match(settings["repository"]):
             result["errors"].append(f"Invalid repository '{settings['repository']}'. Use the form 'owner/name'.")
-            return result
-        if not BRANCH_PATTERN.match(settings["branch"]):
+        elif not BRANCH_PATTERN.match(settings["branch"]):
             result["errors"].append(f"Invalid branch name '{settings['branch']}'.")
-            return result
+        query_github = not result["errors"]
 
         etags = self._state.setdefault("etags", {})
         async with self._http_client() as http:
             github = GitHubClient(http, etags)
-            for label, step in (
-                ("commits", lambda: self._check_commits(github, settings, build, result)),
-                ("releases", lambda: self._check_release(github, settings, result)),
-            ):
+            pypi = PyPIClient(http)
+            steps = [("pytoyoda", lambda: self._check_pytoyoda(pypi, result))]
+            if query_github:
+                steps = [
+                    ("commits", lambda: self._check_commits(github, settings, build, result)),
+                    ("releases", lambda: self._check_release(github, settings, result)),
+                ] + steps
+            for label, step in steps:
                 try:
                     await step()
-                except GitHubApiError as e:
+                except UpdateSourceError as e:
                     _LOGGER.warning(f"Update check ({label}) failed: {e}")
                     result["errors"].append(str(e))
                 except Exception as e:
                     _LOGGER.error(f"Unexpected error during update check ({label}): {e}", exc_info=True)
                     result["errors"].append(f"Unexpected error while checking {label}: {e}")
         # Keep only this check's URLs so entries for superseded compare/commit URLs do not pile up.
-        self._state["etags"] = {key: value for key, value in etags.items() if key in github.used_cache_keys}
+        # Skipped GitHub requests (invalid settings) keep the cache for when the settings are fixed.
+        if query_github:
+            self._state["etags"] = {key: value for key, value in etags.items() if key in github.used_cache_keys}
         result["errors"] = list(dict.fromkeys(result["errors"]))
         return result
 
@@ -399,6 +452,8 @@ class UpdateChecker:
             result["comparison"] = previous.get("comparison")
         if result["latest_release"] is None:
             result["latest_release"] = previous.get("latest_release")
+        if result.get("latest_pytoyoda") is None:
+            result["latest_pytoyoda"] = previous.get("latest_pytoyoda")
         return result
 
     async def check_now(self) -> dict:
@@ -423,8 +478,11 @@ class UpdateChecker:
     # --- Evaluation ---------------------------------------------------------------------------
 
     @staticmethod
-    def _evaluate_update(settings: dict, result: dict, release: Optional[dict]) -> dict:
-        """Decides whether an update is available, what kind it is and its dismissal key."""
+    def _evaluate_update(settings: dict, result: dict, release: Optional[dict], pytoyoda: dict) -> dict:
+        """Decides whether an update is available, what kind it is and its dismissal key.
+
+        A dashboard update takes precedence: rebuilding for it also installs the latest pytoyoda.
+        """
         comparison = result.get("comparison")
         latest_commit = result.get("latest_commit")
         behind_by = int(comparison.get("behind_by") or 0) if comparison else 0
@@ -448,6 +506,14 @@ class UpdateChecker:
                 "update_url": release.get("url"),
                 "behind_by": behind_by,
             }
+        if pytoyoda["is_newer"]:
+            return {
+                "update_available": True,
+                "update_kind": "pytoyoda",
+                "update_key": f"{PYTOYODA_PACKAGE}-{pytoyoda['latest']}",
+                "update_url": pytoyoda["url"],
+                "behind_by": behind_by,
+            }
         return {"behind_by": behind_by}
 
     def get_status(self) -> dict:
@@ -462,6 +528,7 @@ class UpdateChecker:
             "repository": settings["repository"],
             "branch": settings["branch"],
             "current": build,
+            "pytoyoda": {"installed": build.get("pytoyoda_version"), "latest": None, "url": None, "is_newer": False},
             "latest_commit": None,
             "latest_release": None,
             "comparison": None,
@@ -487,7 +554,15 @@ class UpdateChecker:
                 last_checked=result.get("checked_at"),
                 errors=list(result.get("errors") or []),
             )
-            status.update(self._evaluate_update(settings, result, release))
+            latest_pytoyoda = result.get("latest_pytoyoda")
+            if latest_pytoyoda:
+                # Compared live: a rebuild changes the installed version without invalidating the stored result.
+                status["pytoyoda"].update(
+                    latest=latest_pytoyoda.get("version"),
+                    url=latest_pytoyoda.get("url"),
+                    is_newer=is_newer_version(latest_pytoyoda.get("version"), status["pytoyoda"]["installed"]),
+                )
+            status.update(self._evaluate_update(settings, result, release, status["pytoyoda"]))
 
         status["dismissed"] = bool(status["update_key"]) and status["update_key"] == settings["dismissed"]
         status["notify"] = settings["enabled"] and status["update_available"] and not status["dismissed"]

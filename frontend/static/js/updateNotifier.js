@@ -36,6 +36,14 @@
             return `${version} · ${current.branch || 'HEAD'} @ ${current.short_commit}`;
         }
 
+        /** Installed pytoyoda version, plus the latest one from PyPI when that is newer. */
+        static pytoyoda(status) {
+            const info = status?.pytoyoda || {};
+            if (!info.installed) return t('update.pytoyoda_unknown', 'Unknown');
+            if (!info.is_newer) return info.installed;
+            return `${info.installed} · ${t('update.pytoyoda_latest', 'latest: {version}', { version: info.latest })}`;
+        }
+
         static latest(status) {
             const parts = [];
             const commit = status?.latest_commit;
@@ -58,6 +66,12 @@
 
         /** One-sentence description of an available update. */
         static updateSentence(status) {
+            if (status.update_kind === 'pytoyoda') {
+                return t('update.pytoyoda_available', 'pytoyoda {version} is available (installed: {installed}).', {
+                    version: status.pytoyoda?.latest || '',
+                    installed: status.pytoyoda?.installed || '?',
+                });
+            }
             if (status.update_kind === 'release') {
                 return t('update.release_available', 'Version {version} is available.', {
                     version: (status.latest_release?.tag || '').replace(/^v/i, ''),
@@ -67,9 +81,17 @@
         }
 
         static linkLabel(status) {
+            if (status.update_kind === 'pytoyoda') return t('update.view_pypi', 'View on PyPI');
             return status.update_kind === 'release'
                 ? t('update.view_release', 'View release')
                 : t('update.view_changes', 'View changes');
+        }
+
+        /** How to install the available update: a pytoyoda-only update needs a rebuild without cache. */
+        static howTo(status) {
+            return status.update_kind === 'pytoyoda'
+                ? t('update.how_to_pytoyoda', 'To install it, rebuild the container without cache: docker compose build --pull --no-cache && docker compose up -d')
+                : t('update.how_to', 'To update, run git pull and rebuild the container.');
         }
 
         /** Status line for the settings page. */
@@ -116,6 +138,7 @@
         constructor() {
             this.indicator = document.getElementById('app-version-indicator');
             this.indicatorText = this.indicator?.querySelector('.version-text');
+            this.pytoyodaText = document.getElementById('pytoyoda-version-indicator');
             this.settingsLink = document.querySelector('.nav-link[href="/settings"]');
             this.mobileMenuBtn = document.getElementById('mobile-menu-toggle');
             this.status = null;
@@ -168,6 +191,11 @@
             this.indicator.title = notify
                 ? UpdateStatusText.updateSentence(status)
                 : UpdateStatusText.installed(status);
+            const pytoyodaVersion = status.pytoyoda?.installed;
+            if (this.pytoyodaText) {
+                this.pytoyodaText.classList.toggle('hidden', !pytoyodaVersion);
+                this.pytoyodaText.textContent = pytoyodaVersion ? `pytoyoda ${pytoyodaVersion}` : '';
+            }
             this.settingsLink?.classList.toggle('has-update', notify);
             this.mobileMenuBtn?.classList.toggle('has-update', notify);
             if (!notify) this.closeToast();
@@ -191,7 +219,7 @@
             actions.push({ label: t('update.dismiss', 'Dismiss'), onClick: () => this.dismiss() });
 
             this.closeToast();
-            const message = `${UpdateStatusText.updateSentence(status)} ${t('update.how_to', 'To update, run git pull and rebuild the container.')}`;
+            const message = `${UpdateStatusText.updateSentence(status)} ${UpdateStatusText.howTo(status)}`;
             this.toast = window.showToast(message, 'info', true, actions);
         }
 

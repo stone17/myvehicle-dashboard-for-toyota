@@ -1,4 +1,5 @@
-"""Identifies the running build: application version plus the git commit it was built from.
+"""Identifies the running build: application version, the git commit it was built from and the
+installed pytoyoda version (which floats to the latest release on every container rebuild).
 
 The commit is resolved without a git binary so it works inside the slim Docker image:
 1. ``APP_GIT_SHA`` / ``APP_GIT_BRANCH`` environment variables (e.g. set via Docker build args), else
@@ -8,8 +9,9 @@ The commit is resolved without a git binary so it works inside the slim Docker i
 import logging
 import os
 import re
+from importlib import metadata
 from pathlib import Path
-from typing import Mapping, Optional
+from typing import Callable, Mapping, Optional
 
 from .version import __version__
 
@@ -18,6 +20,19 @@ _LOGGER = logging.getLogger(__name__)
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SHA_PATTERN = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 SHORT_SHA_LENGTH = 7
+PYTOYODA_PACKAGE = "pytoyoda"
+
+
+def installed_package_version(package: str) -> Optional[str]:
+    """Returns the installed version of a Python distribution, or None if it is not installed."""
+    try:
+        return metadata.version(package)
+    except metadata.PackageNotFoundError:
+        _LOGGER.warning(f"Package '{package}' is not installed; its version cannot be shown.")
+        return None
+    except Exception as e:
+        _LOGGER.error(f"Could not read the installed version of '{package}': {e}")
+        return None
 
 
 class GitMetadataReader:
@@ -92,9 +107,15 @@ class GitMetadataReader:
 class BuildInfoProvider:
     """Resolves (and caches) the running build's version, commit and branch."""
 
-    def __init__(self, repo_root: Path = REPO_ROOT, environ: Optional[Mapping[str, str]] = None):
+    def __init__(
+        self,
+        repo_root: Path = REPO_ROOT,
+        environ: Optional[Mapping[str, str]] = None,
+        package_version: Callable[[str], Optional[str]] = installed_package_version,
+    ):
         self.repo_root = Path(repo_root)
         self.environ = os.environ if environ is None else environ
+        self.package_version = package_version
         self._cached: Optional[dict] = None
 
     def _resolve(self) -> dict:
@@ -115,10 +136,12 @@ class BuildInfoProvider:
             "short_commit": commit[:SHORT_SHA_LENGTH] if commit else None,
             "branch": branch,
             "source": source,
+            # Read once: an upgrade only takes effect after a restart, so this is the version in use.
+            "pytoyoda_version": self.package_version(PYTOYODA_PACKAGE),
         }
 
     def get(self) -> dict:
-        """Returns a copy of the build info; resolved once since running code cannot change commit."""
+        """Returns a copy of the build info; resolved once since running code cannot change it."""
         if self._cached is None:
             self._cached = self._resolve()
         return dict(self._cached)
