@@ -35,7 +35,8 @@ from .config import config_manager
 from .geocoder import BaseGeocoder
 from .logging_config import setup_logging
 from .polling_service import PollingService
-from .routers import analytics, pages, system, trips, vehicles
+from .routers import analytics, pages, system, trips, vehicles, version
+from .update_checker import update_checker
 from .weather import BaseWeatherProvider
 
 setup_logging()
@@ -59,12 +60,14 @@ async def lifespan(app_instance: FastAPI):
     polling_service = PollingService(mqtt_handler=mqtt_handler)
     app_instance.state.polling_service = polling_service
     polling_service.start()
+    update_checker.start()
 
     try:
         yield
     finally:
         _LOGGER.info("Application shutdown initiated...")
         await polling_service.stop()
+        await update_checker.stop()
         mqtt_handler.stop_listener()
         await BaseGeocoder.close_http_client()
         await BaseWeatherProvider.close_http_client()
@@ -82,3 +85,4 @@ app.include_router(trips.router)
 app.include_router(analytics.router)
 app.include_router(vehicles.router)
 app.include_router(system.router)
+app.include_router(version.router)

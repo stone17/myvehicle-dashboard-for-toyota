@@ -198,7 +198,20 @@
         "weather_missing": "Obtener temperaturas faltantes",
         "weather_force": "Volver a obtener todas las temperaturas",
         "weather_force_confirm": "¿Volver a obtener la temperatura exterior de TODOS los viajes? Puede tardar y consumir cuota de API.",
-        "weather_pending": "viajes sin temperatura exterior."
+        "weather_pending": "viajes sin temperatura exterior.",
+        "updates": "Actualizaciones",
+        "updates_desc": "Comprueba en GitHub si hay una versión más reciente de este panel. Solo se consulta el repositorio público; no se envían datos personales ni del vehículo.",
+        "update_check_enabled": "Buscar actualizaciones en GitHub",
+        "update_notify_on": "Notificarme sobre",
+        "update_notify_commits": "Cada nuevo commit",
+        "update_notify_releases": "Solo nuevas versiones",
+        "update_installed": "Instalada",
+        "update_latest": "Más reciente",
+        "update_status": "Estado",
+        "update_last_checked": "Última comprobación",
+        "save_updates": "Guardar ajustes de actualización",
+        "update_check_now": "Comprobar ahora",
+        "update_dismiss": "Descartar aviso"
     },
     "trips": {
         "title": "Historial de Viajes",
@@ -486,5 +499,26 @@
         "apply": "Aplicar",
         "cancel": "Cancelar",
         "invalid_range": "Elija una fecha de inicio y una de fin."
+    },
+    "update": {
+        "available_short": "Actualización disponible",
+        "release_available": "La versión {version} está disponible.",
+        "commits_available_one": "Hay 1 nuevo commit disponible en GitHub.",
+        "commits_available_other": "Hay {count} nuevos commits disponibles en GitHub.",
+        "how_to": "Para actualizar, ejecuta git pull y reconstruye el contenedor.",
+        "view_changes": "Ver cambios",
+        "view_release": "Ver versión",
+        "dismiss": "Descartar",
+        "release_label": "Versión {version}",
+        "no_release": "Ninguna versión publicada",
+        "status_checking": "Comprobando…",
+        "status_never": "Aún no comprobado.",
+        "status_disabled": "La comprobación automática de actualizaciones está desactivada.",
+        "status_up_to_date": "Estás usando la última versión.",
+        "status_ahead": "Tu compilación va por delante de GitHub (compilación de desarrollo).",
+        "status_local": "Compilación local: este commit no está en GitHub.",
+        "status_commits_only": "{count} commits más recientes en GitHub, pero aún no hay una nueva versión.",
+        "status_dismissed": "(descartado)",
+        "status_error": "La última comprobación tuvo problemas: {error}"
     }
 }

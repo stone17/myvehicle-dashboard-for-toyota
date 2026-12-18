@@ -198,7 +198,20 @@
         "weather_missing": "Récupérer les températures manquantes",
         "weather_force": "Récupérer à nouveau toutes les températures",
         "weather_force_confirm": "Récupérer à nouveau la température extérieure de TOUS les trajets ? Cela peut prendre du temps et consommer du quota API.",
-        "weather_pending": "trajets sans température extérieure."
+        "weather_pending": "trajets sans température extérieure.",
+        "updates": "Mises à jour",
+        "updates_desc": "Vérifie sur GitHub si une version plus récente de ce tableau de bord est disponible. Seul le dépôt public est interrogé ; aucune donnée personnelle ou du véhicule n'est envoyée.",
+        "update_check_enabled": "Rechercher des mises à jour sur GitHub",
+        "update_notify_on": "M'avertir pour",
+        "update_notify_commits": "Chaque nouveau commit",
+        "update_notify_releases": "Nouvelles versions uniquement",
+        "update_installed": "Installée",
+        "update_latest": "Dernière",
+        "update_status": "Statut",
+        "update_last_checked": "Dernière vérification",
+        "save_updates": "Enregistrer les paramètres de mise à jour",
+        "update_check_now": "Vérifier maintenant",
+        "update_dismiss": "Masquer la notification"
     },
     "trips": {
         "title": "Historique des trajets",
@@ -486,5 +499,26 @@
         "apply": "Appliquer",
         "cancel": "Annuler",
         "invalid_range": "Veuillez choisir une date de début et de fin."
+    },
+    "update": {
+        "available_short": "Mise à jour disponible",
+        "release_available": "La version {version} est disponible.",
+        "commits_available_one": "1 nouveau commit est disponible sur GitHub.",
+        "commits_available_other": "{count} nouveaux commits sont disponibles sur GitHub.",
+        "how_to": "Pour mettre à jour, exécutez git pull puis reconstruisez le conteneur.",
+        "view_changes": "Voir les changements",
+        "view_release": "Voir la version",
+        "dismiss": "Masquer",
+        "release_label": "Version {version}",
+        "no_release": "Aucune version publiée",
+        "status_checking": "Vérification…",
+        "status_never": "Pas encore vérifié.",
+        "status_disabled": "La vérification automatique des mises à jour est désactivée.",
+        "status_up_to_date": "Vous utilisez la dernière version.",
+        "status_ahead": "Votre build est en avance sur GitHub (build de développement).",
+        "status_local": "Build local : ce commit n'est pas sur GitHub.",
+        "status_commits_only": "{count} commits plus récents sur GitHub, mais pas encore de nouvelle version.",
+        "status_dismissed": "(masquée)",
+        "status_error": "La dernière vérification a rencontré des problèmes : {error}"
     }
 }

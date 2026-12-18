@@ -54,8 +54,41 @@
         return container;
     }
 
-    window.showToast = (message, type = 'error', persistent = null) => {
-        if (!message) return;
+    function createToastAction(action, toast) {
+        if (action.href) {
+            const link = document.createElement('a');
+            link.className = 'toast-action';
+            link.href = action.href;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.textContent = action.label;
+            return link;
+        }
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'toast-action';
+        button.textContent = action.label;
+        button.addEventListener('click', async () => {
+            button.disabled = true;
+            try {
+                if (await action.onClick?.()) toast.remove();
+            } catch (err) {
+                console.error(`Toast action '${action.label}' failed:`, err);
+                window.showErrorToast(`${action.label}: ${err.message}`);
+            } finally {
+                button.disabled = false;
+            }
+        });
+        return button;
+    }
+
+    /**
+     * Shows a toast. Optional actions render as buttons/links next to the message:
+     * [{ label, href }] opens a link in a new tab, [{ label, onClick }] runs a callback
+     * (return true from onClick to close the toast).
+     */
+    window.showToast = (message, type = 'error', persistent = null, actions = []) => {
+        if (!message) return null;
         const isPersistent = persistent !== null ? persistent : (type === 'error');
         const container = getToastContainer();
 
@@ -76,7 +109,17 @@
             toast.remove();
         });
 
-        toast.appendChild(textSpan);
+        const body = document.createElement('div');
+        body.className = 'toast-body';
+        body.appendChild(textSpan);
+        if (actions.length > 0) {
+            const actionsEl = document.createElement('div');
+            actionsEl.className = 'toast-actions';
+            actions.forEach((action) => actionsEl.appendChild(createToastAction(action, toast)));
+            body.appendChild(actionsEl);
+        }
+
+        toast.appendChild(body);
         toast.appendChild(closeBtn);
         container.appendChild(toast);
 
@@ -87,6 +130,7 @@
                 }
             }, 5000);
         }
+        return toast;
     };
 
     window.showErrorToast = (message) => {
@@ -173,7 +217,7 @@
             });
             this.mobileToggle?.addEventListener('click', () => this.setMobileOpen(!this.isMobileOpen()));
             this.backdrop?.addEventListener('click', () => this.setMobileOpen(false));
-            this.sidebar.querySelectorAll('.nav-link').forEach((link) => {
+            this.sidebar.querySelectorAll('.nav-link, .version-indicator').forEach((link) => {
                 link.addEventListener('click', () => this.setMobileOpen(false));
             });
             document.addEventListener('keydown', (event) => {

@@ -198,7 +198,20 @@
         "weather_missing": "Fehlende Temperaturen abrufen",
         "weather_force": "Alle Temperaturen neu abrufen",
         "weather_force_confirm": "Außentemperatur für ALLE Fahrten neu abrufen? Das kann dauern und API-Kontingent verbrauchen.",
-        "weather_pending": "Fahrten ohne Außentemperatur."
+        "weather_pending": "Fahrten ohne Außentemperatur.",
+        "updates": "Updates",
+        "updates_desc": "Prüft auf GitHub, ob eine neuere Version dieses Dashboards verfügbar ist. Es wird nur das öffentliche Repository abgefragt; persönliche Daten oder Fahrzeugdaten werden nicht übertragen.",
+        "update_check_enabled": "Auf GitHub nach Updates suchen",
+        "update_notify_on": "Benachrichtigen bei",
+        "update_notify_commits": "Jedem neuen Commit",
+        "update_notify_releases": "Nur neuen Releases",
+        "update_installed": "Installiert",
+        "update_latest": "Neueste",
+        "update_status": "Status",
+        "update_last_checked": "Zuletzt geprüft",
+        "save_updates": "Update-Einstellungen speichern",
+        "update_check_now": "Jetzt prüfen",
+        "update_dismiss": "Hinweis ausblenden"
     },
     "trips": {
         "title": "Fahrten",
@@ -486,5 +499,26 @@
         "apply": "Anwenden",
         "cancel": "Abbrechen",
         "invalid_range": "Bitte Start- und Enddatum wählen."
+    },
+    "update": {
+        "available_short": "Update verfügbar",
+        "release_available": "Version {version} ist verfügbar.",
+        "commits_available_one": "1 neuer Commit ist auf GitHub verfügbar.",
+        "commits_available_other": "{count} neue Commits sind auf GitHub verfügbar.",
+        "how_to": "Zum Aktualisieren git pull ausführen und den Container neu bauen.",
+        "view_changes": "Änderungen ansehen",
+        "view_release": "Release ansehen",
+        "dismiss": "Ausblenden",
+        "release_label": "Release {version}",
+        "no_release": "Kein Release veröffentlicht",
+        "status_checking": "Wird geprüft…",
+        "status_never": "Noch nicht geprüft.",
+        "status_disabled": "Automatische Update-Prüfung ist deaktiviert.",
+        "status_up_to_date": "Sie verwenden die neueste Version.",
+        "status_ahead": "Ihr Build ist GitHub voraus (Entwicklungs-Build).",
+        "status_local": "Lokaler Build: Dieser Commit ist nicht auf GitHub.",
+        "status_commits_only": "{count} neuere Commits auf GitHub, aber noch kein neues Release.",
+        "status_dismissed": "(ausgeblendet)",
+        "status_error": "Bei der letzten Prüfung gab es Probleme: {error}"
     }
 }

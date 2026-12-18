@@ -14,3 +14,4 @@ uvicorn.log
 
 .aider*
 .venv/
+data/update_check.json

@@ -39,6 +39,7 @@ An independent, self-hosted dashboard for visualizing data from Toyota vehicles,
 *   **Localization & Units:** UI in English, German, Spanish, French, and Dutch. Metric, imperial (US) or imperial (UK) units (including °C/°F), and a configurable timezone.
 *   **Responsive UI:** Collapsible sidebar on desktop; on phones, a slide-in menu opened from the top-left button. Light and dark themes.
 *   **Docker Support:** Easy to deploy and update using Docker and Docker Compose.
+*   **Update Notifications:** Optionally checks GitHub once a day and shows a notification in the sidebar when new commits or a new release are available.
 
 ## Screenshots
 
@@ -192,8 +193,22 @@ The base settings are stored on the `data/mytoyota_config.yaml` file and should 
     *   `provider`: `open_meteo` (free, no API key, default), `visual_crossing` or `openweathermap`.
     *   `visual_crossing_api_key` / `openweathermap_api_key`: API key for the selected provider (OpenWeatherMap needs a *One Call 3.0* subscription for historical data).
 *   `dashboard_sensors`: Choose which tiles appear in the dashboard's *Current Statistics* panel.
+*   `update_check`: GitHub update check (enabled by default, configurable in the **Updates** section of the settings).
+    *   `enabled`: Check GitHub automatically.
+    *   `interval_hours`: Hours between checks (1–720, default `24`). Failed checks are retried after one hour.
+    *   `notify_on`: `commits` (notify about every new commit on the branch, default) or `releases` (only new releases).
+    *   `repository` / `branch`: Where to look for updates (default `stone17/myvehicle-dashboard-for-toyota`, `main`).
+    *   `dismissed`: Set automatically when a notification is dismissed; it reappears as soon as something newer is published.
 
-> **Privacy note:** Reverse geocoding and weather lookups send trip coordinates and timestamps to the selected third-party provider. Disable them in the settings if you don't want that.
+> **Privacy note:** Reverse geocoding and weather lookups send trip coordinates and timestamps to the selected third-party provider. Disable them in the settings if you don't want that. The update check only reads public data of the GitHub repository; no personal or vehicle data is sent.
+
+### Update Check & Releases
+
+The running version is identified by `__version__` in `backend/version.py` plus the git commit it was built from. The commit is read from the `.git` directory that `git clone` + `docker compose up --build` copies into the image (no `git` binary needed). For images built without `.git`, pass it explicitly: `docker build --build-arg GIT_SHA=$(git rev-parse HEAD) .`
+
+Each check compares that commit with the head of the configured branch (this works without any releases) and the latest GitHub release, falling back to the highest version tag, with `__version__` (this covers installs without git metadata).
+
+**Publishing a release (maintainers):** bump `__version__` in `backend/version.py` and push it to `main`. The `Release` workflow then creates the `vX.Y.Z` tag and a GitHub release with generated notes. Versions with a suffix such as `1.0.0-beta1` are published as pre-releases.
 
 ## Dynamic Control via MQTT (Recommended)
 

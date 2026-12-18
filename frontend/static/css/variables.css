@@ -31,6 +31,7 @@
 
     --sidebar-width: 240px;
     --sidebar-collapsed-width: 68px;
+    --update-dot-color: #ffb020;
 }
 
 [data-theme="dark"] {

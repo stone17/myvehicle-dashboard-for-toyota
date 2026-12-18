@@ -94,3 +94,32 @@
     border: 1px solid var(--border-color);
     z-index: 1;
 }
+
+/* --- Updates section --- */
+.update-info {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 6px 16px;
+    margin: 10px 0;
+    font-size: 0.95em;
+}
+
+.update-info dt {
+    font-weight: bold;
+}
+
+.update-info dd {
+    margin: 0;
+    word-break: break-word;
+}
+
+@media (max-width: 480px) {
+    .update-info {
+        grid-template-columns: 1fr;
+        gap: 2px;
+    }
+
+    .update-info dd {
+        margin-bottom: 8px;
+    }
+}

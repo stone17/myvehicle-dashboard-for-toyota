@@ -156,9 +156,85 @@ body {
 
 .header-extra {
     display: flex;
-    justify-content: center;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
     padding-top: 12px;
     border-top: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+/* --- App version / update indicator (sidebar footer) --- */
+.version-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 3px 10px;
+    border-radius: 999px;
+    color: var(--header-text);
+    font-size: 0.75em;
+    text-decoration: none;
+    opacity: 0.75;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: background-color 0.2s, opacity 0.2s;
+}
+
+.version-indicator:hover {
+    background-color: var(--nav-hover);
+    opacity: 1;
+}
+
+.version-dot {
+    display: none;
+    width: 8px;
+    height: 8px;
+    min-width: 8px;
+    border-radius: 50%;
+    background-color: var(--update-dot-color);
+}
+
+.version-indicator.update-available {
+    opacity: 1;
+    font-weight: bold;
+    background-color: var(--nav-active);
+}
+
+.version-indicator.update-available .version-dot {
+    display: inline-block;
+}
+
+.main-header.collapsed .version-text {
+    display: none;
+}
+
+.main-header.collapsed .version-indicator:not(.update-available) {
+    display: none;
+}
+
+/* Small dot marking the Settings link and the mobile menu button while an update is pending */
+.nav-link.has-update,
+.mobile-menu-btn.has-update {
+    position: relative;
+}
+
+.nav-link.has-update::after,
+.mobile-menu-btn.has-update::after {
+    content: '';
+    position: absolute;
+    top: 8px;
+    left: 30px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: var(--update-dot-color);
+}
+
+.mobile-menu-btn.has-update::after {
+    top: 4px;
+    left: auto;
+    right: 4px;
 }
 
 .theme-toggle-btn {
@@ -316,6 +392,14 @@ body {
 
     .main-header.collapsed .nav-link span {
         display: inline;
+    }
+
+    .main-header.collapsed .version-text {
+        display: inline;
+    }
+
+    .main-header.collapsed .version-indicator:not(.update-available) {
+        display: inline-flex;
     }
 
     .mobile-topbar .mobile-menu-btn {
