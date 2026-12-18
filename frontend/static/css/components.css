@@ -44,9 +44,38 @@
     border-left-color: var(--accent-color);
 }
 
-.toast-message {
+.toast-body {
     flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.toast-message {
     word-break: break-word;
+}
+
+.toast-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.toast-action,
+button.toast-action {
+    background: transparent;
+    color: inherit;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    padding: 3px 10px;
+    font-size: 0.85em;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.toast-action:hover {
+    opacity: 0.8;
 }
 
 .toast-close-btn {

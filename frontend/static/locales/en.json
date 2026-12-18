@@ -198,7 +198,20 @@
         "weather_missing": "Fetch Missing Temperatures",
         "weather_force": "Re-Fetch All Temperatures",
         "weather_force_confirm": "Re-fetch the outdoor temperature for ALL trips? This may take a while and consume API quota.",
-        "weather_pending": "trips without outdoor temperature."
+        "weather_pending": "trips without outdoor temperature.",
+        "updates": "Updates",
+        "updates_desc": "Checks GitHub for a newer version of this dashboard. Only the public repository is queried; no personal or vehicle data is sent.",
+        "update_check_enabled": "Check for updates on GitHub",
+        "update_notify_on": "Notify me about",
+        "update_notify_commits": "Every new commit",
+        "update_notify_releases": "New releases only",
+        "update_installed": "Installed",
+        "update_latest": "Latest",
+        "update_status": "Status",
+        "update_last_checked": "Last checked",
+        "save_updates": "Save Update Settings",
+        "update_check_now": "Check Now",
+        "update_dismiss": "Dismiss Notification"
     },
     "trips": {
         "title": "Trip History",
@@ -486,5 +499,26 @@
         "apply": "Apply",
         "cancel": "Cancel",
         "invalid_range": "Please choose both a start and an end date."
+    },
+    "update": {
+        "available_short": "Update available",
+        "release_available": "Version {version} is available.",
+        "commits_available_one": "1 new commit is available on GitHub.",
+        "commits_available_other": "{count} new commits are available on GitHub.",
+        "how_to": "To update, run git pull and rebuild the container.",
+        "view_changes": "View changes",
+        "view_release": "View release",
+        "dismiss": "Dismiss",
+        "release_label": "Release {version}",
+        "no_release": "No release published",
+        "status_checking": "Checking…",
+        "status_never": "Not checked yet.",
+        "status_disabled": "Automatic update checks are disabled.",
+        "status_up_to_date": "You are running the latest version.",
+        "status_ahead": "Your build is ahead of GitHub (development build).",
+        "status_local": "Local build: this commit is not on GitHub.",
+        "status_commits_only": "{count} newer commits on GitHub, but no new release yet.",
+        "status_dismissed": "(dismissed)",
+        "status_error": "Last check had problems: {error}"
     }
 }

@@ -65,3 +65,10 @@ toyota_api:
   min_app_version: "2.26.1"
   app_version: ""
   extra_headers: {}
+update_check:
+  enabled: true
+  interval_hours: 24
+  repository: stone17/myvehicle-dashboard-for-toyota
+  branch: main
+  notify_on: commits
+  dismissed: ""

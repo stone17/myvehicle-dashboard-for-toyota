@@ -50,6 +50,7 @@ class SettingsPage {
 
         this.geocoderTester = new window.GeocoderTester();
         this.weatherSettings = new window.WeatherSettingsPanel();
+        this.updateSettings = new window.UpdateSettingsPanel();
     }
 
     async init() {
@@ -57,6 +58,7 @@ class SettingsPage {
         this.populateCheckboxes(this.mqttSensorSelection, MQTT_SENSORS, 'mqtt-sensor');
         this.bindEvents();
         this.weatherSettings.bind();
+        this.updateSettings.bind();
         try {
             this.geocoderTester.init();
         } catch (err) {
@@ -244,6 +246,7 @@ class SettingsPage {
             }
 
             this.weatherSettings.load(config.weather || {});
+            this.updateSettings.load(config.update_check || {});
 
             const mqtt = config.mqtt || {};
             setCheck('mqtt-enabled', mqtt.enabled || false);
