@@ -193,6 +193,25 @@
     cursor: pointer;
 }
 
+/* Keeps a long press free for dragging columns instead of selecting the header text. */
+#trip-table-header-row th {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+#trip-table-header-row th.sortable-chosen {
+    background-color: var(--nav-hover);
+}
+
+.trips-list-container .sort-indicator {
+    opacity: 0.4;
+}
+
+.trips-list-container .sort-indicator.active {
+    opacity: 1;
+}
+
 .trips-list-container th.sortable:hover {
     background-color: var(--nav-hover);
 }

@@ -162,3 +162,34 @@ def test_trips_template_and_table_support_outside_temperature():
     assert 'colspan="28"' in table_js
     assert "cb.defaultChecked" in table_js
     assert table_js.count('data-column="outside-temp"') == 2
+
+
+def test_trips_table_header_taps_sort_instead_of_dragging():
+    """On touch screens dragging needs a hold, so a slightly moving tap still sorts."""
+    import json
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    node_bin = shutil.which("node")
+    if not node_bin:
+        pytest.skip("node not installed")
+    table_js = Path(__file__).resolve().parent.parent / "frontend" / "static" / "js" / "tripsTable.js"
+    script = f"""
+    const header = {{ addEventListener() {{}}, querySelectorAll: () => [], querySelector: () => null }};
+    let options = null;
+    global.window = {{}};
+    global.localStorage = {{ getItem: () => null }};
+    global.document = {{ getElementById: (id) => (id === 'trip-table-header-row' ? header : null) }};
+    global.Sortable = class {{ constructor(el, opts) {{ options = opts; }} }};
+    require({json.dumps(str(table_js))});
+    const table = new window.TripsTableController();
+    table.init();
+    console.log(JSON.stringify(options));
+    """
+    proc = subprocess.run([node_bin, "-e", script], capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr
+    options = json.loads(proc.stdout)
+    assert options["delay"] >= 200
+    assert options["delayOnTouchOnly"] is True
+    assert options["touchStartThreshold"] >= 5
