@@ -47,9 +47,10 @@ def _mqtt_config(**sensors):
     }
 
 
-def _publish(handler, sensors, unit_system="metric", override=False):
+def _publish(handler, sensors, unit_system="metric", override=False, confirmed=True, enabled=True):
     client = MagicMock()
-    config = _mqtt_config(**sensors)
+    client.publish.return_value.is_published.return_value = confirmed
+    config = {**_mqtt_config(**sensors), "enabled": enabled}
     with patch.dict(config_manager.settings, {"mqtt": config, "unit_system": unit_system}), patch.object(
         handler, "_get_publisher_client", return_value=client
     ):
@@ -151,59 +152,120 @@ def test_builder_failure_returns_none(test_db_session, caplog):
 # --- New-trip tracker ----------------------------------------------------------------------
 
 
+def _announce(tracker, vin=VIN, confirm=lambda message: True):
+    """Runs the tracker and returns the ids of the trips whose events were confirmed."""
+    confirmed = []
+
+    def send(message):
+        ok = confirm(message)
+        if ok:
+            confirmed.append(message["trip_id"])
+        return ok
+
+    assert tracker.announce(vin, InsightFormatter("metric"), send) == len(confirmed)
+    return confirmed
+
+
+def _tracker_with_new_trips(state_path, count):
+    """Tracker that already knows trip 1; trips 2..count+1 are new."""
+    _add_trip(1, NOW - datetime.timedelta(days=9))
+    tracker = NewTripTracker(state_path=state_path)
+    assert _announce(tracker) == []
+    for trip_id in range(2, 2 + count):
+        _add_trip(trip_id, NOW - datetime.timedelta(hours=100 - trip_id))
+    return tracker
+
+
 def test_tracker_first_run_only_records_newest_trip(test_db_session, tmp_path):
     _add_trip(1, NOW - datetime.timedelta(days=1))
-    tracker = NewTripTracker(state_path=tmp_path / "state.json")
 
-    assert tracker.collect(VIN) == []
+    assert _announce(NewTripTracker(state_path=tmp_path / "state.json")) == []
     saved = json.loads((tmp_path / "state.json").read_text(encoding="utf-8"))
     assert saved["announced_trip_start"][VIN] == (NOW - datetime.timedelta(days=1)).isoformat()
 
 
 def test_tracker_announces_each_new_trip_once_across_restarts(test_db_session, tmp_path):
     state_path = tmp_path / "state.json"
-    _add_trip(1, NOW - datetime.timedelta(days=1))
-    NewTripTracker(state_path=state_path).collect(VIN)
-
-    _add_trip(2, NOW - datetime.timedelta(hours=5))
-    _add_trip(3, NOW - datetime.timedelta(hours=1))
+    _tracker_with_new_trips(state_path, 2)
     tracker = NewTripTracker(state_path=state_path)
 
-    assert [trip["id"] for trip in tracker.collect(VIN)] == [2, 3]
-    assert tracker.collect(VIN) == []
-    assert NewTripTracker(state_path=state_path).collect(VIN) == []
+    assert _announce(tracker) == [2, 3]
+    assert _announce(tracker) == []
+    assert _announce(NewTripTracker(state_path=state_path)) == []
 
 
-def test_tracker_caps_announcements(test_db_session, tmp_path):
+def test_tracker_announces_backlog_in_batches_without_losing_trips(test_db_session, tmp_path):
+    tracker = _tracker_with_new_trips(tmp_path / "state.json", MAX_EVENTS_PER_PUBLISH + 3)
+
+    assert _announce(tracker) == list(range(2, 2 + MAX_EVENTS_PER_PUBLISH))
+    assert _announce(tracker) == list(range(2 + MAX_EVENTS_PER_PUBLISH, 5 + MAX_EVENTS_PER_PUBLISH))
+    assert _announce(tracker) == []
+
+
+def test_tracker_retries_from_the_first_unconfirmed_trip(test_db_session, tmp_path):
     state_path = tmp_path / "state.json"
-    _add_trip(1, NOW - datetime.timedelta(days=5))
-    NewTripTracker(state_path=state_path).collect(VIN)
-    for trip_id in range(2, 2 + MAX_EVENTS_PER_PUBLISH + 3):
-        _add_trip(trip_id, NOW - datetime.timedelta(hours=100 - trip_id))
+    tracker = _tracker_with_new_trips(state_path, 3)
+    attempts = []
 
-    trips = NewTripTracker(state_path=state_path).collect(VIN)
+    def fail_on_trip_3(message):
+        attempts.append(message["trip_id"])
+        return message["trip_id"] != 3
 
-    assert len(trips) == MAX_EVENTS_PER_PUBLISH
-    assert trips[-1]["id"] == 1 + MAX_EVENTS_PER_PUBLISH + 3
+    assert _announce(tracker, confirm=fail_on_trip_3) == [2]
+    assert attempts == [2, 3]  # Stops at the failure, so the order is kept.
+    assert _announce(NewTripTracker(state_path=state_path)) == [3, 4]
+
+
+def test_tracker_keeps_trips_when_sending_raises(test_db_session, tmp_path, caplog):
+    tracker = _tracker_with_new_trips(tmp_path / "state.json", 2)
+
+    def broken(message):
+        raise OSError("socket closed")
+
+    assert _announce(tracker, confirm=broken) == []
+    assert "Failed to announce new trips" in caplog.text
+    assert _announce(tracker) == [2, 3]
+
+
+@pytest.mark.parametrize("failure", [{"return_value": None}, {"side_effect": ValueError("bad trip")}])
+def test_tracker_skips_unusable_trip_without_blocking_later_ones(test_db_session, tmp_path, caplog, failure):
+    tracker = _tracker_with_new_trips(tmp_path / "state.json", 1)
+    with patch.object(tracker.builder, "trip_record", **failure):
+        assert _announce(tracker) == []
+    assert "Skipping the event for trip 2" in caplog.text
+
+    _add_trip(3, NOW - datetime.timedelta(hours=1))
+    assert _announce(tracker) == [3]
+
+
+def test_tracker_skip_pending(test_db_session, tmp_path):
+    tracker = _tracker_with_new_trips(tmp_path / "state.json", 2)
+    tracker.skip_pending(VIN)
+    _add_trip(9, NOW - datetime.timedelta(hours=1))
+    assert _announce(tracker) == [9]
+
+
+def test_tracker_skip_pending_ignores_unknown_vin(test_db_session, tmp_path):
+    _add_trip(1, NOW - datetime.timedelta(days=1))
+    NewTripTracker(state_path=tmp_path / "state.json").skip_pending(VIN)
+    assert not (tmp_path / "state.json").exists()
 
 
 def test_tracker_without_trips_and_with_corrupt_state(test_db_session, tmp_path, caplog):
     state_path = tmp_path / "state.json"
     state_path.write_text("{not json", encoding="utf-8")
-    tracker = NewTripTracker(state_path=state_path)
 
-    assert tracker.collect(VIN) == []
+    assert _announce(NewTripTracker(state_path=state_path)) == []
     assert "Ignoring unreadable MQTT state file" in caplog.text
 
 
 def test_tracker_keeps_vins_apart(test_db_session, tmp_path):
-    state_path = tmp_path / "state.json"
     _add_trip(1, NOW - datetime.timedelta(days=1), vin="OTHER")
-    tracker = NewTripTracker(state_path=state_path)
-    tracker.collect("OTHER")
+    tracker = NewTripTracker(state_path=tmp_path / "state.json")
+    _announce(tracker, vin="OTHER")
 
     _add_trip(2, NOW - datetime.timedelta(hours=1))
-    assert tracker.collect(VIN) == []  # First run for this VIN: nothing announced yet.
+    assert _announce(tracker) == []  # First run for this VIN: nothing announced yet.
 
 
 # --- Publishing ----------------------------------------------------------------------------
@@ -275,8 +337,38 @@ def test_test_publish_does_not_consume_trip_events(test_db_session, test_data_di
     assert len(_messages(_publish(handler, {"trip_event": True}), f"mytoyota/{VIN}/trip_event")) == 1
 
 
-def test_trip_event_disabled_does_not_touch_tracker(test_db_session):
+def test_trip_event_is_retried_after_unconfirmed_publish(test_db_session, test_data_dir):
+    _add_trip(1, NOW - datetime.timedelta(days=1))
     handler = MqttHandler()
-    with patch.object(handler.trip_tracker, "collect") as collect:
+    _publish(handler, {"trip_event": True})
+    _add_trip(2, NOW - datetime.timedelta(hours=1))
+    topic = f"mytoyota/{VIN}/trip_event"
+
+    failed = _messages(_publish(handler, {"trip_event": True}, confirmed=False), topic)
+    retried = _messages(_publish(handler, {"trip_event": True}), topic)
+
+    assert len(failed) == len(retried) == 1
+    assert failed[0].args == retried[0].args
+    assert retried[0].kwargs["qos"] == 1
+    assert _messages(_publish(handler, {"trip_event": True}), topic) == []
+
+
+@pytest.mark.parametrize("off", [{"sensors": {"odometer": True}}, {"sensors": {"trip_event": True}, "enabled": False}])
+def test_trips_recorded_while_events_are_off_are_not_announced_later(test_db_session, test_data_dir, off):
+    _add_trip(1, NOW - datetime.timedelta(days=2))
+    handler = MqttHandler()
+    _publish(handler, {"trip_event": True})
+    _add_trip(2, NOW - datetime.timedelta(days=1))
+    _publish(handler, **off)
+    _add_trip(3, NOW - datetime.timedelta(hours=1))
+
+    events = _messages(_publish(handler, {"trip_event": True}), f"mytoyota/{VIN}/trip_event")
+
+    assert [json.loads(event.args[1])["trip_id"] for event in events] == [3]
+
+
+def test_trip_event_disabled_announces_nothing(test_db_session):
+    handler = MqttHandler()
+    with patch.object(handler.trip_tracker, "announce") as announce:
         _publish(handler, {"odometer": True})
-    collect.assert_not_called()
+    announce.assert_not_called()

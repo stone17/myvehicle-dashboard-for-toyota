@@ -9,7 +9,7 @@ from paho.mqtt import client as mqtt_client
 
 from .config import config_manager
 from .mileage import MileageService
-from .mqtt_insights import NEW_TRIP_EVENT_TYPE, InsightBuilder, InsightFormatter, NewTripTracker
+from .mqtt_insights import InsightBuilder, InsightFormatter, NewTripTracker
 from .mqtt_sensors import SENSOR_DEFINITIONS
 
 _LOGGER = logging.getLogger(__name__)
@@ -373,21 +373,26 @@ class MqttHandler:
         insights = InsightBuilder(config_mgr=config_manager).build(vehicle_data.get("vin"))
         return {**vehicle_data, "insights": insights} if insights else vehicle_data
 
-    def _publish_trip_events(self, client: mqtt_client.Client, vehicle_data: dict) -> List[mqtt_client.MQTTMessageInfo]:
-        """Announces each trip recorded since the last publish on the event topic (not retained)."""
+    @staticmethod
+    def _trip_events_enabled(mqtt_config: dict) -> bool:
+        return bool(mqtt_config.get("enabled") and mqtt_config.get("enabled_sensors", {}).get("trip_event", False))
+
+    def _publish_trip_events(self, client: mqtt_client.Client, vehicle_data: dict) -> None:
+        """Announces newly recorded trips on the event topic (not retained, acknowledged by the broker)."""
         vin = vehicle_data.get("vin")
         current_mqtt_config = config_manager.settings.get("mqtt", {})
-        if not vin or not current_mqtt_config.get("enabled_sensors", {}).get("trip_event", False):
-            return []
+        if not vin or not self._trip_events_enabled(current_mqtt_config):
+            return
         topic = f"{current_mqtt_config.get('base_topic', 'vehicle/{vin}').format(vin=vin)}/trip_event"
         formatter = InsightFormatter(config_manager.settings.get("unit_system", "metric"))
-        handles: List[mqtt_client.MQTTMessageInfo] = []
-        for trip in self.trip_tracker.collect(vin):
-            message = {"event_type": NEW_TRIP_EVENT_TYPE, **formatter.trip(trip)}
-            handles.append(client.publish(topic, json.dumps(message), retain=False))
-        if handles:
-            _LOGGER.info(f"Published {len(handles)} new-trip event(s) for VIN {vin}.")
-        return handles
+
+        def send(message: Dict[str, Any]) -> bool:
+            # QoS 1: only a broker acknowledgement counts as sent.
+            return self._wait_for_handle(client.publish(topic, json.dumps(message), qos=1, retain=False))
+
+        sent = self.trip_tracker.announce(vin, formatter, send)
+        if sent:
+            _LOGGER.info(f"Published {sent} new-trip event(s) for VIN {vin}.")
 
     @classmethod
     def _with_service_forecast(cls, vehicle_data: dict, enabled_sensors: dict) -> dict:
@@ -399,17 +404,23 @@ class MqttHandler:
         return {**vehicle_data, "service_forecast": forecast} if forecast else vehicle_data
 
     @staticmethod
-    def _wait_for_handles(handles: List[mqtt_client.MQTTMessageInfo], timeout: float = 5.0) -> None:
+    def _wait_for_handle(info: mqtt_client.MQTTMessageInfo, timeout: float = 5.0) -> bool:
+        """Blocks until a queued message is published (or times out); returns whether it was."""
+        try:
+            info.wait_for_publish(timeout=timeout)
+            if info.is_published():
+                return True
+            _LOGGER.warning(f"MQTT message mid={info.mid} not confirmed within {timeout}s.")
+        except (ValueError, RuntimeError) as e:
+            _LOGGER.error(f"MQTT message mid={getattr(info, 'mid', '?')} failed to publish: {e}")
+        return False
+
+    @classmethod
+    def _wait_for_handles(cls, handles: List[mqtt_client.MQTTMessageInfo], timeout: float = 5.0) -> None:
         """Blocks until every queued message is handed to the broker (or times out)."""
         for info in handles:
-            if info is None:
-                continue
-            try:
-                info.wait_for_publish(timeout=timeout)
-                if not info.is_published():
-                    _LOGGER.warning(f"MQTT message mid={info.mid} not confirmed within {timeout}s.")
-            except (ValueError, RuntimeError) as e:
-                _LOGGER.error(f"MQTT message mid={getattr(info, 'mid', '?')} failed to publish: {e}")
+            if info is not None:
+                cls._wait_for_handle(info, timeout)
 
     def publish(
         self,
@@ -418,6 +429,10 @@ class MqttHandler:
         override_config: Optional[dict] = None,
     ) -> None:
         """Connects to the MQTT broker, publishes telemetry (and optional autodiscovery), and disconnects."""
+        vin = vehicle_data.get("vin")
+        if override_config is None and vin and not self._trip_events_enabled(config_manager.settings.get("mqtt", {})):
+            self.trip_tracker.skip_pending(vin)
+
         client = self._get_publisher_client(override_config)
         if not client:
             if override_config is not None:
@@ -436,10 +451,10 @@ class MqttHandler:
             if autodiscovery:
                 handles.extend(self._publish_autodiscovery_configs(client, vehicle_data, override_config))
             handles.extend(self._publish_vehicle_data(client, vehicle_data, override_config))
+            self._wait_for_handles(handles)
             if override_config is None:
                 # Test publishes from the settings page must not use up the new-trip announcements.
-                handles.extend(self._publish_trip_events(client, vehicle_data))
-            self._wait_for_handles(handles)
+                self._publish_trip_events(client, vehicle_data)
         finally:
             client.disconnect()
             client.loop_stop()

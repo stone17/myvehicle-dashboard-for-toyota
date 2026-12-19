@@ -224,7 +224,7 @@ The dashboard announces its entities through MQTT auto-discovery, so they appear
 | New Trip Event | event | Fires once for every newly recorded trip, with the same details as *Last Trip* (Home Assistant only) |
 | Poll Now Button | button | Fetches fresh data from Toyota immediately |
 
-Units follow the dashboard's unit system; the attributes also list the units used. New trips are only known after a poll, so the event fires when the trip is fetched, not the moment the car stops. After an outage, at most the 10 latest new trips are announced.
+Units follow the dashboard's unit system; the attributes also list the units used. New trips are only known after a poll, so the event fires when the trip is fetched, not the moment the car stops. Each event is retried on later polls until the broker confirms it, so it is not lost if the broker drops out; in rare cases the same trip can be announced twice (the `trip_id` attribute stays the same). After an outage, at most 10 trips are announced per poll, oldest first. Trips recorded while the event is switched off are not announced later.
 
 **Home Assistant extras** (MQTT settings, off by default) add state and device classes to the sensors, which gives you long-term statistics and unit conversion in Home Assistant, and an online/offline status (`<base_prefix>/status`, using an MQTT last will) so the entities show as unavailable while the dashboard is down. Leave it off if you use Domoticz: Domoticz may give existing devices a different type when these fields appear. Without the extras, the existing entities are published exactly as before.
 

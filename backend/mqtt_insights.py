@@ -11,7 +11,7 @@ import json
 import logging
 import threading
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from sqlalchemy.orm import defer
 
@@ -172,16 +172,17 @@ class InsightBuilder:
 
 
 class NewTripTracker:
-    """Finds trips recorded since the last publish, so each one is announced once as an event.
+    """Announces each newly recorded trip as an event, retrying until the broker confirms it.
 
     The newest announced trip start is stored per VIN in data/mqtt_state.json, so a restart does not
-    announce old trips again. The first run for a VIN only records the current newest trip.
+    announce old trips again. An event can repeat if its confirmation gets lost. The first run for a VIN
+    only records the current newest trip.
     """
 
     def __init__(self, builder: Optional[InsightBuilder] = None, state_path: Optional[Path] = None):
         self.builder = builder or InsightBuilder()
         self._state_path_override = Path(state_path) if state_path else None
-        self._lock = threading.Lock()  # Scheduled polls and MQTT-triggered polls may overlap.
+        self._lock = threading.Lock()  # Held while sending: scheduled and MQTT-triggered polls may overlap.
 
     @property
     def state_path(self) -> Path:
@@ -204,33 +205,75 @@ class NewTripTracker:
         except Exception as e:
             _LOGGER.error(f"Failed to write MQTT state to {self.state_path}: {e}", exc_info=True)
 
-    def collect(self, vin: str) -> List[Dict[str, Any]]:
-        """Returns records of trips not announced yet (oldest first, at most MAX_EVENTS_PER_PUBLISH)."""
+    def _message(self, trip: database.Trip, formatter: InsightFormatter) -> Optional[Dict[str, Any]]:
+        """Event message of a trip; None (logged) if it cannot be built, so it never blocks later trips."""
+        try:
+            record = self.builder.trip_record(trip)
+            if record is not None:
+                return {"event_type": NEW_TRIP_EVENT_TYPE, "trip_id": trip.id, **formatter.trip(record)}
+            _LOGGER.warning(f"Skipping the event for trip {trip.id}: it has no usable data.")
+        except Exception as e:
+            _LOGGER.error(f"Skipping the event for trip {trip.id}: {e}", exc_info=True)
+        return None
+
+    def announce(self, vin: str, formatter: InsightFormatter, send: Callable[[Dict[str, Any]], bool]) -> int:
+        """Sends an event for each trip not announced yet and returns how many were sent.
+
+        Trips go out oldest first, at most MAX_EVENTS_PER_PUBLISH per call; the rest follow on the next
+        call. 'send' returns whether the broker confirmed the message. The stored position moves only
+        past confirmed trips, and sending stops at the first failure, so that trip is retried next time.
+        """
+        sent = 0
         with self._lock:
-            state = self._load()
-            announced = state["announced_trip_start"]
             db = database.SessionLocal()
             try:
+                state = self._load()
+                announced = state["announced_trip_start"]
                 last_iso = announced.get(vin)
                 if not last_iso:
                     newest = self.builder.newest_start(db, vin)
                     if newest is not None:
                         announced[vin] = newest.isoformat()
                         self._save(state)
-                    return []
+                    return 0
                 trips = self.builder.trips_after(db, vin, datetime.datetime.fromisoformat(last_iso))
-                if not trips:
-                    return []
-                announced[vin] = trips[-1].start_timestamp.isoformat()
-                self._save(state)
                 if len(trips) > MAX_EVENTS_PER_PUBLISH:
                     _LOGGER.info(
-                        f"{len(trips)} new trips for VIN {vin}; announcing only the latest {MAX_EVENTS_PER_PUBLISH}."
+                        f"{len(trips)} new trips for VIN {vin}; announcing the oldest {MAX_EVENTS_PER_PUBLISH} now."
                     )
-                records = [self.builder.trip_record(trip) for trip in trips[-MAX_EVENTS_PER_PUBLISH:]]
-                return [record for record in records if record is not None]
+                for trip in trips[:MAX_EVENTS_PER_PUBLISH]:
+                    message = self._message(trip, formatter)
+                    if message is not None:
+                        if not send(message):
+                            _LOGGER.warning(f"New-trip event for trip {trip.id} not confirmed; retrying next time.")
+                            break
+                        sent += 1
+                    announced[vin] = trip.start_timestamp.isoformat()
+                    self._save(state)
             except Exception as e:
-                _LOGGER.error(f"Failed to look up new trips for VIN {vin}: {e}", exc_info=True)
-                return []
+                _LOGGER.error(f"Failed to announce new trips for VIN {vin}: {e}", exc_info=True)
+            finally:
+                db.close()
+        return sent
+
+    def skip_pending(self, vin: str) -> None:
+        """Moves the position past all known trips without announcing them.
+
+        Used while trip events are switched off, so switching them on again does not announce old trips.
+        Does nothing for a VIN that never had trip events enabled.
+        """
+        with self._lock:
+            state = self._load()
+            announced = state["announced_trip_start"]
+            if not announced.get(vin):
+                return
+            db = database.SessionLocal()
+            try:
+                newest = self.builder.newest_start(db, vin)
+                if newest is not None and newest > datetime.datetime.fromisoformat(announced[vin]):
+                    announced[vin] = newest.isoformat()
+                    self._save(state)
+            except Exception as e:
+                _LOGGER.error(f"Failed to skip new trips for VIN {vin}: {e}", exc_info=True)
             finally:
                 db.close()
