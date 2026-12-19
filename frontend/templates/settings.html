@@ -49,10 +49,10 @@
 
         <section class="settings-section" id="update-settings-section">
             <h2 data-i18n="settings.updates">Updates</h2>
-            <p data-i18n="settings.updates_desc">Checks GitHub for a newer version of this dashboard. Only the public repository is queried; no personal or vehicle data is sent.</p>
+            <p data-i18n="settings.updates_desc">Checks GitHub for a newer version of this dashboard and PyPI for a newer pytoyoda library. Only public repository and package data is queried; no personal or vehicle data is sent.</p>
             <form id="update-settings-form">
                 <div class="form-group">
-                    <label><input type="checkbox" id="update-check-enabled" name="enabled"> <span data-i18n="settings.update_check_enabled">Check for updates on GitHub</span></label>
+                    <label><input type="checkbox" id="update-check-enabled" name="enabled"> <span data-i18n="settings.update_check_enabled">Check for dashboard and pytoyoda updates</span></label>
                 </div>
                 <div class="form-group">
                     <label for="update-notify-on" data-i18n="settings.update_notify_on">Notify me about</label>
@@ -64,6 +64,8 @@
                 <dl class="update-info">
                     <dt data-i18n="settings.update_installed">Installed</dt>
                     <dd id="update-installed">-</dd>
+                    <dt data-i18n="settings.update_pytoyoda">pytoyoda</dt>
+                    <dd id="update-pytoyoda">-</dd>
                     <dt data-i18n="settings.update_latest">Latest</dt>
                     <dd id="update-latest">-</dd>
                     <dt data-i18n="settings.update_status">Status</dt>

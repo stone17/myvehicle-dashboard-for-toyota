@@ -6,23 +6,26 @@ import httpx
 import pytest
 
 from backend.config import config_manager
-from backend.update_checker import GITHUB_API_URL, UpdateChecker, update_checker
+from backend.update_checker import GITHUB_API_URL, PYPI_API_URL, UpdateChecker, update_checker
 from backend.version import __version__
 
 REPO = "owner/repo"
 LOCAL_SHA = "1" * 40
 REMOTE_SHA = "2" * 40
 NEWER_SHA = "3" * 40
+PYTOYODA_INSTALLED = "7.0.3"
+PYPI_PATH = "/pypi/pytoyoda/json"
 
 
 class FakeBuildInfo:
-    def __init__(self, commit=LOCAL_SHA, version=__version__, branch="main"):
+    def __init__(self, commit=LOCAL_SHA, version=__version__, branch="main", pytoyoda=PYTOYODA_INSTALLED):
         self.info = {
             "version": version,
             "commit": commit,
             "short_commit": commit[:7] if commit else None,
             "branch": branch,
             "source": "git" if commit else None,
+            "pytoyoda_version": pytoyoda,
         }
 
     def get(self):
@@ -30,11 +33,18 @@ class FakeBuildInfo:
 
 
 class FakeGitHub:
-    """Scriptable GitHub API: routes map an API path to (status, json, headers)."""
+    """Scriptable GitHub and PyPI APIs: routes map an API path to (status, json, headers).
+
+    PyPI reports the installed pytoyoda as latest by default, so it only matters where a test says so.
+    """
 
     def __init__(self):
         self.routes = {}
         self.requests = []
+        self.pypi(PYTOYODA_INSTALLED)
+
+    def pypi(self, version, status=200):
+        self.set(PYPI_PATH, status=status, body={"info": {"version": version}})
 
     def set(self, path, status=200, body=None, headers=None):
         self.routes[path] = (status, body, headers or {})
@@ -92,6 +102,9 @@ class FakeGitHub:
 
     def paths(self):
         return [r.url.raw_path.decode().split("?")[0] for r in self.requests]
+
+    def github_requests(self):
+        return [r for r in self.requests if r.url.host == "api.github.com"]
 
 
 @pytest.fixture
@@ -301,6 +314,156 @@ async def test_rate_limit_is_reported_without_crashing(make_checker, github):
     assert not status["update_available"]
 
 
+# --- pytoyoda (PyPI) detection ----------------------------------------------------------------
+
+
+async def test_newer_pytoyoda_is_reported_when_app_is_current(make_checker, github):
+    github.commit(LOCAL_SHA)
+    github.no_release()
+    github.pypi("7.1.0")
+
+    status = await make_checker().check_now()
+
+    assert status["pytoyoda"] == {
+        "installed": PYTOYODA_INSTALLED,
+        "latest": "7.1.0",
+        "url": "https://pypi.org/project/pytoyoda/7.1.0/",
+        "is_newer": True,
+    }
+    assert status["update_available"] and status["notify"]
+    assert status["update_kind"] == "pytoyoda"
+    assert status["update_key"] == "pytoyoda-7.1.0"
+    assert status["update_url"] == "https://pypi.org/project/pytoyoda/7.1.0/"
+
+
+async def test_current_pytoyoda_is_not_an_update(make_checker, github):
+    github.commit(LOCAL_SHA)
+    github.no_release()
+
+    status = await make_checker().check_now()
+
+    assert status["pytoyoda"]["latest"] == PYTOYODA_INSTALLED
+    assert not status["pytoyoda"]["is_newer"]
+    assert not status["update_available"]
+    assert not status["errors"]
+
+
+async def test_app_update_takes_precedence_over_pytoyoda(make_checker, github):
+    github.commit(REMOTE_SHA)
+    github.compare(LOCAL_SHA, REMOTE_SHA, ahead_by=2)
+    github.no_release()
+    github.pypi("7.1.0")
+
+    status = await make_checker().check_now()
+
+    assert status["update_kind"] == "commits" and status["update_key"] == REMOTE_SHA
+    assert status["pytoyoda"]["is_newer"]
+
+
+async def test_pytoyoda_prerelease_on_pypi_is_ignored(make_checker, github):
+    github.commit(LOCAL_SHA)
+    github.no_release()
+    github.pypi("8.0.0b1")
+
+    status = await make_checker().check_now()
+
+    assert status["pytoyoda"]["latest"] is None
+    assert not status["update_available"]
+
+
+async def test_rebuilt_container_with_new_pytoyoda_clears_update(make_checker, github, tmp_path):
+    github.commit(LOCAL_SHA)
+    github.no_release()
+    github.pypi("7.1.0")
+    state_path = tmp_path / "state.json"
+    assert (await make_checker(state_path=state_path).check_now())["update_kind"] == "pytoyoda"
+
+    # Same app build, but the rebuild installed the newer pytoyoda: the stored result stays valid.
+    rebuilt = make_checker(build=FakeBuildInfo(pytoyoda="7.1.0"), state_path=state_path)
+    status = rebuilt.get_status()
+
+    assert status["last_checked"] is not None
+    assert status["pytoyoda"]["installed"] == "7.1.0" and not status["pytoyoda"]["is_newer"]
+    assert not status["update_available"]
+
+
+async def test_unknown_installed_pytoyoda_never_notifies(make_checker, github):
+    github.commit(LOCAL_SHA)
+    github.no_release()
+    github.pypi("7.1.0")
+
+    status = await make_checker(build=FakeBuildInfo(pytoyoda=None)).check_now()
+
+    assert status["pytoyoda"]["installed"] is None and status["pytoyoda"]["latest"] == "7.1.0"
+    assert not status["update_available"]
+
+
+@pytest.mark.parametrize(
+    "http_status, body, expected",
+    [
+        (404, {"message": "Not Found"}, "Package 'pytoyoda' was not found on PyPI."),
+        (503, {}, "PyPI returned HTTP 503 for pytoyoda"),
+        (200, {"unexpected": True}, "Unexpected PyPI response for pytoyoda"),
+    ],
+)
+async def test_pypi_failures_are_reported(make_checker, github, http_status, body, expected):
+    github.commit(LOCAL_SHA)
+    github.no_release()
+    github.set(PYPI_PATH, status=http_status, body=body)
+
+    status = await make_checker().check_now()
+
+    assert len(status["errors"]) == 1 and expected in status["errors"][0]
+    assert status["pytoyoda"]["latest"] is None
+
+
+async def test_failed_pypi_recheck_keeps_previous_pytoyoda_result(make_checker, github):
+    github.commit(LOCAL_SHA)
+    github.no_release()
+    github.pypi("7.1.0")
+    checker = make_checker()
+    await checker.check_now()
+
+    github.set(PYPI_PATH, status=502, body={})
+    status = await checker.check_now()
+
+    assert status["errors"]
+    assert status["notify"] and status["update_key"] == "pytoyoda-7.1.0"
+
+
+async def test_dismissed_pytoyoda_update_returns_for_newer_release(make_checker, github, update_settings):
+    github.commit(LOCAL_SHA)
+    github.no_release()
+    github.pypi("7.1.0")
+    checker = make_checker()
+    await checker.check_now()
+    update_settings["dismissed"] = "pytoyoda-7.1.0"
+    assert checker.get_status()["dismissed"] and not checker.get_status()["notify"]
+
+    github.pypi("7.2.0")
+    status = await checker.check_now()
+
+    assert status["notify"] and status["update_key"] == "pytoyoda-7.2.0"
+
+
+async def test_github_headers_are_not_sent_to_pypi(make_checker, github):
+    github.commit(LOCAL_SHA)
+    github.no_release()
+
+    await make_checker().check_now()
+
+    pypi_request = next(r for r in github.requests if r.url.host == "pypi.org")
+    github_request = github.github_requests()[0]
+    assert "x-github-api-version" not in pypi_request.headers
+    assert pypi_request.headers["accept"] == "application/json"
+    assert pypi_request.headers["user-agent"].startswith("myvehicle-dashboard/")
+    assert github_request.headers["accept"] == "application/vnd.github+json"
+
+
+def test_pypi_api_url_is_https():
+    assert PYPI_API_URL.startswith("https://")
+
+
 async def test_network_error_is_reported(tmp_path, update_settings):
     def failing(request):
         raise httpx.ConnectError("no route to host", request=request)
@@ -310,8 +473,9 @@ async def test_network_error_is_reported(tmp_path, update_settings):
     )
     status = await checker.check_now()
 
-    assert len(status["errors"]) == 1
+    assert len(status["errors"]) == 2
     assert "Could not reach GitHub (ConnectError)" in status["errors"][0]
+    assert "Could not reach PyPI (ConnectError)" in status["errors"][1]
     assert status["last_checked"] is not None
 
 
@@ -325,11 +489,15 @@ async def test_unexpected_payload_and_server_errors(make_checker, github):
     assert any("HTTP 500" in e and "boom" in e for e in status["errors"])
 
 
-async def test_invalid_repository_makes_no_requests(make_checker, github, update_settings):
+async def test_invalid_repository_makes_no_github_requests(make_checker, github, update_settings):
     update_settings["repository"] = "https://evil.example/x"
+    github.pypi("99.0.0")
     status = await make_checker().check_now()
-    assert "Invalid repository" in status["errors"][0]
-    assert github.requests == []
+    assert status["errors"] == ["Invalid repository 'https://evil.example/x'. Use the form 'owner/name'."]
+    assert github.github_requests() == []
+    # The pytoyoda check does not depend on the GitHub settings.
+    assert github.paths() == [PYPI_PATH]
+    assert status["pytoyoda"]["is_newer"]
 
 
 async def test_etag_cache_reuses_data_on_304(make_checker, github):

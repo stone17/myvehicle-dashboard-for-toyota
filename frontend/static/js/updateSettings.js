@@ -10,6 +10,7 @@
             this.enabledInput = document.getElementById('update-check-enabled');
             this.notifySelect = document.getElementById('update-notify-on');
             this.installedEl = document.getElementById('update-installed');
+            this.pytoyodaEl = document.getElementById('update-pytoyoda');
             this.latestEl = document.getElementById('update-latest');
             this.statusTextEl = document.getElementById('update-status-text');
             this.lastCheckedEl = document.getElementById('update-last-checked');
@@ -45,6 +46,7 @@
             if (!status || !text) return;
 
             this.installedEl.textContent = text.installed(status);
+            this.pytoyodaEl.textContent = text.pytoyoda(status);
             this.latestEl.textContent = status.last_checked ? text.latest(status) : '-';
             this.statusTextEl.textContent = text.summary(status);
             this.lastCheckedEl.textContent = status.last_checked

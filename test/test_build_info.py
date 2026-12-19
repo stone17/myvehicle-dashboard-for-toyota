@@ -1,4 +1,4 @@
-from backend.build_info import BuildInfoProvider, GitMetadataReader
+from backend.build_info import BuildInfoProvider, GitMetadataReader, installed_package_version
 from backend.version import __version__
 
 SHA_A = "a" * 40
@@ -74,13 +74,16 @@ def test_missing_git_and_garbage_are_tolerated(tmp_path):
 
 def test_provider_prefers_environment_override(tmp_path):
     _make_git(tmp_path, "ref: refs/heads/main", loose_refs={"refs/heads/main": SHA_A})
-    info = BuildInfoProvider(tmp_path, environ={"APP_GIT_SHA": SHA_B, "APP_GIT_BRANCH": "release"}).get()
+    info = BuildInfoProvider(
+        tmp_path, environ={"APP_GIT_SHA": SHA_B, "APP_GIT_BRANCH": "release"}, package_version=lambda _name: "7.1.0"
+    ).get()
     assert info == {
         "version": __version__,
         "commit": SHA_B,
         "short_commit": SHA_B[:7],
         "branch": "release",
         "source": "env",
+        "pytoyoda_version": "7.1.0",
     }
 
 
@@ -105,3 +108,27 @@ def test_provider_caches_result(tmp_path):
     assert provider.get()["commit"] == SHA_A
     (git_dir / "refs" / "heads" / "main").write_text(SHA_B, encoding="utf-8")
     assert provider.get()["commit"] == SHA_A
+
+
+def test_provider_reads_pytoyoda_version_once(tmp_path):
+    calls = []
+
+    def package_version(name):
+        calls.append(name)
+        return "7.0.3"
+
+    provider = BuildInfoProvider(tmp_path, environ={}, package_version=package_version)
+    assert provider.get()["pytoyoda_version"] == "7.0.3"
+    assert provider.get()["pytoyoda_version"] == "7.0.3"
+    assert calls == ["pytoyoda"]
+
+
+def test_installed_package_version_reads_real_metadata():
+    from importlib import metadata
+
+    assert installed_package_version("pytoyoda") == metadata.version("pytoyoda")
+
+
+def test_installed_package_version_missing_package_returns_none(caplog):
+    assert installed_package_version("surely-not-an-installed-package-xyz") is None
+    assert "not installed" in caplog.text

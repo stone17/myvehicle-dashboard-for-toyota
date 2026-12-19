@@ -213,6 +213,22 @@ body {
     display: none;
 }
 
+/* Installed pytoyoda version, shown under the app version */
+.version-subtext {
+    max-width: 100%;
+    margin-top: -4px;
+    color: var(--header-text);
+    font-size: 0.7em;
+    opacity: 0.6;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.main-header.collapsed .version-subtext {
+    display: none;
+}
+
 /* Small dot marking the Settings link and the mobile menu button while an update is pending */
 .nav-link.has-update,
 .mobile-menu-btn.has-update {
