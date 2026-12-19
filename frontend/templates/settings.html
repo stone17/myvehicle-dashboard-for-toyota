@@ -183,6 +183,41 @@
             </form>
         </section>
 
+        <section class="settings-section" id="service-settings-section">
+            <h2 data-i18n="settings.service_reminder">Service Reminder</h2>
+            <p data-i18n="settings.service_reminder_desc">Forecasts the next service from the interval, your last service and your driving pace. The forecast is shown on the Statistics page.</p>
+            <form id="service-settings-form">
+                <div class="form-group">
+                    <label for="service-default-interval-km"><span data-i18n="settings.service_interval_km">Service interval distance</span> <span data-service-unit>(km)</span></label>
+                    <input type="number" id="service-default-interval-km" min="1" step="500">
+                </div>
+                <div class="form-group">
+                    <label for="service-default-interval-months" data-i18n="settings.service_interval_months">Service interval in months (0 = no time limit)</label>
+                    <input type="number" id="service-default-interval-months" min="0" max="120" step="1">
+                </div>
+                <div class="form-group">
+                    <label for="service-default-warn-days" data-i18n="settings.service_warn_days">Remind this many days ahead</label>
+                    <input type="number" id="service-default-warn-days" min="0" max="365" step="1">
+                </div>
+                <div class="form-group">
+                    <label for="service-default-warn-km"><span data-i18n="settings.service_warn_km">Remind this distance ahead</span> <span data-service-unit>(km)</span></label>
+                    <input type="number" id="service-default-warn-km" min="0" step="100">
+                </div>
+                <div class="form-group">
+                    <label><input type="checkbox" id="service-default-notify"> <span data-i18n="settings.service_notify">Show a reminder on every page when a service is due soon</span></label>
+                </div>
+                <div class="form-group">
+                    <label for="service-history-categories" data-i18n="settings.service_categories">Service history categories that count as a service</label>
+                    <input type="text" id="service-history-categories" placeholder="MNT">
+                    <p data-i18n="settings.service_categories_desc">Comma separated. The newest matching service history record is used as the last service. Leave empty to accept every record.</p>
+                    <p id="service-categories-found" class="service-categories-found"></p>
+                </div>
+                <p data-i18n="settings.service_vehicle_hint">The last service and vehicle-specific intervals can be set in the Next Service card on the Statistics page; they take precedence over these defaults.</p>
+                <button type="submit" data-i18n="settings.save_service">Save Service Reminder</button>
+                <p id="service-settings-status" class="status-message"></p>
+            </form>
+        </section>
+
         <section class="settings-section">
             <h2 data-i18n="settings.timezone_settings">Timezone Settings</h2>
             <p data-i18n="settings.timezone_desc">Configure the timezone for all displayed dates and times.</p>
@@ -312,5 +347,6 @@
 <script src="/static/js/geocoderTester.js?v={{ cache_buster }}"></script>
 <script src="/static/js/weatherSettings.js?v={{ cache_buster }}"></script>
 <script src="/static/js/updateSettings.js?v={{ cache_buster }}"></script>
+<script src="/static/js/serviceSettings.js?v={{ cache_buster }}"></script>
 <script src="/static/js/settings.js?v={{ cache_buster }}"></script>
 {% endblock %}

@@ -94,3 +94,42 @@ async def test_reverse_geocode_trip_resolves_pending_end_address_only(test_db_se
         assert trip.end_address == "Null Island 0"
     finally:
         db.close()
+
+
+@pytest.mark.asyncio
+async def test_service_history_refresh_is_daily_and_skips_empty_items(test_db_session):
+    import datetime as _dt
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from unittest.mock import patch as _patch
+
+    from backend import database as _db
+    from backend.fetcher import ToyotaFetcherService
+
+    payload = SimpleNamespace(model_dump=lambda mode: {"service_histories": [
+        {"service_history_id": "h1", "service_date": "2026-02-10", "mileage": 30000, "unit": "km",
+         "service_category": "MNT"},
+        None,
+    ]})
+    client = SimpleNamespace(_api=SimpleNamespace(get_service_history=AsyncMock(
+        return_value=SimpleNamespace(payload=payload)
+    )))
+    service = ToyotaFetcherService()
+    assert service._service_history_due("VIN_H")
+
+    histories = await service._download_service_history(client, "VIN_H")
+    assert [h["service_history_id"] for h in histories] == ["h1"]
+    assert not service._service_history_due("VIN_H")
+    db = _db.SessionLocal()
+    try:
+        assert db.query(_db.ServiceHistory).filter_by(vin="VIN_H").count() == 1
+    finally:
+        db.close()
+
+    later = service._service_history_refreshed["VIN_H"] + _dt.timedelta(hours=25)
+    with _patch("backend.fetcher.time_utils.get_naive_utc_now", return_value=later):
+        assert service._service_history_due("VIN_H")
+
+    failing = SimpleNamespace(_api=SimpleNamespace(get_service_history=AsyncMock(side_effect=RuntimeError("boom"))))
+    assert await service._download_service_history(failing, "VIN_X") is None
+    assert service._service_history_due("VIN_X")

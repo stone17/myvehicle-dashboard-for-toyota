@@ -8,6 +8,7 @@ from typing import Any, Callable, Dict, List, Optional
 from paho.mqtt import client as mqtt_client
 
 from .config import config_manager
+from .mileage import MileageService
 from .units import UnitConverter
 
 _LOGGER = logging.getLogger(__name__)
@@ -72,7 +73,48 @@ def _extract_total_ev_distance(vehicle_data: dict, unit_system: str) -> Any:
     return UnitConverter.convert_distance(raw, unit_system, round_digits=0) if raw is not None else None
 
 
-# C-struct-like consolidated registry of MQTT sensor metadata and value extractors
+def _service_forecast(vehicle_data: dict) -> dict:
+    return vehicle_data.get("service_forecast") or {}
+
+
+def _extract_service_distance(vehicle_data: dict, unit_system: str) -> Any:
+    raw = _service_forecast(vehicle_data).get("remaining_km")
+    return UnitConverter.convert_distance(raw, unit_system, round_digits=0) if raw is not None else None
+
+
+def _extract_service_due_date(vehicle_data: dict, _unit_system: str) -> Optional[str]:
+    return _service_forecast(vehicle_data).get("due_date")
+
+
+def _service_attributes(vehicle_data: dict, unit_system: str) -> Dict[str, Any]:
+    """Shared Home Assistant attributes of both service sensors (distances in the display unit)."""
+    forecast = _service_forecast(vehicle_data)
+
+    def distance(key: str) -> Any:
+        raw = forecast.get(key)
+        return UnitConverter.convert_distance(raw, unit_system, round_digits=0) if raw is not None else None
+
+    return {
+        "status": forecast.get("status"),
+        "next_service_odometer": distance("next_due_km"),
+        "remaining_distance": distance("remaining_km"),
+        "due_date": forecast.get("due_date"),
+        "due_reason": forecast.get("due_reason"),
+        "days_until_due": forecast.get("days_until_due"),
+        "projected_date": forecast.get("projected_date"),
+        "projected_earliest": forecast.get("projected_earliest"),
+        "projected_latest": forecast.get("projected_latest"),
+        "projection_method": forecast.get("projection_method"),
+        "time_due_date": forecast.get("time_due_date"),
+        "last_service_odometer": distance("anchor_km"),
+        "last_service_date": forecast.get("anchor_date"),
+        "last_service_source": forecast.get("anchor_source"),
+    }
+
+
+# C-struct-like consolidated registry of MQTT sensor metadata and value extractors.
+# needs_service_forecast: the forecast is computed from the database before publishing;
+# attributes: extra Home Assistant attributes published next to the value.
 SENSOR_DEFINITIONS: Dict[str, Dict[str, Any]] = {
     "odometer": {
         "component": "sensor",
@@ -170,6 +212,27 @@ SENSOR_DEFINITIONS: Dict[str, Dict[str, Any]] = {
         "icon": "mdi:leaf",
         "value_template": "{{ value_json.value | int }}",
         "extractor": _extract_total_ev_distance,
+    },
+    "service_distance": {
+        "component": "sensor",
+        "name": "Distance to Service",
+        "unit_type": "distance",
+        "icon": "mdi:wrench-clock",
+        "value_template": "{{ value_json.value | int }}",
+        "extractor": _extract_service_distance,
+        "attributes": _service_attributes,
+        "needs_service_forecast": True,
+    },
+    "service_due_date": {
+        "component": "sensor",
+        "name": "Service Due Date",
+        "unit_type": None,
+        "icon": "mdi:calendar-clock",
+        "device_class": "date",
+        "value_template": "{{ value_json.value }}",
+        "extractor": _extract_service_due_date,
+        "attributes": _service_attributes,
+        "needs_service_forecast": True,
     },
 }
 
@@ -400,6 +463,9 @@ class MqttHandler:
                 payload["unit_of_measurement"] = unit_str
             if "device_class" in sensor_meta:
                 payload["device_class"] = sensor_meta["device_class"]
+            if "attributes" in sensor_meta:
+                payload["json_attributes_topic"] = payload["state_topic"]
+                payload["json_attributes_template"] = "{{ value_json.attributes | tojson }}"
 
             handles.append(client.publish(config_topic, json.dumps(payload), retain=True))
         return handles
@@ -423,6 +489,7 @@ class MqttHandler:
             base_topic = current_mqtt_config.get("base_topic", "vehicle/{vin}").format(vin=vin)
             enabled_sensors = current_mqtt_config.get("enabled_sensors", {})
             unit_system = config_manager.settings.get("unit_system", "metric")
+            vehicle_data = self._with_service_forecast(vehicle_data, enabled_sensors)
 
             for sensor_key, sensor_meta in SENSOR_DEFINITIONS.items():
                 if not enabled_sensors.get(sensor_key, False):
@@ -431,10 +498,13 @@ class MqttHandler:
                 extractor: Callable[[dict, str], Any] = sensor_meta["extractor"]
                 value = extractor(vehicle_data, unit_system)
                 if value is not None:
+                    message: Dict[str, Any] = {"value": value}
+                    if "attributes" in sensor_meta:
+                        message["attributes"] = sensor_meta["attributes"](vehicle_data, unit_system)
                     handles.append(
                         client.publish(
                             f"{base_topic}/{sensor_key}",
-                            json.dumps({"value": value}),
+                            json.dumps(message),
                             retain=True,
                         )
                     )
@@ -447,6 +517,18 @@ class MqttHandler:
         except Exception as e:
             _LOGGER.error(f"Error publishing vehicle data to MQTT for VIN {vin}: {e}", exc_info=True)
         return handles
+
+    @staticmethod
+    def _with_service_forecast(vehicle_data: dict, enabled_sensors: dict) -> dict:
+        """Adds the service forecast (from the database) when an enabled sensor needs it."""
+        needed = any(
+            meta.get("needs_service_forecast") and enabled_sensors.get(key, False)
+            for key, meta in SENSOR_DEFINITIONS.items()
+        )
+        if not needed or vehicle_data.get("service_forecast") is not None:
+            return vehicle_data
+        forecast = MileageService(config_mgr=config_manager).forecast_for_vin(vehicle_data.get("vin"))
+        return {**vehicle_data, "service_forecast": forecast} if forecast else vehicle_data
 
     @staticmethod
     def _wait_for_handles(handles: List[mqtt_client.MQTTMessageInfo], timeout: float = 5.0) -> None:

@@ -204,6 +204,7 @@
     }
 
     window.UpdateStatusText = UpdateStatusText;
+    window.waitForTranslations = UpdateNotifier.waitForTranslations;
     document.addEventListener('DOMContentLoaded', () => {
         window.updateNotifier = new UpdateNotifier();
         window.updateNotifier.init();
