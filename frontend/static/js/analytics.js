@@ -49,6 +49,11 @@ document.addEventListener('DOMContentLoaded', () => {
         excludeOutliers: true,
         corrTarget: 'fuel_consumption_l_100km',
         corrExcludeOutliers: true,
+        mileageUnit: 'month',
+        mileageShowBars: true,
+        mileageShow30: false,
+        mileageShow90: true,
+        mileageShow365: true,
     };
 
     const t = (key, fallback, placeholders = {}) => {
@@ -113,6 +118,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 excludeOutliers: document.getElementById('scatter-exclude-outliers'),
                 corrTarget: document.getElementById('correlation-target-metric'),
                 corrExcludeOutliers: document.getElementById('correlation-exclude-outliers'),
+                mileageUnit: document.getElementById('mileage-unit'),
+                mileageShowBars: document.getElementById('mileage-show-bars'),
+                mileageShow30: document.getElementById('mileage-show-30'),
+                mileageShow90: document.getElementById('mileage-show-90'),
+                mileageShow365: document.getElementById('mileage-show-365'),
             };
             // Persisted value controls: state key -> [element, property]
             this.boundControls = {
@@ -134,7 +144,22 @@ document.addEventListener('DOMContentLoaded', () => {
                 excludeOutliers: [this.el.excludeOutliers, 'checked'],
                 corrTarget: [this.el.corrTarget, 'value'],
                 corrExcludeOutliers: [this.el.corrExcludeOutliers, 'checked'],
+                mileageUnit: [this.el.mileageUnit, 'value'],
+                mileageShowBars: [this.el.mileageShowBars, 'checked'],
+                mileageShow30: [this.el.mileageShow30, 'checked'],
+                mileageShow90: [this.el.mileageShow90, 'checked'],
+                mileageShow365: [this.el.mileageShow365, 'checked'],
             };
+            this.mileagePanel = new window.MileagePanel({
+                canvas: document.getElementById('mileage-chart'),
+                unitSelect: this.el.mileageUnit,
+                showBars: this.el.mileageShowBars,
+                rollingToggles: { 30: this.el.mileageShow30, 90: this.el.mileageShow90, 365: this.el.mileageShow365 },
+                footer: document.getElementById('mileage-footer'),
+            });
+            this.serviceCard = new window.ServiceForecastCard(document.getElementById('service-forecast-panel'), {
+                onSaved: (data) => this.applyMileageData(data),
+            });
             this.correlations = new window.CorrelationPanel({
                 engine: this.engine,
                 translate: t,
@@ -344,6 +369,31 @@ document.addEventListener('DOMContentLoaded', () => {
             this.updateFilterBadge();
             this.saveState();
             this.fetchDataset();
+            this.fetchMileage();
+        }
+
+        /** The mileage series is all-time and unfiltered: it is only re-fetched when the vehicle changes. */
+        async fetchMileage() {
+            const vin = this.el.vehicleSelect?.value;
+            if (!vin) return;
+            if (vin === this.mileagePanel.vin) {
+                this.mileagePanel.render(this.timeRange.getRange());
+                return;
+            }
+            try {
+                const data = await this.mileagePanel.load(vin);
+                if (data) this.applyMileageData(data);
+            } catch (err) {
+                console.error('Failed to fetch mileage data:', err);
+                window.showErrorToast?.(`Failed to load distance and service data: ${err.message}`);
+            }
+        }
+
+        applyMileageData(data) {
+            this.mileagePanel.data = data;
+            this.mileagePanel.vin = data.vin;
+            this.mileagePanel.render(this.timeRange.getRange());
+            this.serviceCard.render(data);
         }
 
         // --- Rendering -----------------------------------------------------------
@@ -574,6 +624,8 @@ document.addEventListener('DOMContentLoaded', () => {
             this.renderTrend(defs, flags);
             this.renderBreakdown(defs, flags);
             this.renderScatter(defs, flags);
+            this.mileagePanel.render(this.timeRange.getRange());
+            if (this.mileagePanel.data) this.serviceCard.render(this.mileagePanel.data);
         }
 
         // --- Events --------------------------------------------------------------
@@ -619,6 +671,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
             this.correlations.bind(() => this.saveState());
 
+            [
+                this.el.mileageUnit, this.el.mileageShowBars, this.el.mileageShow30,
+                this.el.mileageShow90, this.el.mileageShow365,
+            ].forEach((ctrl) => {
+                ctrl.addEventListener('change', () => {
+                    this.saveState();
+                    this.mileagePanel.render(this.timeRange.getRange());
+                });
+            });
+            this.serviceCard.bind();
+
             window.addEventListener('i18nUpdated', () => {
                 this.refreshMetricDropdowns();
                 this.updateBasisToggle();
@@ -638,7 +701,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 const vehicles = await window.apiClient.getJson('/api/vehicles');
                 if (!vehicles || vehicles.length === 0) {
                     const noVehMsg = t('dashboard.no_vehicles', 'No vehicles found');
-                    [this.trendChart, this.scatterChart, this.breakdownChart].forEach((c) => c.drawEmptyMessage(noVehMsg));
+                    [this.trendChart, this.scatterChart, this.breakdownChart, this.mileagePanel.chart]
+                        .forEach((c) => c.drawEmptyMessage(noVehMsg));
+                    this.serviceCard.render(null);
                     return;
                 }
 
@@ -654,7 +719,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 await this.loadCountries(this.el.vehicleSelect.value, saved.country);
                 this.updateFilterBadge();
                 if (this.countActiveFilters() > 0) this.toggleFilterStrip(true);
-                await this.fetchDataset();
+                await Promise.all([this.fetchDataset(), this.fetchMileage()]);
             } catch (err) {
                 console.error('Failed to initialize Driving Statistics page:', err);
                 window.showErrorToast?.(`Failed to initialize statistics page: ${err.message}`);

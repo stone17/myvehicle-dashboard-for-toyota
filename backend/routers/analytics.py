@@ -1,16 +1,42 @@
+import datetime
 import logging
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
 from .. import database
 from ..analytics import AnalyticsService
+from ..cache_manager import vehicle_cache
 from ..config import config_manager
+from ..mileage import MileageService
 
 _LOGGER = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
+
+
+class ServicePlanUpdate(BaseModel):
+    """Per-vehicle service reminder overrides; None clears an override (default or service history applies)."""
+
+    interval_km: Optional[float] = Field(None, gt=0, le=200000)
+    interval_months: Optional[int] = Field(None, ge=0, le=120)
+    last_service_km: Optional[float] = Field(None, ge=0, le=5000000)
+    last_service_date: Optional[str] = None
+    warn_days: Optional[int] = Field(None, ge=0, le=365)
+    warn_km: Optional[float] = Field(None, ge=0, le=100000)
+    notify: Optional[bool] = None
+
+    @field_validator("last_service_date")
+    @classmethod
+    def validate_date(cls, value: Optional[str]) -> Optional[str]:
+        if value in (None, ""):
+            return None
+        try:
+            return datetime.date.fromisoformat(value[:10]).isoformat()
+        except ValueError as err:
+            raise ValueError(f"Invalid last_service_date '{value}'. Use YYYY-MM-DD.") from err
 
 
 @router.get("/dataset")
@@ -43,3 +69,44 @@ def get_analytics_dataset(
     except Exception as err:
         _LOGGER.error(f"Unexpected error building analytics dataset for VIN {vin}: {err}", exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to build analytics dataset.")
+
+
+@router.get("/mileage")
+def get_mileage(vin: str, db: Session = Depends(database.get_db)):
+    """Returns the all-time daily distance series, driving pace and the next service forecast."""
+    try:
+        return MileageService(config_mgr=config_manager).build(db, vin)
+    except Exception as err:
+        _LOGGER.error(f"Failed to build mileage data for VIN {vin}: {err}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to build mileage data: {err}")
+
+
+@router.get("/service_forecasts")
+async def get_service_forecasts(db: Session = Depends(database.get_db)):
+    """Returns the service forecast of every vehicle with an odometer reading (used for reminders)."""
+    try:
+        forecasts = MileageService(config_mgr=config_manager).all_forecasts(db)
+    except Exception as err:
+        _LOGGER.error(f"Failed to build service forecasts: {err}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to build service forecasts: {err}")
+    try:
+        aliases = {v.get("vin"): v.get("alias") for v in await vehicle_cache.get_vehicles() if v.get("vin")}
+    except Exception as err:
+        _LOGGER.warning(f"Could not read vehicle aliases for service forecasts: {err}")
+        aliases = {}
+    for forecast in forecasts:
+        forecast["alias"] = aliases.get(forecast["vin"]) or forecast["vin"]
+    return forecasts
+
+
+@router.post("/service_plan/{vin}")
+def update_service_plan(vin: str, update: ServicePlanUpdate, db: Session = Depends(database.get_db)):
+    """Stores the vehicle's service reminder overrides in user_config.yaml and returns the new data."""
+    if vin == "all":
+        raise HTTPException(status_code=400, detail="Select a single vehicle to configure its service plan.")
+    try:
+        config_manager.merge_and_save({"service_reminder": {"vehicles": {vin: update.model_dump()}}})
+    except Exception as err:
+        _LOGGER.error(f"Failed to save service plan for VIN {vin}: {err}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to save service plan: {err}")
+    return get_mileage(vin, db)

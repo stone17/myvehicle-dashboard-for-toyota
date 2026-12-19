@@ -72,3 +72,10 @@ update_check:
   branch: main
   notify_on: commits
   dismissed: ""
+service_reminder:
+  interval_km: 15000
+  interval_months: 12
+  warn_days: 30
+  warn_km: 1000
+  notify: true
+  vehicles: {}
