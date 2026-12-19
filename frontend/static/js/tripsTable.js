@@ -46,6 +46,11 @@
                 if (typeof Sortable !== 'undefined') {
                     new Sortable(this.tableHeaderRow, {
                         animation: 150,
+                        // Touch: drag only after a hold, otherwise a slightly moving tap never sorts.
+                        delay: 300,
+                        delayOnTouchOnly: true,
+                        touchStartThreshold: 10,
+                        fallbackTolerance: 8,
                         onEnd: (event) => {
                             const newOrder = Array.from(event.target.querySelectorAll('th')).map((th) => th.dataset.column);
                             localStorage.setItem(COLUMN_ORDER_KEY, JSON.stringify(newOrder));
@@ -76,13 +81,15 @@
         updateSortIndicators() {
             if (!this.tableHeaderRow) return;
             this.tableHeaderRow.querySelectorAll('th.sortable .sort-indicator').forEach((span) => {
-                span.textContent = '';
+                span.textContent = ' ⇅';
+                span.classList.remove('active');
             });
             const activeHeader = this.tableHeaderRow.querySelector(`th[data-sort="${this.currentSort.by}"]`);
             if (activeHeader) {
                 const indicator = activeHeader.querySelector('.sort-indicator');
                 if (indicator) {
                     indicator.textContent = this.currentSort.direction === 'asc' ? ' ▲' : ' ▼';
+                    indicator.classList.add('active');
                 }
             }
         }
