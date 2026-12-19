@@ -136,6 +136,8 @@
         "mqtt_password": "Mot de passe (optionnel)",
         "base_topic": "Sujet de base (optionnel)",
         "discovery_prefix": "Préfixe de découverte automatique",
+        "mqtt_ha_extras": "Extras Home Assistant",
+        "mqtt_ha_extras_desc": "Ajoute des classes d'état et d'appareil (statistiques à long terme, conversion d'unités) et un statut en ligne/hors ligne à chaque entité. Laissez désactivé si vous utilisez Domoticz : cela peut changer le type des appareils existants.",
         "sensors_to_publish": "Capteurs à publier",
         "save_mqtt": "Enregistrer les paramètres MQTT",
         "test_mqtt": "Envoyer un message de test",

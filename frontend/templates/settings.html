@@ -114,6 +114,10 @@
                     <input type="text" id="mqtt-discovery-prefix" name="discovery_prefix" placeholder="homeassistant">
                     <p>Prefix for Home Assistant or Domoticz MQTT Auto Discovery. Leave as `homeassistant` unless you have a specific reason to change it.</p>
                 </div>
+                <div class="form-group">
+                    <label><input type="checkbox" id="mqtt-ha-extras" name="ha_extras"> <span data-i18n="settings.mqtt_ha_extras">Home Assistant extras</span></label>
+                    <p data-i18n="settings.mqtt_ha_extras_desc">Adds state and device classes (long-term statistics, unit conversion) and an online/offline status to every entity. Leave this off when you use Domoticz: it may change the type of existing devices.</p>
+                </div>
 
                 <fieldset>
                     <legend data-i18n="settings.sensors_to_publish">Sensors to Publish</legend>

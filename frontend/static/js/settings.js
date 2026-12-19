@@ -13,6 +13,13 @@ const MQTT_SENSORS = {
     total_ev_distance: 'Total EV Distance',
     service_distance: 'Distance to Service',
     service_due_date: 'Service Due Date',
+    last_trip: 'Last Trip',
+    distance_30d: 'Distance (30 days)',
+    consumption_30d: 'Fuel Consumption (30 days)',
+    ev_share_30d: 'EV Share (30 days)',
+    location_tracker: 'Location on Map (Home Assistant)',
+    trip_event: 'New Trip Event (Home Assistant)',
+    poll_button: 'Poll Now Button',
 };
 
 class SettingsPage {
@@ -179,6 +186,7 @@ class SettingsPage {
             password: getVal('mqtt-password'),
             base_topic: getVal('mqtt-base-topic'),
             discovery_prefix: getVal('mqtt-discovery-prefix'),
+            ha_extras: getCheck('mqtt-ha-extras'),
             enabled_sensors: enabledSensors,
         };
 
@@ -261,6 +269,7 @@ class SettingsPage {
             setVal('mqtt-password', mqtt.password || '');
             setVal('mqtt-base-topic', mqtt.base_topic || '');
             setVal('mqtt-discovery-prefix', mqtt.discovery_prefix || 'homeassistant');
+            setCheck('mqtt-ha-extras', mqtt.ha_extras === true);
 
             const enabledSensors = mqtt.enabled_sensors || {};
             document.querySelectorAll('#mqtt-sensor-selection input[type="checkbox"]').forEach((cb) => {

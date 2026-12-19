@@ -1,6 +1,21 @@
 # Dashboard for Toyota Vehicles
 
-An independent, self-hosted dashboard for visualizing data from Toyota vehicles, including live status, trip history, and performance statistics.
+An independent, self-hosted dashboard for Toyota vehicles, **made to work with Home Assistant**. It shows live status, trip history, and driving statistics in its own web interface, and publishes the car's data to Home Assistant over MQTT.
+
+## Made for Home Assistant
+
+Basic readings like odometer and fuel level don't tell you much about how the car is used. This dashboard records every trip and passes what it learns on to Home Assistant:
+
+*   **No YAML needed for the entities:** They appear through MQTT auto-discovery, grouped under one device per car. You choose which ones to publish.
+*   **Trip insights as sensors:** The last trip with addresses, consumption, EV share and score, plus distance, consumption and EV share over the last 30 days.
+*   **An event for every new trip:** Use it to trigger automations, for example a notification after a trip with high fuel consumption.
+*   **Your car on the map:** A location tracker that also works with Home Assistant zones.
+*   **Control from Home Assistant:** A button to fetch fresh data, and MQTT commands to change the polling schedule.
+*   **Long-term statistics:** Turn on *Home Assistant extras* in the MQTT settings for statistics, unit conversion and an online/offline status.
+
+You need an MQTT broker and the MQTT integration in Home Assistant. See [Home Assistant via MQTT](#home-assistant-via-mqtt) for all entities and an example automation.
+
+Not using Home Assistant? The dashboard also runs fully on its own, and [Domoticz](#using-mqtt-with-domoticz) is supported too.
 
 ## Features
 
@@ -32,7 +47,7 @@ An independent, self-hosted dashboard for visualizing data from Toyota vehicles,
 ### Integration & Operation
 
 *   **Data Import & Backfill:** Import trip history from a CSV file exported from the Toyota app, or backfill historical data directly from the Toyota API.
-*   **MQTT Integration:** Push live vehicle data to an MQTT broker for integration with home automation systems like Home Assistant and Domoticz. Includes support for Home Assistant MQTT Auto-Discovery.
+*   **MQTT Integration:** Publish vehicle data and trip insights to [Home Assistant](#home-assistant-via-mqtt) through MQTT auto-discovery. Also works with [Domoticz](#using-mqtt-with-domoticz) and other MQTT-based systems.
 *   **Dynamic Control via MQTT:** Trigger data refreshes and control application settings (like polling frequency) via MQTT commands.
 *   **Configurable Polling:** Set the data refresh schedule to a fixed interval or a specific time of day.
 *   **Secure Credential Management:** Securely save your connected services username and password via the web interface. Credentials are encrypted on disk, and API keys are masked in the UI and logs.
@@ -209,6 +224,44 @@ The running version is identified by `__version__` in `backend/version.py` plus 
 Each check compares that commit with the head of the configured branch (this works without any releases) and the latest GitHub release, falling back to the highest version tag, with `__version__` (this covers installs without git metadata).
 
 **Publishing a release (maintainers):** bump `__version__` in `backend/version.py` and push it to `main`. The `Release` workflow then creates the `vX.Y.Z` tag and a GitHub release with generated notes. Versions with a suffix such as `1.0.0-beta1` are published as pre-releases.
+
+## Home Assistant via MQTT
+
+The dashboard announces its entities through MQTT auto-discovery, so they appear in Home Assistant (and Domoticz) automatically. Pick them under **Settings → MQTT Settings → Sensors to Publish**. Besides the basic readings, these show what the car is actually doing, based on the dashboard's trip database:
+
+| Entity | Type | What it shows |
+|---|---|---|
+| Last Trip | sensor | Distance of the most recent trip; attributes: start/end time and address, duration, average and max speed, fuel consumption, EV distance and share, highway share, score, outside temperature |
+| Distance (30 days) | sensor | Distance driven in the last 30 days; attributes: trip count, active days, consumption, EV share, highway share, average speed, score, temperature |
+| Fuel Consumption (30 days) | sensor | Distance-weighted consumption over the last 30 days |
+| EV Share (30 days) | sensor | Share of the distance driven electrically in the last 30 days |
+| Location on Map | device_tracker | The car's last known position on the Home Assistant map and for zone automations (Home Assistant only) |
+| New Trip Event | event | Fires once for every newly recorded trip, with the same details as *Last Trip* (Home Assistant only) |
+| Poll Now Button | button | Fetches fresh data from Toyota immediately |
+
+Units follow the dashboard's unit system; the attributes also list the units used. New trips are only known after a poll, so the event fires when the trip is fetched, not the moment the car stops. Each event is retried on later polls until the broker confirms it, so it is not lost if the broker drops out; in rare cases the same trip can be announced twice (the `trip_id` attribute stays the same). After an outage, at most 10 trips are announced per poll, oldest first. Trips recorded while the event is switched off are not announced later.
+
+**Home Assistant extras** (MQTT settings, off by default) add state and device classes to the sensors, which gives you long-term statistics and unit conversion in Home Assistant, and an online/offline status (`<base_prefix>/status`, using an MQTT last will) so the entities show as unavailable while the dashboard is down. Leave it off if you use Domoticz: Domoticz may give existing devices a different type when these fields appear. Without the extras, the existing entities are published exactly as before.
+
+Example automation that reacts to the trip event:
+
+```yaml
+automation:
+  - alias: "Notify about thirsty trips"
+    triggers:
+      - trigger: state
+        entity_id: event.my_car_trip
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.to_state.attributes.fuel_consumption | float(0) > 7 }}"
+    actions:
+      - action: notify.mobile_app_phone
+        data:
+          message: >
+            {{ trigger.to_state.attributes.distance }} {{ trigger.to_state.attributes.distance_unit }} at
+            {{ trigger.to_state.attributes.fuel_consumption }} {{ trigger.to_state.attributes.consumption_unit }}
+            ({{ trigger.to_state.attributes.end_address }})
+```
 
 ## Dynamic Control via MQTT (Recommended)
 

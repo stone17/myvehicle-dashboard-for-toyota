@@ -136,6 +136,8 @@
         "mqtt_password": "Wachtwoord (optioneel)",
         "base_topic": "Base Topic (optioneel)",
         "discovery_prefix": "Auto Discovery Prefix",
+        "mqtt_ha_extras": "Home Assistant-extra's",
+        "mqtt_ha_extras_desc": "Voegt state- en device-classes (langetermijnstatistieken, eenheidsconversie) en een online/offline-status toe aan elke entiteit. Laat dit uit als je Domoticz gebruikt: het kan het type van bestaande apparaten wijzigen.",
         "sensors_to_publish": "Te publiceren sensoren",
         "save_mqtt": "MQTT instellingen opslaan",
         "test_mqtt": "Verzend een test bericht",

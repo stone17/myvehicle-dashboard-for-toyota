@@ -136,6 +136,8 @@
         "mqtt_password": "Contraseña (opcional)",
         "base_topic": "Tema Base (opcional)",
         "discovery_prefix": "Prefijo de Auto Descubrimiento",
+        "mqtt_ha_extras": "Extras de Home Assistant",
+        "mqtt_ha_extras_desc": "Añade clases de estado y de dispositivo (estadísticas a largo plazo, conversión de unidades) y un estado en línea/desconectado a cada entidad. Déjalo desactivado si usas Domoticz: puede cambiar el tipo de los dispositivos existentes.",
         "sensors_to_publish": "Sensores a Publicar",
         "save_mqtt": "Guardar Ajustes MQTT",
         "test_mqtt": "Enviar Mensaje de Prueba",
