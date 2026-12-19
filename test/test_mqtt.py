@@ -232,3 +232,149 @@ def test_mqtt_service_forecast_only_computed_when_enabled(MockMqttClient):
     ) as forecast_mock:
         MqttHandler().publish({"vin": "SVCVIN", "dashboard": {"odometer": 100}})
     forecast_mock.assert_not_called()
+
+
+# --- Home Assistant extras and Domoticz compatibility ------------------------------------------
+
+BASELINE_PATH = __import__("pathlib").Path(__file__).parent / "data" / "mqtt_discovery_baseline.json"
+BASELINE_SENSORS = (
+    "odometer", "fuel_level", "fuel_consumption", "lock_status", "total_range", "battery_level", "ev_range",
+    "score", "location_lat_long", "location", "highway_distance", "total_ev_distance", "service_distance",
+    "service_due_date",
+)
+HA_VIN = "GOLDVIN"
+
+
+def _discovery(mqtt_overrides=None, sensors=BASELINE_SENSORS, unit_system="metric"):
+    from backend.config import config_manager
+
+    config = {
+        "enabled": True,
+        "broker": "x",
+        "base_topic": "mytoyota/{vin}",
+        "discovery_prefix": "homeassistant",
+        "enabled_sensors": {key: True for key in sensors},
+        **(mqtt_overrides or {}),
+    }
+    client = MagicMock()
+    with patch.dict(config_manager.settings, {"mqtt": config, "unit_system": unit_system}):
+        MqttHandler()._publish_autodiscovery_configs(client, {"vin": HA_VIN, "alias": "Car", "model_name": "Yaris"})
+    return {c.args[0]: json.loads(c.args[1]) for c in client.publish.call_args_list}
+
+
+@pytest.mark.parametrize("unit_system", ["metric", "imperial_us"])
+@pytest.mark.parametrize("ha_extras", [None, False])
+def test_discovery_without_ha_extras_is_unchanged_for_domoticz(unit_system, ha_extras):
+    """Existing entities must keep exactly the discovery configs Domoticz installs were created from."""
+    overrides = {} if ha_extras is None else {"ha_extras": ha_extras}
+    baseline = json.loads(BASELINE_PATH.read_text(encoding="utf-8"))[unit_system]
+    assert _discovery(overrides, unit_system=unit_system) == baseline
+
+
+def test_ha_extras_add_classes_and_availability():
+    configs = _discovery({"ha_extras": True})
+
+    odometer = configs[f"homeassistant/sensor/{HA_VIN}_odometer/config"]
+    assert odometer["device_class"] == "distance" and odometer["state_class"] == "total_increasing"
+    assert odometer["availability_topic"] == "mytoyota/status"
+    battery = configs[f"homeassistant/sensor/{HA_VIN}_battery_level/config"]
+    assert battery["device_class"] == "battery" and battery["state_class"] == "measurement"
+    fuel = configs[f"homeassistant/sensor/{HA_VIN}_fuel_consumption/config"]
+    assert fuel["state_class"] == "measurement" and "device_class" not in fuel
+    lock = configs[f"homeassistant/sensor/{HA_VIN}_lock_status/config"]
+    assert "state_class" not in lock and lock["availability_topic"] == "mytoyota/status"
+    assert configs[f"homeassistant/sensor/{HA_VIN}_service_due_date/config"]["device_class"] == "date"
+
+
+def test_home_assistant_entity_discovery_configs():
+    configs = _discovery(sensors=("location_tracker", "trip_event", "poll_button"))
+
+    tracker = configs[f"homeassistant/device_tracker/{HA_VIN}_location_tracker/config"]
+    assert "state_topic" not in tracker
+    assert tracker["source_type"] == "gps"
+    assert tracker["json_attributes_topic"] == f"mytoyota/{HA_VIN}/location_tracker"
+
+    event = configs[f"homeassistant/event/{HA_VIN}_trip_event/config"]
+    assert event["state_topic"] == f"mytoyota/{HA_VIN}/trip_event"
+    assert event["event_types"] == ["new_trip"]
+
+    button = configs[f"homeassistant/button/{HA_VIN}_poll_button/config"]
+    assert button["command_topic"] == "mytoyota/command"
+    assert json.loads(button["payload_press"]) == {"command": "force_poll"}
+    assert "state_topic" not in button
+
+
+def test_poll_button_payload_triggers_force_poll():
+    from backend.mqtt import SENSOR_DEFINITIONS
+
+    handler = MqttHandler(loop=MagicMock())
+    msg = MagicMock()
+    msg.topic = "mytoyota/command"
+    msg.payload = json.dumps(SENSOR_DEFINITIONS["poll_button"]["payload_press"]).encode()
+    with patch("backend.config.config_manager.settings", {"mqtt": {"base_topic": "mytoyota/{vin}"}}), patch(
+        "backend.mqtt.asyncio.run_coroutine_threadsafe"
+    ) as run_threadsafe, patch.object(handler, "_run_poll_and_publish", MagicMock()):
+        handler._on_message(None, None, msg)
+    run_threadsafe.assert_called_once()
+
+
+@patch("backend.mqtt.mqtt_client.Client")
+def test_tracker_publishes_position_and_buttons_publish_nothing(MockMqttClient):
+    from backend.config import config_manager
+
+    client = MockMqttClient.return_value
+    config = {
+        "enabled": True,
+        "broker": "localhost",
+        "base_topic": "mytoyota/{vin}",
+        "enabled_sensors": {"location_tracker": True, "poll_button": True},
+    }
+    with patch.dict(config_manager.settings, {"mqtt": config}):
+        MqttHandler().publish({"vin": "TRKVIN", "dashboard": {"latitude": 52.1, "longitude": 5.2}})
+
+    published = {c.args[0]: json.loads(c.args[1]) for c in client.publish.call_args_list}
+    assert published["mytoyota/TRKVIN/location_tracker"]["attributes"] == {
+        "latitude": 52.1, "longitude": 5.2, "gps_accuracy": 0,
+    }
+    assert "mytoyota/TRKVIN/poll_button" not in published
+
+
+@pytest.mark.parametrize("ha_extras", [True, False])
+@patch("backend.mqtt.mqtt_client.Client")
+def test_publish_reports_online_only_with_ha_extras(MockMqttClient, ha_extras):
+    from backend.config import config_manager
+
+    client = MockMqttClient.return_value
+    config = {"enabled": True, "broker": "localhost", "base_topic": "mytoyota/{vin}", "ha_extras": ha_extras,
+              "enabled_sensors": {"odometer": True}}
+    with patch.dict(config_manager.settings, {"mqtt": config}):
+        MqttHandler().publish({"vin": "AVLVIN", "dashboard": {"odometer": 1}})
+
+    status_calls = [c for c in client.publish.call_args_list if c.args[0] == "mytoyota/status"]
+    if ha_extras:
+        assert status_calls[0].args[1] == "online" and status_calls[0].kwargs["retain"] is True
+    else:
+        assert status_calls == []
+
+
+@pytest.mark.parametrize("ha_extras", [True, False])
+@patch("backend.mqtt.mqtt_client.Client")
+def test_listener_last_will_and_status_follow_ha_extras(MockMqttClient, ha_extras):
+    from backend.config import config_manager
+
+    listener = MockMqttClient.return_value
+    config = {"enabled": True, "broker": "localhost", "base_topic": "mytoyota/{vin}", "ha_extras": ha_extras}
+    with patch.dict(config_manager.settings, {"mqtt": config}):
+        handler = MqttHandler()
+        handler.start_listener()
+        handler._on_connect(listener, None, None, 0)
+        handler.stop_listener()
+
+    status_publishes = [c.args[1] for c in listener.publish.call_args_list if c.args[0] == "mytoyota/status"]
+    if ha_extras:
+        listener.will_set.assert_called_once_with("mytoyota/status", "offline", retain=True)
+        assert status_publishes == ["online", "offline"]
+    else:
+        listener.will_set.assert_not_called()
+        assert status_publishes == []
+    listener.disconnect.assert_called_once()

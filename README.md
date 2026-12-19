@@ -210,6 +210,44 @@ Each check compares that commit with the head of the configured branch (this wor
 
 **Publishing a release (maintainers):** bump `__version__` in `backend/version.py` and push it to `main`. The `Release` workflow then creates the `vX.Y.Z` tag and a GitHub release with generated notes. Versions with a suffix such as `1.0.0-beta1` are published as pre-releases.
 
+## Home Assistant via MQTT
+
+The dashboard announces its entities through MQTT auto-discovery, so they appear in Home Assistant (and Domoticz) automatically. Pick them under **Settings → MQTT Settings → Sensors to Publish**. Besides the basic readings, these show what the car is actually doing, based on the dashboard's trip database:
+
+| Entity | Type | What it shows |
+|---|---|---|
+| Last Trip | sensor | Distance of the most recent trip; attributes: start/end time and address, duration, average and max speed, fuel consumption, EV distance and share, highway share, score, outside temperature |
+| Distance (30 days) | sensor | Distance driven in the last 30 days; attributes: trip count, active days, consumption, EV share, highway share, average speed, score, temperature |
+| Fuel Consumption (30 days) | sensor | Distance-weighted consumption over the last 30 days |
+| EV Share (30 days) | sensor | Share of the distance driven electrically in the last 30 days |
+| Location on Map | device_tracker | The car's last known position on the Home Assistant map and for zone automations (Home Assistant only) |
+| New Trip Event | event | Fires once for every newly recorded trip, with the same details as *Last Trip* (Home Assistant only) |
+| Poll Now Button | button | Fetches fresh data from Toyota immediately |
+
+Units follow the dashboard's unit system; the attributes also list the units used. New trips are only known after a poll, so the event fires when the trip is fetched, not the moment the car stops. After an outage, at most the 10 latest new trips are announced.
+
+**Home Assistant extras** (MQTT settings, off by default) add state and device classes to the sensors, which gives you long-term statistics and unit conversion in Home Assistant, and an online/offline status (`<base_prefix>/status`, using an MQTT last will) so the entities show as unavailable while the dashboard is down. Leave it off if you use Domoticz: Domoticz may give existing devices a different type when these fields appear. Without the extras, the existing entities are published exactly as before.
+
+Example automation that reacts to the trip event:
+
+```yaml
+automation:
+  - alias: "Notify about thirsty trips"
+    triggers:
+      - trigger: state
+        entity_id: event.my_car_trip
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.to_state.attributes.fuel_consumption | float(0) > 7 }}"
+    actions:
+      - action: notify.mobile_app_phone
+        data:
+          message: >
+            {{ trigger.to_state.attributes.distance }} {{ trigger.to_state.attributes.distance_unit }} at
+            {{ trigger.to_state.attributes.fuel_consumption }} {{ trigger.to_state.attributes.consumption_unit }}
+            ({{ trigger.to_state.attributes.end_address }})
+```
+
 ## Dynamic Control via MQTT (Recommended)
 
 The application can listen for commands on a dedicated MQTT topic to trigger actions or dynamically change settings. This is the recommended method for integrating with home automation systems as it's flexible and doesn't require opening extra ports in your firewall.

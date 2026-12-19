@@ -1,0 +1,458 @@
+{
+  "imperial_us": {
+    "homeassistant/sensor/GOLDVIN_battery_level/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "device_class": "battery",
+      "icon": "mdi:battery",
+      "name": "Car EV Battery",
+      "state_topic": "mytoyota/GOLDVIN/battery_level",
+      "unique_id": "GOLDVIN_battery_level",
+      "unit_of_measurement": "%",
+      "value_template": "{{ value_json.value | int }}"
+    },
+    "homeassistant/sensor/GOLDVIN_ev_range/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "icon": "mdi:map-marker-distance",
+      "name": "Car EV Range",
+      "state_topic": "mytoyota/GOLDVIN/ev_range",
+      "unique_id": "GOLDVIN_ev_range",
+      "unit_of_measurement": "mi",
+      "value_template": "{{ value_json.value | int }}"
+    },
+    "homeassistant/sensor/GOLDVIN_fuel_consumption/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "icon": "mdi:fuel",
+      "name": "Car Fuel Consumption",
+      "state_topic": "mytoyota/GOLDVIN/fuel_consumption",
+      "unique_id": "GOLDVIN_fuel_consumption",
+      "unit_of_measurement": "MPG",
+      "value_template": "{{ value_json.value | float(2) }}"
+    },
+    "homeassistant/sensor/GOLDVIN_fuel_level/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "icon": "mdi:gas-station",
+      "name": "Car Fuel Level",
+      "state_topic": "mytoyota/GOLDVIN/fuel_level",
+      "unique_id": "GOLDVIN_fuel_level",
+      "unit_of_measurement": "%",
+      "value_template": "{{ value_json.value | int }}"
+    },
+    "homeassistant/sensor/GOLDVIN_highway_distance/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "icon": "mdi:road-variant",
+      "name": "Car Total Highway Distance",
+      "state_topic": "mytoyota/GOLDVIN/highway_distance",
+      "unique_id": "GOLDVIN_highway_distance",
+      "unit_of_measurement": "mi",
+      "value_template": "{{ value_json.value | int }}"
+    },
+    "homeassistant/sensor/GOLDVIN_location/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "icon": "mdi:map-marker",
+      "name": "Car Location Address",
+      "state_topic": "mytoyota/GOLDVIN/location",
+      "unique_id": "GOLDVIN_location",
+      "value_template": "{{ value_json.value }}"
+    },
+    "homeassistant/sensor/GOLDVIN_location_lat_long/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "icon": "mdi:map-marker",
+      "name": "Car Location Lat/Long",
+      "state_topic": "mytoyota/GOLDVIN/location_lat_long",
+      "unique_id": "GOLDVIN_location_lat_long",
+      "value_template": "{{ value_json.value }}"
+    },
+    "homeassistant/sensor/GOLDVIN_lock_status/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "icon": "mdi:lock",
+      "name": "Car Lock Status",
+      "state_topic": "mytoyota/GOLDVIN/lock_status",
+      "unique_id": "GOLDVIN_lock_status",
+      "value_template": "{{ value_json.value }}"
+    },
+    "homeassistant/sensor/GOLDVIN_odometer/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "icon": "mdi:counter",
+      "name": "Car Odometer",
+      "state_topic": "mytoyota/GOLDVIN/odometer",
+      "unique_id": "GOLDVIN_odometer",
+      "unit_of_measurement": "mi",
+      "value_template": "{{ value_json.value | int }}"
+    },
+    "homeassistant/sensor/GOLDVIN_score/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "icon": "mdi:star-circle-outline",
+      "name": "Car Global Score",
+      "state_topic": "mytoyota/GOLDVIN/score",
+      "unique_id": "GOLDVIN_score",
+      "unit_of_measurement": "%",
+      "value_template": "{{ value_json.value | int }}"
+    },
+    "homeassistant/sensor/GOLDVIN_service_distance/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "icon": "mdi:wrench-clock",
+      "json_attributes_template": "{{ value_json.attributes | tojson }}",
+      "json_attributes_topic": "mytoyota/GOLDVIN/service_distance",
+      "name": "Car Distance to Service",
+      "state_topic": "mytoyota/GOLDVIN/service_distance",
+      "unique_id": "GOLDVIN_service_distance",
+      "unit_of_measurement": "mi",
+      "value_template": "{{ value_json.value | int }}"
+    },
+    "homeassistant/sensor/GOLDVIN_service_due_date/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "device_class": "date",
+      "icon": "mdi:calendar-clock",
+      "json_attributes_template": "{{ value_json.attributes | tojson }}",
+      "json_attributes_topic": "mytoyota/GOLDVIN/service_due_date",
+      "name": "Car Service Due Date",
+      "state_topic": "mytoyota/GOLDVIN/service_due_date",
+      "unique_id": "GOLDVIN_service_due_date",
+      "value_template": "{{ value_json.value }}"
+    },
+    "homeassistant/sensor/GOLDVIN_total_ev_distance/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "icon": "mdi:leaf",
+      "name": "Car Total EV Distance",
+      "state_topic": "mytoyota/GOLDVIN/total_ev_distance",
+      "unique_id": "GOLDVIN_total_ev_distance",
+      "unit_of_measurement": "mi",
+      "value_template": "{{ value_json.value | int }}"
+    },
+    "homeassistant/sensor/GOLDVIN_total_range/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "icon": "mdi:map-marker-distance",
+      "name": "Car Total Range",
+      "state_topic": "mytoyota/GOLDVIN/total_range",
+      "unique_id": "GOLDVIN_total_range",
+      "unit_of_measurement": "mi",
+      "value_template": "{{ value_json.value | int }}"
+    }
+  },
+  "metric": {
+    "homeassistant/sensor/GOLDVIN_battery_level/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "device_class": "battery",
+      "icon": "mdi:battery",
+      "name": "Car EV Battery",
+      "state_topic": "mytoyota/GOLDVIN/battery_level",
+      "unique_id": "GOLDVIN_battery_level",
+      "unit_of_measurement": "%",
+      "value_template": "{{ value_json.value | int }}"
+    },
+    "homeassistant/sensor/GOLDVIN_ev_range/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "icon": "mdi:map-marker-distance",
+      "name": "Car EV Range",
+      "state_topic": "mytoyota/GOLDVIN/ev_range",
+      "unique_id": "GOLDVIN_ev_range",
+      "unit_of_measurement": "km",
+      "value_template": "{{ value_json.value | int }}"
+    },
+    "homeassistant/sensor/GOLDVIN_fuel_consumption/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "icon": "mdi:fuel",
+      "name": "Car Fuel Consumption",
+      "state_topic": "mytoyota/GOLDVIN/fuel_consumption",
+      "unique_id": "GOLDVIN_fuel_consumption",
+      "unit_of_measurement": "L/100km",
+      "value_template": "{{ value_json.value | float(2) }}"
+    },
+    "homeassistant/sensor/GOLDVIN_fuel_level/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "icon": "mdi:gas-station",
+      "name": "Car Fuel Level",
+      "state_topic": "mytoyota/GOLDVIN/fuel_level",
+      "unique_id": "GOLDVIN_fuel_level",
+      "unit_of_measurement": "%",
+      "value_template": "{{ value_json.value | int }}"
+    },
+    "homeassistant/sensor/GOLDVIN_highway_distance/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "icon": "mdi:road-variant",
+      "name": "Car Total Highway Distance",
+      "state_topic": "mytoyota/GOLDVIN/highway_distance",
+      "unique_id": "GOLDVIN_highway_distance",
+      "unit_of_measurement": "km",
+      "value_template": "{{ value_json.value | int }}"
+    },
+    "homeassistant/sensor/GOLDVIN_location/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "icon": "mdi:map-marker",
+      "name": "Car Location Address",
+      "state_topic": "mytoyota/GOLDVIN/location",
+      "unique_id": "GOLDVIN_location",
+      "value_template": "{{ value_json.value }}"
+    },
+    "homeassistant/sensor/GOLDVIN_location_lat_long/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "icon": "mdi:map-marker",
+      "name": "Car Location Lat/Long",
+      "state_topic": "mytoyota/GOLDVIN/location_lat_long",
+      "unique_id": "GOLDVIN_location_lat_long",
+      "value_template": "{{ value_json.value }}"
+    },
+    "homeassistant/sensor/GOLDVIN_lock_status/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "icon": "mdi:lock",
+      "name": "Car Lock Status",
+      "state_topic": "mytoyota/GOLDVIN/lock_status",
+      "unique_id": "GOLDVIN_lock_status",
+      "value_template": "{{ value_json.value }}"
+    },
+    "homeassistant/sensor/GOLDVIN_odometer/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "icon": "mdi:counter",
+      "name": "Car Odometer",
+      "state_topic": "mytoyota/GOLDVIN/odometer",
+      "unique_id": "GOLDVIN_odometer",
+      "unit_of_measurement": "km",
+      "value_template": "{{ value_json.value | int }}"
+    },
+    "homeassistant/sensor/GOLDVIN_score/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "icon": "mdi:star-circle-outline",
+      "name": "Car Global Score",
+      "state_topic": "mytoyota/GOLDVIN/score",
+      "unique_id": "GOLDVIN_score",
+      "unit_of_measurement": "%",
+      "value_template": "{{ value_json.value | int }}"
+    },
+    "homeassistant/sensor/GOLDVIN_service_distance/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "icon": "mdi:wrench-clock",
+      "json_attributes_template": "{{ value_json.attributes | tojson }}",
+      "json_attributes_topic": "mytoyota/GOLDVIN/service_distance",
+      "name": "Car Distance to Service",
+      "state_topic": "mytoyota/GOLDVIN/service_distance",
+      "unique_id": "GOLDVIN_service_distance",
+      "unit_of_measurement": "km",
+      "value_template": "{{ value_json.value | int }}"
+    },
+    "homeassistant/sensor/GOLDVIN_service_due_date/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "device_class": "date",
+      "icon": "mdi:calendar-clock",
+      "json_attributes_template": "{{ value_json.attributes | tojson }}",
+      "json_attributes_topic": "mytoyota/GOLDVIN/service_due_date",
+      "name": "Car Service Due Date",
+      "state_topic": "mytoyota/GOLDVIN/service_due_date",
+      "unique_id": "GOLDVIN_service_due_date",
+      "value_template": "{{ value_json.value }}"
+    },
+    "homeassistant/sensor/GOLDVIN_total_ev_distance/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "icon": "mdi:leaf",
+      "name": "Car Total EV Distance",
+      "state_topic": "mytoyota/GOLDVIN/total_ev_distance",
+      "unique_id": "GOLDVIN_total_ev_distance",
+      "unit_of_measurement": "km",
+      "value_template": "{{ value_json.value | int }}"
+    },
+    "homeassistant/sensor/GOLDVIN_total_range/config": {
+      "device": {
+        "identifiers": [
+          "GOLDVIN"
+        ],
+        "manufacturer": "Toyota",
+        "model": "Yaris",
+        "name": "Car"
+      },
+      "icon": "mdi:map-marker-distance",
+      "name": "Car Total Range",
+      "state_topic": "mytoyota/GOLDVIN/total_range",
+      "unique_id": "GOLDVIN_total_range",
+      "unit_of_measurement": "km",
+      "value_template": "{{ value_json.value | int }}"
+    }
+  }
+}

@@ -32,6 +32,9 @@ mqtt:
   username: ''
   base_topic: mytoyota/{vin}
   discovery_prefix: homeassistant
+  # Home Assistant extras: state/device classes (long-term statistics) and availability.
+  # Off by default because Domoticz may change the type of existing devices when they appear.
+  ha_extras: false
   enabled_sensors:
     odometer: true
     lock_status: true
@@ -47,6 +50,13 @@ mqtt:
     total_ev_distance: false
     service_distance: false
     service_due_date: false
+    last_trip: false
+    distance_30d: false
+    consumption_30d: false
+    ev_share_30d: false
+    location_tracker: false
+    trip_event: false
+    poll_button: false
 dashboard_sensors:
   odometer: true
   range: true
