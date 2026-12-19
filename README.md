@@ -1,6 +1,21 @@
 # Dashboard for Toyota Vehicles
 
-An independent, self-hosted dashboard for visualizing data from Toyota vehicles, including live status, trip history, and performance statistics.
+An independent, self-hosted dashboard for Toyota vehicles, **made to work with Home Assistant**. It shows live status, trip history, and driving statistics in its own web interface, and publishes the car's data to Home Assistant over MQTT.
+
+## Made for Home Assistant
+
+Basic readings like odometer and fuel level don't tell you much about how the car is used. This dashboard records every trip and passes what it learns on to Home Assistant:
+
+*   **No YAML needed for the entities:** They appear through MQTT auto-discovery, grouped under one device per car. You choose which ones to publish.
+*   **Trip insights as sensors:** The last trip with addresses, consumption, EV share and score, plus distance, consumption and EV share over the last 30 days.
+*   **An event for every new trip:** Use it to trigger automations, for example a notification after a trip with high fuel consumption.
+*   **Your car on the map:** A location tracker that also works with Home Assistant zones.
+*   **Control from Home Assistant:** A button to fetch fresh data, and MQTT commands to change the polling schedule.
+*   **Long-term statistics:** Turn on *Home Assistant extras* in the MQTT settings for statistics, unit conversion and an online/offline status.
+
+You need an MQTT broker and the MQTT integration in Home Assistant. See [Home Assistant via MQTT](#home-assistant-via-mqtt) for all entities and an example automation.
+
+Not using Home Assistant? The dashboard also runs fully on its own, and [Domoticz](#using-mqtt-with-domoticz) is supported too.
 
 ## Features
 
@@ -32,7 +47,7 @@ An independent, self-hosted dashboard for visualizing data from Toyota vehicles,
 ### Integration & Operation
 
 *   **Data Import & Backfill:** Import trip history from a CSV file exported from the Toyota app, or backfill historical data directly from the Toyota API.
-*   **MQTT Integration:** Push live vehicle data to an MQTT broker for integration with home automation systems like Home Assistant and Domoticz. Includes support for Home Assistant MQTT Auto-Discovery.
+*   **MQTT Integration:** Publish vehicle data and trip insights to [Home Assistant](#home-assistant-via-mqtt) through MQTT auto-discovery. Also works with [Domoticz](#using-mqtt-with-domoticz) and other MQTT-based systems.
 *   **Dynamic Control via MQTT:** Trigger data refreshes and control application settings (like polling frequency) via MQTT commands.
 *   **Configurable Polling:** Set the data refresh schedule to a fixed interval or a specific time of day.
 *   **Secure Credential Management:** Securely save your connected services username and password via the web interface. Credentials are encrypted on disk, and API keys are masked in the UI and logs.
