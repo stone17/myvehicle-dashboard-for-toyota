@@ -181,12 +181,21 @@
             const anchorParts = [];
             if (service.anchor_km !== null) anchorParts.push(fmt.distance(service.anchor_km));
             if (service.anchor_date) anchorParts.push(fmt.date(service.anchor_date));
-            if (service.anchor_source === 'service_history') anchorParts.push(t('analytics.service_from_history', 'from service history'));
-            this.el.anchor.textContent = anchorParts.length
-                ? anchorParts.join(' · ')
+            if (service.anchor_source === 'service_history') {
+                const category = service.history_anchor?.category;
+                const source = t('analytics.service_from_history', 'from service history');
+                anchorParts.push(category ? `${source} (${category})` : source);
+            }
+            const categories = service.history_categories || [];
+            const fallback = categories.length
+                ? t('analytics.service_anchor_no_history', 'No {categories} record in the service history: assuming services at every {distance}', {
+                    categories: categories.join('/'),
+                    distance: fmt.distance(service.interval_km),
+                })
                 : t('analytics.service_anchor_unknown', 'Unknown: assuming services at every {distance}', {
                     distance: fmt.distance(service.interval_km),
                 });
+            this.el.anchor.textContent = anchorParts.length ? anchorParts.join(' · ') : fallback;
 
             const notes = [];
             if (service.pace) {

@@ -11,6 +11,8 @@ const MQTT_SENSORS = {
     location: 'Location (Address)',
     highway_distance: 'Total Highway Distance',
     total_ev_distance: 'Total EV Distance',
+    service_distance: 'Distance to Service',
+    service_due_date: 'Service Due Date',
 };
 
 class SettingsPage {
@@ -51,6 +53,7 @@ class SettingsPage {
         this.geocoderTester = new window.GeocoderTester();
         this.weatherSettings = new window.WeatherSettingsPanel();
         this.updateSettings = new window.UpdateSettingsPanel();
+        this.serviceSettings = new window.ServiceSettingsPanel();
     }
 
     async init() {
@@ -59,6 +62,7 @@ class SettingsPage {
         this.bindEvents();
         this.weatherSettings.bind();
         this.updateSettings.bind();
+        this.serviceSettings.bind();
         try {
             this.geocoderTester.init();
         } catch (err) {
@@ -247,6 +251,7 @@ class SettingsPage {
 
             this.weatherSettings.load(config.weather || {});
             this.updateSettings.load(config.update_check || {});
+            this.serviceSettings.load(config.service_reminder || {});
 
             const mqtt = config.mqtt || {};
             setCheck('mqtt-enabled', mqtt.enabled || false);

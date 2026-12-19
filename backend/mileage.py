@@ -36,6 +36,25 @@ SERVICE_DEFAULTS: Dict[str, Any] = {
     "last_service_date": None,
 }
 PER_VEHICLE_KEYS = tuple(SERVICE_DEFAULTS.keys())
+# Service history categories that count as a periodic service (Toyota uses "MNT" for maintenance).
+# An empty list accepts every record.
+DEFAULT_HISTORY_CATEGORIES = ["MNT"]
+
+
+def normalize_categories(value: Any) -> List[str]:
+    """Accepts a list or a comma separated string; returns upper-case, de-duplicated categories."""
+    if value is None:
+        return list(DEFAULT_HISTORY_CATEGORIES)
+    items = value.split(",") if isinstance(value, str) else value
+    if not isinstance(items, (list, tuple)):
+        _LOGGER.warning(f"Ignoring invalid service history categories '{value}'.")
+        return list(DEFAULT_HISTORY_CATEGORIES)
+    categories: List[str] = []
+    for item in items:
+        name = str(item).strip().upper()
+        if name and name not in categories:
+            categories.append(name)
+    return categories
 
 
 def add_months(day: datetime.date, months: int) -> datetime.date:
@@ -184,23 +203,54 @@ class ServicePlanResolver:
         reminder = self.config_mgr.settings.get("service_reminder") or {}
         return {key: reminder.get(key, default) for key, default in SERVICE_DEFAULTS.items()}
 
+    def history_categories(self) -> List[str]:
+        reminder = self.config_mgr.settings.get("service_reminder") or {}
+        return normalize_categories(reminder.get("history_categories"))
+
     @staticmethod
-    def latest_history_anchor(db: Session, vin: str) -> Optional[Dict[str, Any]]:
-        record = (
-            db.query(database.ServiceHistory)
-            .filter(database.ServiceHistory.vin == vin, database.ServiceHistory.mileage.is_not(None))
-            .order_by(database.ServiceHistory.service_date.desc())
-            .first()
+    def latest_history_anchor(db: Session, vin: str, categories: List[str]) -> Optional[Dict[str, Any]]:
+        """Newest service history record of the given categories (all records if the list is empty)."""
+        query = db.query(database.ServiceHistory).filter(
+            database.ServiceHistory.vin == vin,
+            (database.ServiceHistory.mileage.is_not(None)) | (database.ServiceHistory.service_date.is_not(None)),
         )
+        if categories:
+            query = query.filter(func.upper(func.trim(database.ServiceHistory.service_category)).in_(categories))
+        record = query.order_by(database.ServiceHistory.service_date.desc()).first()
         if not record:
             return None
-        mileage = float(record.mileage)
-        if str(record.unit or "").lower().startswith("mi"):
+        mileage = _parse_number(record.mileage)
+        if mileage is not None and str(record.unit or "").lower().startswith("mi"):
             mileage = mileage / UnitConverter.KM_TO_MI
         return {
-            "km": round(mileage, 1),
+            "km": round(mileage, 1) if mileage is not None else None,
             "date": record.service_date.date() if record.service_date else None,
+            "category": record.service_category,
         }
+
+    @staticmethod
+    def history_category_summary(db: Session) -> List[Dict[str, Any]]:
+        """Categories present in the stored service history, with record counts and the newest date."""
+        rows = (
+            db.query(
+                database.ServiceHistory.service_category,
+                func.count(database.ServiceHistory.id),
+                func.max(database.ServiceHistory.service_date),
+            )
+            .group_by(database.ServiceHistory.service_category)
+            .all()
+        )
+        return sorted(
+            (
+                {
+                    "category": category,
+                    "count": count,
+                    "latest_date": latest.date().isoformat() if latest else None,
+                }
+                for category, count, latest in rows
+            ),
+            key=lambda item: (-item["count"], str(item["category"])),
+        )
 
     def resolve(self, db: Session, vin: str) -> Dict[str, Any]:
         defaults = self.defaults()
@@ -213,9 +263,10 @@ class ServicePlanResolver:
         anchor_date = _parse_date(plan["last_service_date"])
         anchor_source = "config" if anchor_km is not None or anchor_date is not None else None
         history = None
+        categories = self.history_categories()
         if anchor_source is None:
             try:
-                history = self.latest_history_anchor(db, vin)
+                history = self.latest_history_anchor(db, vin, categories)
             except Exception as err:
                 _LOGGER.error(f"Could not read service history for VIN {vin}: {err}", exc_info=True)
             if history:
@@ -232,8 +283,13 @@ class ServicePlanResolver:
             "anchor_source": anchor_source,
             "configured": configured,
             "defaults": defaults,
+            "history_categories": categories,
             "history_anchor": (
-                {"km": history["km"], "date": history["date"].isoformat() if history["date"] else None}
+                {
+                    "km": history["km"],
+                    "date": history["date"].isoformat() if history["date"] else None,
+                    "category": history["category"],
+                }
                 if history else None
             ),
         }
@@ -324,6 +380,7 @@ class ServiceForecaster:
             "days_until_due": None,
             "configured": plan["configured"],
             "defaults": plan["defaults"],
+            "history_categories": plan["history_categories"],
             "history_anchor": plan["history_anchor"],
         }
 
@@ -430,6 +487,19 @@ class MileageService:
             "seasonal": driving["seasonal"],
             "service": self.service_forecast(db, vin, driving, today) if vin != "all" else None,
         }
+
+    def forecast_for_vin(self, vin: str) -> Optional[Dict[str, Any]]:
+        """Standalone forecast with its own DB session (used by MQTT publishing); None on failure."""
+        db = database.SessionLocal()
+        try:
+            today = time_utils.get_local_today(self.config_mgr)
+            driving = self.driving_pace(self.series.build(db, vin, today), today)
+            return self.service_forecast(db, vin, driving, today)
+        except Exception as err:
+            _LOGGER.error(f"Failed to build service forecast for VIN {vin}: {err}", exc_info=True)
+            return None
+        finally:
+            db.close()
 
     def all_forecasts(self, db: Session) -> List[Dict[str, Any]]:
         """Service forecasts for every VIN with a stored odometer reading."""

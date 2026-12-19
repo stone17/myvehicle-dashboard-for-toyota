@@ -211,7 +211,21 @@
         "update_last_checked": "Última comprobación",
         "save_updates": "Guardar ajustes de actualización",
         "update_check_now": "Comprobar ahora",
-        "update_dismiss": "Descartar aviso"
+        "update_dismiss": "Descartar aviso",
+        "service_reminder": "Aviso de revisión",
+        "service_reminder_desc": "Prevé la próxima revisión a partir del intervalo, la última revisión y su ritmo de conducción. La previsión se muestra en la página de estadísticas.",
+        "service_interval_km": "Intervalo de revisión (distancia)",
+        "service_interval_months": "Intervalo de revisión en meses (0 = sin límite de tiempo)",
+        "service_warn_days": "Avisar con estos días de antelación",
+        "service_warn_km": "Avisar con esta distancia de antelación",
+        "service_notify": "Mostrar un aviso en todas las páginas cuando una revisión esté próxima",
+        "service_categories": "Categorías del historial que cuentan como revisión",
+        "service_categories_desc": "Separadas por comas. El registro coincidente más reciente se usa como última revisión. Déjelo vacío para aceptar cualquier registro.",
+        "service_categories_found": "Encontradas en su historial: {list}",
+        "service_categories_none": "Aún no hay historial de servicio. Se descarga una vez al día durante la consulta.",
+        "service_vehicle_hint": "La última revisión y los intervalos de cada vehículo se pueden definir en la tarjeta «Próxima revisión» de la página de estadísticas; tienen prioridad sobre estos valores.",
+        "save_service": "Guardar aviso de revisión",
+        "service_invalid": "Introduzca números válidos para el intervalo de revisión."
     },
     "trips": {
         "title": "Historial de Viajes",
@@ -525,7 +539,7 @@
         "service_warn_note": "Aviso {days} días o {distance} antes.",
         "service_seasonal_title": "Distancia típica por mes",
         "service_seasonal_hint": "La previsión seguirá su patrón mensual cuando haya 12 meses de viajes.",
-        "service_form_hint": "Deje un campo vacío para usar el valor por defecto o el último registro del historial.",
+        "service_form_hint": "Deje un campo vacío para usar el valor de Ajustes o el último registro del historial.",
         "service_interval_km": "Intervalo de distancia",
         "service_interval_months": "Intervalo en meses",
         "service_last_km": "Kilometraje última revisión",
@@ -538,7 +552,8 @@
         "service_saved": "Plan de revisión guardado.",
         "service_save_failed": "No se pudo guardar el plan de revisión",
         "service_invalid_number": "Introduzca un número positivo.",
-        "service_auto": "auto"
+        "service_auto": "auto",
+        "service_anchor_no_history": "Ningún registro {categories} en el historial: se asume una revisión cada {distance}"
     },
     "time_range": {
         "presets_label": "Rangos rápidos",

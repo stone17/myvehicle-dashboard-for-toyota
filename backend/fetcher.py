@@ -27,6 +27,9 @@ _LOGGER = logging.getLogger(__name__)
 GEOCODE_SEMAPHORE = asyncio.Semaphore(1)
 WEATHER_SEMAPHORE = asyncio.Semaphore(1)
 
+# The service history changes rarely; it is refreshed during a fetch cycle at most this often.
+SERVICE_HISTORY_REFRESH_HOURS = 24
+
 # Re-export raw archive helpers for compatibility
 save_raw_response = raw_archive.save_raw_response
 save_poll_metadata = raw_archive.save_poll_metadata
@@ -34,6 +37,10 @@ save_poll_metadata = raw_archive.save_poll_metadata
 
 class ToyotaFetcherService:
     """Encapsulates Toyota API polling, geocoding, trip backfill, and cache synchronization."""
+
+    def __init__(self):
+        # VIN -> naive UTC time of the last successful service history download.
+        self._service_history_refreshed: dict = {}
 
     @asynccontextmanager
     async def _authenticated_client(self, poll_suffix: str):
@@ -296,6 +303,10 @@ class ToyotaFetcherService:
                         vin = res.get("vin")
                         if vin in vin_to_service_history:
                             res["service_history"] = vin_to_service_history[vin]
+                        if self._service_history_due(vin):
+                            histories = await self._download_service_history(client, vin)
+                            if histories is not None:
+                                res["service_history"] = histories
                         all_vehicle_data.append(res)
                     elif isinstance(res, Exception):
                         _LOGGER.error(
@@ -400,6 +411,34 @@ class ToyotaFetcherService:
         finally:
             db.close()
 
+    def _service_history_due(self, vin: Optional[str]) -> bool:
+        if not vin:
+            return False
+        last = self._service_history_refreshed.get(vin)
+        if last is None:
+            return True
+        age = time_utils.get_naive_utc_now(config_manager) - last
+        return age >= datetime.timedelta(hours=SERVICE_HISTORY_REFRESH_HOURS)
+
+    async def _download_service_history(self, client, vin: str) -> Optional[list]:
+        """Downloads and stores the service history with an open client; None if the request failed."""
+        try:
+            history_response = await client._api.get_service_history(vin=vin)
+            dumped = (
+                history_response.payload.model_dump(mode="json")
+                if history_response and history_response.payload
+                else {}
+            )
+            histories = [h for h in (dumped.get("service_histories") or []) if h]
+            if histories:
+                database.insert_service_history(vin, histories)
+            self._service_history_refreshed[vin] = time_utils.get_naive_utc_now(config_manager)
+            _LOGGER.info(f"Stored {len(histories)} service history records for VIN {vin}.")
+            return histories
+        except Exception as e:
+            _LOGGER.error(f"Error fetching service history for VIN {vin}: {e}", exc_info=True)
+            return None
+
     async def fetch_service_history(self, vin: str) -> dict:
         """Fetches full service history for a vehicle and persists it to SQLite."""
         _LOGGER.info(f"Fetching service history for VIN {vin}...")
@@ -408,14 +447,10 @@ class ToyotaFetcherService:
                 if client is None:
                     return {"error": "Credentials not found."}
 
-                history_response = await client._api.get_service_history(vin=vin)
-                if history_response and history_response.payload:
-                    dumped = history_response.payload.model_dump(mode="json")
-                    histories = dumped.get("service_histories", [])
-                    if histories:
-                        database.insert_service_history(vin, histories)
-                    return dumped
-                return {"service_histories": []}
+                histories = await self._download_service_history(client, vin)
+                if histories is None:
+                    return {"error": "An error occurred during the service history fetch."}
+                return {"service_histories": histories}
         except Exception as e:
             _LOGGER.error(f"Error fetching service history for VIN {vin}: {e}", exc_info=True)
             return {"error": "An error occurred during the service history fetch."}

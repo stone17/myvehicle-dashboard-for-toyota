@@ -211,7 +211,21 @@
         "update_last_checked": "Laatst gecontroleerd",
         "save_updates": "Update-instellingen opslaan",
         "update_check_now": "Nu controleren",
-        "update_dismiss": "Melding verbergen"
+        "update_dismiss": "Melding verbergen",
+        "service_reminder": "Onderhoudsherinnering",
+        "service_reminder_desc": "Voorspelt de volgende onderhoudsbeurt op basis van het interval, het laatste onderhoud en uw rijtempo. De prognose staat op de statistiekenpagina.",
+        "service_interval_km": "Onderhoudsinterval (afstand)",
+        "service_interval_months": "Onderhoudsinterval in maanden (0 = geen tijdslimiet)",
+        "service_warn_days": "Zoveel dagen vooraf herinneren",
+        "service_warn_km": "Bij deze resterende afstand herinneren",
+        "service_notify": "Herinnering op elke pagina tonen als onderhoud binnenkort nodig is",
+        "service_categories": "Categorieën uit de onderhoudshistorie die als onderhoud tellen",
+        "service_categories_desc": "Gescheiden door komma's. Het nieuwste overeenkomende record geldt als laatste onderhoud. Leeg laten om elk record te accepteren.",
+        "service_categories_found": "Gevonden in uw onderhoudshistorie: {list}",
+        "service_categories_none": "Nog geen onderhoudshistorie opgeslagen. Deze wordt eenmaal per dag tijdens het ophalen gedownload.",
+        "service_vehicle_hint": "Het laatste onderhoud en voertuigspecifieke intervallen stelt u in op de kaart 'Volgende onderhoudsbeurt' op de statistiekenpagina; die gaan voor op deze standaardwaarden.",
+        "save_service": "Onderhoudsherinnering opslaan",
+        "service_invalid": "Voer geldige getallen in voor het onderhoudsinterval."
     },
     "trips": {
         "title": "Ritten historie",
@@ -525,7 +539,7 @@
         "service_warn_note": "Herinnering {days} dagen of {distance} vooraf.",
         "service_seasonal_title": "Gebruikelijke afstand per maand",
         "service_seasonal_hint": "De prognose volgt je maandpatroon zodra er 12 maanden aan ritten zijn.",
-        "service_form_hint": "Laat een veld leeg om de standaardwaarde of het laatste onderhoudsrecord te gebruiken.",
+        "service_form_hint": "Laat een veld leeg om de standaardwaarde uit Instellingen of het laatste onderhoudsrecord te gebruiken.",
         "service_interval_km": "Interval afstand",
         "service_interval_months": "Interval maanden",
         "service_last_km": "Kilometerstand laatste onderhoud",
@@ -538,7 +552,8 @@
         "service_saved": "Onderhoudsplan opgeslagen.",
         "service_save_failed": "Onderhoudsplan kon niet worden opgeslagen",
         "service_invalid_number": "Voer een positief getal in.",
-        "service_auto": "auto"
+        "service_auto": "auto",
+        "service_anchor_no_history": "Geen {categories}-record in de onderhoudshistorie: onderhoud aangenomen elke {distance}"
     },
     "time_range": {
         "presets_label": "Snelle bereiken",

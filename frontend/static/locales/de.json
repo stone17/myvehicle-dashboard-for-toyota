@@ -211,7 +211,21 @@
         "update_last_checked": "Zuletzt geprüft",
         "save_updates": "Update-Einstellungen speichern",
         "update_check_now": "Jetzt prüfen",
-        "update_dismiss": "Hinweis ausblenden"
+        "update_dismiss": "Hinweis ausblenden",
+        "service_reminder": "Inspektionserinnerung",
+        "service_reminder_desc": "Prognostiziert die nächste Inspektion aus Intervall, letzter Inspektion und Fahrleistung. Die Prognose wird auf der Statistikseite angezeigt.",
+        "service_interval_km": "Inspektionsintervall (Strecke)",
+        "service_interval_months": "Inspektionsintervall in Monaten (0 = ohne Zeitlimit)",
+        "service_warn_days": "So viele Tage vorher erinnern",
+        "service_warn_km": "Bei dieser Reststrecke erinnern",
+        "service_notify": "Erinnerung auf jeder Seite anzeigen, wenn eine Inspektion bald fällig ist",
+        "service_categories": "Kategorien der Servicehistorie, die als Inspektion zählen",
+        "service_categories_desc": "Durch Kommas getrennt. Der neueste passende Eintrag der Servicehistorie gilt als letzte Inspektion. Leer lassen, um jeden Eintrag zu akzeptieren.",
+        "service_categories_found": "In Ihrer Servicehistorie gefunden: {list}",
+        "service_categories_none": "Noch keine Servicehistorie gespeichert. Sie wird einmal täglich beim Abruf geladen.",
+        "service_vehicle_hint": "Die letzte Inspektion und fahrzeugspezifische Intervalle lassen sich in der Karte „Nächste Inspektion“ auf der Statistikseite festlegen; sie haben Vorrang vor diesen Standardwerten.",
+        "save_service": "Inspektionserinnerung speichern",
+        "service_invalid": "Bitte gültige Zahlen für das Inspektionsintervall eingeben."
     },
     "trips": {
         "title": "Fahrten",
@@ -525,7 +539,7 @@
         "service_warn_note": "Erinnerung {days} Tage oder {distance} vorher.",
         "service_seasonal_title": "Typische Fahrleistung pro Monat",
         "service_seasonal_hint": "Sobald 12 Monate an Fahrten vorliegen, berücksichtigt die Prognose Ihr monatliches Fahrverhalten.",
-        "service_form_hint": "Leere Felder verwenden den Standardwert bzw. den letzten Eintrag der Servicehistorie.",
+        "service_form_hint": "Leere Felder verwenden den Standardwert aus den Einstellungen bzw. den letzten Eintrag der Servicehistorie.",
         "service_interval_km": "Intervall Strecke",
         "service_interval_months": "Intervall Monate",
         "service_last_km": "Kilometerstand letzte Inspektion",
@@ -538,7 +552,8 @@
         "service_saved": "Inspektionsplan gespeichert.",
         "service_save_failed": "Inspektionsplan konnte nicht gespeichert werden",
         "service_invalid_number": "Bitte eine positive Zahl eingeben.",
-        "service_auto": "auto"
+        "service_auto": "auto",
+        "service_anchor_no_history": "Kein {categories}-Eintrag in der Servicehistorie: Inspektion alle {distance} angenommen"
     },
     "time_range": {
         "presets_label": "Schnellauswahl",

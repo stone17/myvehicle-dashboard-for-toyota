@@ -99,6 +99,20 @@ async def get_service_forecasts(db: Session = Depends(database.get_db)):
     return forecasts
 
 
+@router.get("/service_categories")
+def get_service_categories(db: Session = Depends(database.get_db)):
+    """Lists the service history categories stored so far and the ones counted as a periodic service."""
+    try:
+        service = MileageService(config_mgr=config_manager)
+        return {
+            "selected": service.resolver.history_categories(),
+            "available": service.resolver.history_category_summary(db),
+        }
+    except Exception as err:
+        _LOGGER.error(f"Failed to list service history categories: {err}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to list service history categories: {err}")
+
+
 @router.post("/service_plan/{vin}")
 def update_service_plan(vin: str, update: ServicePlanUpdate, db: Session = Depends(database.get_db)):
     """Stores the vehicle's service reminder overrides in user_config.yaml and returns the new data."""

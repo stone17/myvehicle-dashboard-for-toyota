@@ -169,3 +169,66 @@ def test_publish_logs_failed_handles_and_still_disconnects(caplog):
     assert "failed to publish: connection lost" in caplog.text
     mock_client.disconnect.assert_called_once()
     mock_client.loop_stop.assert_called_once()
+
+
+SERVICE_FORECAST = {
+    "status": "due_soon",
+    "remaining_km": 804.67,
+    "next_due_km": 45000.0,
+    "due_date": "2027-01-17",
+    "due_reason": "distance",
+    "days_until_due": 29,
+    "anchor_km": 30000.0,
+    "anchor_date": "2026-02-10",
+    "anchor_source": "service_history",
+}
+
+
+def _service_mqtt_config():
+    return {
+        "enabled": True,
+        "broker": "localhost",
+        "base_topic": "mytoyota/{vin}",
+        "discovery_prefix": "homeassistant",
+        "enabled_sensors": {"service_distance": True, "service_due_date": True},
+    }
+
+
+@pytest.mark.parametrize("unit_system, remaining", [("metric", 805), ("imperial_uk", 500)])
+@patch("backend.mqtt.mqtt_client.Client")
+def test_mqtt_service_sensors_publish_value_and_attributes(MockMqttClient, unit_system, remaining):
+    from backend.config import config_manager
+
+    client = MockMqttClient.return_value
+    with patch.dict(config_manager.settings, {"mqtt": _service_mqtt_config(), "unit_system": unit_system}), patch(
+        "backend.mqtt.MileageService.forecast_for_vin", return_value=SERVICE_FORECAST
+    ) as forecast_mock:
+        MqttHandler().publish({"vin": "SVCVIN", "alias": "Yaris"}, autodiscovery=True)
+
+    forecast_mock.assert_called_once_with("SVCVIN")
+    published = {c.args[0]: json.loads(c.args[1]) for c in client.publish.call_args_list}
+
+    distance = published["mytoyota/SVCVIN/service_distance"]
+    assert distance["value"] == remaining
+    assert distance["attributes"]["status"] == "due_soon"
+    assert distance["attributes"]["last_service_source"] == "service_history"
+    assert published["mytoyota/SVCVIN/service_due_date"]["value"] == "2027-01-17"
+
+    due_config = published["homeassistant/sensor/SVCVIN_service_due_date/config"]
+    assert due_config["device_class"] == "date"
+    assert due_config["json_attributes_topic"] == "mytoyota/SVCVIN/service_due_date"
+    assert "unit_of_measurement" not in due_config
+    distance_config = published["homeassistant/sensor/SVCVIN_service_distance/config"]
+    assert distance_config["unit_of_measurement"] == ("km" if unit_system == "metric" else "mi")
+
+
+@patch("backend.mqtt.mqtt_client.Client")
+def test_mqtt_service_forecast_only_computed_when_enabled(MockMqttClient):
+    from backend.config import config_manager
+
+    mqtt_config = {**_service_mqtt_config(), "enabled_sensors": {"odometer": True}}
+    with patch.dict(config_manager.settings, {"mqtt": mqtt_config}), patch(
+        "backend.mqtt.MileageService.forecast_for_vin"
+    ) as forecast_mock:
+        MqttHandler().publish({"vin": "SVCVIN", "dashboard": {"odometer": 100}})
+    forecast_mock.assert_not_called()

@@ -15,6 +15,7 @@ from backend.mileage import (
     ServiceForecaster,
     ServicePlanResolver,
     add_months,
+    normalize_categories,
 )
 
 TODAY = datetime.date(2026, 6, 30)
@@ -44,6 +45,7 @@ def _plan(**overrides):
         "anchor_source": None,
         "configured": {},
         "defaults": {},
+        "history_categories": ["MNT"],
         "history_anchor": None,
     }
     plan.update(overrides)
@@ -198,6 +200,20 @@ def test_forecast_time_limit_and_overdue_rules():
     assert unknown["status"] == "unknown"
 
 
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        (None, ["MNT"]),
+        ("mnt, Tyr ,,MNT", ["MNT", "TYR"]),
+        (["mnt", " ins "], ["MNT", "INS"]),
+        ([], []),
+        (42, ["MNT"]),
+    ],
+)
+def test_normalize_categories(value, expected):
+    assert normalize_categories(value) == expected
+
+
 # --- Database backed pieces -------------------------------------------------------------
 
 
@@ -227,18 +243,38 @@ def test_plan_resolver_prefers_config_then_service_history(test_db_session):
     try:
         db.add(database.ServiceHistory(
             id="old", vin="VIN_S", service_date=datetime.datetime(2025, 1, 10), mileage=10000, unit="km",
+            service_category="MNT",
         ))
         db.add(database.ServiceHistory(
             id="new", vin="VIN_S", service_date=datetime.datetime(2025, 9, 1), mileage=18641.0, unit="mi",
+            service_category=" mnt ",
+        ))
+        # Newest record, but not a periodic service: must be ignored with the default categories.
+        db.add(database.ServiceHistory(
+            id="tyres", vin="VIN_S", service_date=datetime.datetime(2025, 11, 2), mileage=32500, unit="km",
+            service_category="TYR",
         ))
         db.commit()
 
         resolver = ServicePlanResolver()
         plan = resolver.resolve(db, "VIN_S")
+        assert plan["history_categories"] == ["MNT"]
         assert plan["anchor_source"] == "service_history"
         assert plan["anchor_km"] == pytest.approx(30000.0, abs=1.0)
         assert plan["anchor_date"] == datetime.date(2025, 9, 1)
+        assert plan["history_anchor"]["category"] == " mnt "
         assert plan["interval_km"] == 15000.0
+
+        with patch.object(resolver.config_mgr, "settings", {"service_reminder": {"history_categories": []}}):
+            any_record = resolver.resolve(db, "VIN_S")
+        assert any_record["anchor_km"] == 32500.0
+
+        with patch.object(resolver.config_mgr, "settings", {"service_reminder": {"history_categories": "XYZ"}}):
+            no_match = resolver.resolve(db, "VIN_S")
+        assert no_match["anchor_source"] is None and no_match["history_anchor"] is None
+
+        summary = resolver.history_category_summary(db)
+        assert {row["category"]: row["count"] for row in summary} == {"MNT": 1, " mnt ": 1, "TYR": 1}
 
         settings = {"service_reminder": {
             "interval_km": 15000,
@@ -313,6 +349,10 @@ async def test_mileage_api_and_service_plan_roundtrip(client, test_db_session, t
         # Clearing an override falls back to the default interval again.
         resp = await client.post("/api/analytics/service_plan/VIN_API", json={"interval_km": None})
         assert resp.json()["service"]["interval_km"] == 15000.0
+
+        categories = await client.get("/api/analytics/service_categories")
+        assert categories.status_code == 200
+        assert categories.json() == {"selected": ["MNT"], "available": []}
 
         bad = await client.post("/api/analytics/service_plan/VIN_API", json={"last_service_date": "01.03.2026"})
         assert bad.status_code == 422
@@ -436,3 +476,26 @@ def test_mileage_and_service_markup_wiring():
     for element_id in ("service-interval-km", "service-interval-months", "service-last-km",
                        "service-last-date", "service-warn-days", "service-warn-km"):
         assert element_id in card_js and f'id="{element_id}"' in template, element_id
+
+
+def test_settings_page_service_section_wiring():
+    template = (ROOT / "frontend" / "templates" / "settings.html").read_text(encoding="utf-8")
+    for element_id in (
+        "service-settings-form", "service-default-interval-km", "service-default-interval-months",
+        "service-default-warn-days", "service-default-warn-km", "service-default-notify",
+        "service-history-categories", "service-categories-found", "service-settings-status",
+    ):
+        assert f'id="{element_id}"' in template, element_id
+    assert "serviceSettings.js" in template
+    settings_js = (JS_DIR / "settings.js").read_text(encoding="utf-8")
+    assert "new window.ServiceSettingsPanel" in settings_js
+    assert "service_distance:" in settings_js and "service_due_date:" in settings_js
+
+
+def test_js_service_settings_parse_categories():
+    _run_node(_js_prelude() + f"""
+    require({json.dumps(str(JS_DIR / "serviceSettings.js"))});
+    const parsed = window.parseServiceCategories(' mnt, tyr,,MNT ');
+    assert(JSON.stringify(parsed) === '["MNT","TYR"]', JSON.stringify(parsed));
+    assert(window.parseServiceCategories('').length === 0, 'empty means every record');
+    """)

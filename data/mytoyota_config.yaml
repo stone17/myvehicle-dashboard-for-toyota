@@ -45,6 +45,8 @@ mqtt:
     location: false
     highway_distance: false
     total_ev_distance: false
+    service_distance: false
+    service_due_date: false
 dashboard_sensors:
   odometer: true
   range: true
@@ -78,4 +80,6 @@ service_reminder:
   warn_days: 30
   warn_km: 1000
   notify: true
+  history_categories:
+    - MNT
   vehicles: {}

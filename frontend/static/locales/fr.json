@@ -211,7 +211,21 @@
         "update_last_checked": "Dernière vérification",
         "save_updates": "Enregistrer les paramètres de mise à jour",
         "update_check_now": "Vérifier maintenant",
-        "update_dismiss": "Masquer la notification"
+        "update_dismiss": "Masquer la notification",
+        "service_reminder": "Rappel d'entretien",
+        "service_reminder_desc": "Prévoit le prochain entretien à partir de l'intervalle, du dernier entretien et de votre rythme de conduite. La prévision s'affiche sur la page Statistiques.",
+        "service_interval_km": "Intervalle d'entretien (distance)",
+        "service_interval_months": "Intervalle d'entretien en mois (0 = sans limite de temps)",
+        "service_warn_days": "Rappeler ce nombre de jours avant",
+        "service_warn_km": "Rappeler à cette distance avant",
+        "service_notify": "Afficher un rappel sur chaque page lorsqu'un entretien approche",
+        "service_categories": "Catégories de l'historique comptant comme entretien",
+        "service_categories_desc": "Séparées par des virgules. L'enregistrement correspondant le plus récent sert de dernier entretien. Laissez vide pour accepter tous les enregistrements.",
+        "service_categories_found": "Trouvées dans votre historique : {list}",
+        "service_categories_none": "Aucun historique d'entretien enregistré. Il est téléchargé une fois par jour lors de l'interrogation.",
+        "service_vehicle_hint": "Le dernier entretien et les intervalles propres à un véhicule se règlent dans la carte « Prochain entretien » de la page Statistiques ; ils priment sur ces valeurs par défaut.",
+        "save_service": "Enregistrer le rappel d'entretien",
+        "service_invalid": "Veuillez saisir des nombres valides pour l'intervalle d'entretien."
     },
     "trips": {
         "title": "Historique des trajets",
@@ -525,7 +539,7 @@
         "service_warn_note": "Rappel {days} jours ou {distance} avant.",
         "service_seasonal_title": "Distance typique par mois",
         "service_seasonal_hint": "La prévision suivra votre rythme mensuel dès que 12 mois de trajets seront enregistrés.",
-        "service_form_hint": "Laissez un champ vide pour utiliser la valeur par défaut ou le dernier enregistrement de l'historique.",
+        "service_form_hint": "Laissez un champ vide pour utiliser la valeur des Paramètres ou le dernier enregistrement de l'historique.",
         "service_interval_km": "Intervalle kilométrique",
         "service_interval_months": "Intervalle en mois",
         "service_last_km": "Compteur au dernier entretien",
@@ -538,7 +552,8 @@
         "service_saved": "Plan d'entretien enregistré.",
         "service_save_failed": "Impossible d'enregistrer le plan d'entretien",
         "service_invalid_number": "Veuillez saisir un nombre positif.",
-        "service_auto": "auto"
+        "service_auto": "auto",
+        "service_anchor_no_history": "Aucun enregistrement {categories} dans l'historique : entretien supposé tous les {distance}"
     },
     "time_range": {
         "presets_label": "Plages rapides",
