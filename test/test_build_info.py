@@ -1,3 +1,5 @@
+import pytest
+
 from backend.build_info import BuildInfoProvider, GitMetadataReader, installed_package_version
 from backend.version import __version__
 
@@ -83,6 +85,7 @@ def test_provider_prefers_environment_override(tmp_path):
         "short_commit": SHA_B[:7],
         "branch": "release",
         "source": "env",
+        "channel": "source",
         "pytoyoda_version": "7.1.0",
     }
 
@@ -100,6 +103,14 @@ def test_provider_without_any_commit(tmp_path):
     info = BuildInfoProvider(tmp_path, environ={}).get()
     assert info["commit"] is None and info["short_commit"] is None and info["source"] is None
     assert info["version"] == __version__
+
+
+@pytest.mark.parametrize(
+    "value, channel", [("image", "image"), (" IMAGE ", "image"), ("source", "source"), ("", "source"), ("snap", "source")]
+)
+def test_provider_install_channel(tmp_path, caplog, value, channel):
+    assert BuildInfoProvider(tmp_path, environ={"APP_INSTALL_CHANNEL": value}).get()["channel"] == channel
+    assert ("Ignoring unknown APP_INSTALL_CHANNEL" in caplog.text) == (value == "snap")
 
 
 def test_provider_caches_result(tmp_path):

@@ -4,14 +4,10 @@ __pycache__/
 venv/
 
 # Application Data
-data/credentials.json
-data/mytoyota.db
-data/secrets.key
-data/vehicle_data.json
-data/user_config.yaml
+data/*
+!data/.gitkeep
 uvicorn.log
 *codetree*
 
 .aider*
 .venv/
-data/update_check.json

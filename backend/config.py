@@ -10,7 +10,9 @@ _LOGGER = logging.getLogger(__name__)
 DATA_DIR = (Path(__file__).parent.parent / "data").resolve()
 DATA_DIR.mkdir(exist_ok=True)
 
-DEFAULT_CONFIG_PATH = DATA_DIR / "mytoyota_config.yaml"
+# Shipped with the code, not in DATA_DIR: a volume mounted there would hide it in the Docker image.
+DEFAULT_CONFIG_PATH = Path(__file__).parent.resolve() / "default_config.yaml"
+LEGACY_DEFAULT_CONFIG_NAME = "mytoyota_config.yaml"
 REDACTED_VALUE = "***REDACTED***"
 
 SENSITIVE_EXACT_KEYS = {
@@ -33,12 +35,22 @@ class ConfigManager:
     def __init__(self):
         self.settings: dict = {}
         self._listeners: List[Callable[[dict], None]] = []
+        self._warn_about_legacy_default_config()
         self.load()
 
     @property
     def user_config_path(self) -> Path:
         """Returns the dynamically calculated path to the user config file."""
         return DATA_DIR / "user_config.yaml"
+
+    @staticmethod
+    def _warn_about_legacy_default_config() -> None:
+        """Older versions read the defaults from the data directory; changes made there no longer apply."""
+        legacy_path = DATA_DIR / LEGACY_DEFAULT_CONFIG_NAME
+        if legacy_path.exists():
+            _LOGGER.warning(
+                f"{legacy_path} is no longer used. Move any changes you made there to user_config.yaml, then delete it."
+            )
 
     def register_listener(self, callback: Callable[[dict], None]) -> None:
         """Registers a callback invoked whenever configuration is saved and reloaded."""

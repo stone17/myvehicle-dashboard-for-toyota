@@ -8,6 +8,8 @@ Three independent signals are gathered on every check:
 * pytoyoda: the latest release on PyPI is compared with the installed pytoyoda. pytoyoda is not
   pinned because Toyota changes its API often, so a newer release usually means a rebuild is due.
 
+Prebuilt images are only published for releases, so image installs are never notified about commits.
+
 Only public repository and package data is requested; nothing about the user or vehicle is sent.
 """
 
@@ -24,7 +26,7 @@ from urllib.parse import quote, urlencode
 import httpx
 
 from . import config as config_module
-from .build_info import PYTOYODA_PACKAGE, SHORT_SHA_LENGTH, BuildInfoProvider
+from .build_info import CHANNEL_IMAGE, PYTOYODA_PACKAGE, SHORT_SHA_LENGTH, BuildInfoProvider
 from .config import config_manager
 from .version import __version__, is_newer_version, is_prerelease, parse_version
 
@@ -521,6 +523,8 @@ class UpdateChecker:
         settings = self.settings()
         build = self.build_info.get()
         result = self._current_result(settings, build)
+        if build.get("channel") == CHANNEL_IMAGE:
+            settings["notify_on"] = "releases"  # A commit cannot be installed until an image contains it.
 
         status = {
             "enabled": settings["enabled"],

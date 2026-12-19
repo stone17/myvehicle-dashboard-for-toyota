@@ -1,7 +1,6 @@
 # Keep secrets, local state and dev artifacts out of the image.
-# data/ is mounted as a volume at runtime; only the shipped defaults are baked in.
-data/*
-!data/mytoyota_config.yaml
+# data/ is mounted as a volume at runtime; the shipped defaults are in backend/default_config.yaml.
+data/
 
 .venv/
 venv/
@@ -10,8 +9,14 @@ venv/
 .pytest_cache/
 uvicorn.log
 
-# The update check only reads .git/HEAD, .git/refs and .git/packed-refs;
-# the object history is not needed in the image.
-.git/objects/
-.git/lfs/
-.git/logs/
+# Not needed at runtime.
+.github/
+docs/
+test/
+
+# The update check only reads these three; everything else stays out, above all .git/config,
+# which can contain access tokens.
+.git/*
+!.git/HEAD
+!.git/refs
+!.git/packed-refs

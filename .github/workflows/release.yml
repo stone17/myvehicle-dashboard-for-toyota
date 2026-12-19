@@ -2,6 +2,8 @@ name: Release
 
 # Creates the GitHub release for the version in backend/version.py.
 # To publish a release: bump __version__ and push/merge to main. Nothing else is needed.
+# The Docker image is published right after it (releases created with GITHUB_TOKEN do not trigger
+# other workflows, so it is called from here).
 on:
   push:
     branches: [main]
@@ -21,6 +23,9 @@ jobs:
     # Manual runs from other branches must not publish unmerged code.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      created: ${{ steps.create.outputs.created }}
     steps:
       - uses: actions/checkout@v4
 
@@ -40,6 +45,7 @@ jobs:
           fi
 
       - name: Create release if missing
+        id: create
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
@@ -55,3 +61,14 @@ jobs:
           fi
           gh release create "$TAG" "${args[@]}"
           echo "Created release $TAG for $GITHUB_SHA."
+          echo "created=true" >> "$GITHUB_OUTPUT"
+
+  image:
+    needs: release
+    if: needs.release.outputs.created == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker-image.yml
+    with:
+      tag: ${{ needs.release.outputs.tag }}

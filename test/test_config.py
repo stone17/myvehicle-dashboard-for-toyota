@@ -71,3 +71,22 @@ async def test_post_config_preserves_redacted_secrets_e2e(client, test_data_dir)
 
     assert config_manager.settings["mqtt"]["password"] == "super-secret-password"
     assert config_manager.settings["mqtt"]["port"] == 8883
+
+
+def test_shipped_defaults_load_with_an_empty_data_dir(test_data_dir):
+    """A volume mounted on the data directory must not hide the defaults (Docker image)."""
+    settings = ConfigManager().settings
+
+    assert settings["mqtt"]["discovery_prefix"] == "homeassistant"
+    assert settings["web_server"]["polling"]["mode"] == "interval"
+
+
+def test_legacy_default_config_is_reported_and_ignored(test_data_dir, caplog):
+    ConfigManager()
+    assert "is no longer used" not in caplog.text
+
+    (test_data_dir / "mytoyota_config.yaml").write_text("unit_system: imperial_uk\n", encoding="utf-8")
+    settings = ConfigManager().settings
+
+    assert settings["unit_system"] == "metric"
+    assert "is no longer used" in caplog.text

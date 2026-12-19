@@ -588,6 +588,8 @@
         "pytoyoda_available": "pytoyoda {version} is beschikbaar (geïnstalleerd: {installed}).",
         "how_to": "Voer git pull uit en bouw de container opnieuw om bij te werken.",
         "how_to_pytoyoda": "Bouw de container opnieuw zonder cache om te installeren: docker compose build --pull --no-cache && docker compose up -d",
+        "how_to_image": "Voer dit uit om bij te werken: docker compose pull && docker compose up -d",
+        "image_pytoyoda_delay": "De nieuwe image is meestal binnen een dag beschikbaar.",
         "view_changes": "Wijzigingen bekijken",
         "view_release": "Release bekijken",
         "view_pypi": "Bekijk op PyPI",

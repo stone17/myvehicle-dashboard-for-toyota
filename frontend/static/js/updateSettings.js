@@ -9,6 +9,7 @@
             this.form = document.getElementById('update-settings-form');
             this.enabledInput = document.getElementById('update-check-enabled');
             this.notifySelect = document.getElementById('update-notify-on');
+            this.notifyGroup = document.getElementById('update-notify-group');
             this.installedEl = document.getElementById('update-installed');
             this.pytoyodaEl = document.getElementById('update-pytoyoda');
             this.latestEl = document.getElementById('update-latest');
@@ -45,6 +46,8 @@
             const text = window.UpdateStatusText;
             if (!status || !text) return;
 
+            // Images are only published for releases, so there is nothing to choose.
+            this.notifyGroup?.classList.toggle('hidden', text.isImage(status));
             this.installedEl.textContent = text.installed(status);
             this.pytoyodaEl.textContent = text.pytoyoda(status);
             this.latestEl.textContent = status.last_checked ? text.latest(status) : '-';
