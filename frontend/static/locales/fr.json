@@ -203,7 +203,7 @@
         "weather_pending": "trajets sans température extérieure.",
         "updates": "Mises à jour",
         "updates_desc": "Vérifie sur GitHub si une version plus récente de ce tableau de bord est disponible, et sur PyPI si une version plus récente de la bibliothèque pytoyoda existe. Seules les données publiques du dépôt et du paquet sont interrogées ; aucune donnée personnelle ou du véhicule n'est envoyée.",
-        "update_check_enabled": "Rechercher des mises à jour sur GitHub",
+        "update_check_enabled": "Rechercher les mises à jour du tableau de bord et de pytoyoda",
         "update_notify_on": "M'avertir pour",
         "update_notify_commits": "Chaque nouveau commit",
         "update_notify_releases": "Nouvelles versions uniquement",

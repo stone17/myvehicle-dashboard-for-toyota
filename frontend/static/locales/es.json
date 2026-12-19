@@ -203,7 +203,7 @@
         "weather_pending": "viajes sin temperatura exterior.",
         "updates": "Actualizaciones",
         "updates_desc": "Comprueba en GitHub si hay una versión más reciente de este panel y en PyPI si hay una versión más reciente de la biblioteca pytoyoda. Solo se consultan datos públicos del repositorio y del paquete; no se envían datos personales ni del vehículo.",
-        "update_check_enabled": "Buscar actualizaciones en GitHub",
+        "update_check_enabled": "Buscar actualizaciones del panel y de pytoyoda",
         "update_notify_on": "Notificarme sobre",
         "update_notify_commits": "Cada nuevo commit",
         "update_notify_releases": "Solo nuevas versiones",

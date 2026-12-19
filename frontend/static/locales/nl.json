@@ -203,7 +203,7 @@
         "weather_pending": "ritten zonder buitentemperatuur.",
         "updates": "Updates",
         "updates_desc": "Controleert op GitHub of er een nieuwere versie van dit dashboard is en op PyPI of er een nieuwere pytoyoda-bibliotheek is. Alleen openbare repository- en pakketgegevens worden opgevraagd; er worden geen persoonlijke of voertuiggegevens verzonden.",
-        "update_check_enabled": "Op GitHub naar updates zoeken",
+        "update_check_enabled": "Naar updates voor het dashboard en pytoyoda zoeken",
         "update_notify_on": "Melding bij",
         "update_notify_commits": "Elke nieuwe commit",
         "update_notify_releases": "Alleen nieuwe releases",

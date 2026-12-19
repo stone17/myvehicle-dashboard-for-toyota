@@ -203,7 +203,7 @@
         "weather_pending": "Fahrten ohne Außentemperatur.",
         "updates": "Updates",
         "updates_desc": "Prüft auf GitHub, ob eine neuere Version dieses Dashboards verfügbar ist, und auf PyPI, ob es eine neuere pytoyoda-Bibliothek gibt. Es werden nur öffentliche Repository- und Paketdaten abgefragt; persönliche Daten oder Fahrzeugdaten werden nicht übertragen.",
-        "update_check_enabled": "Auf GitHub nach Updates suchen",
+        "update_check_enabled": "Nach Updates für Dashboard und pytoyoda suchen",
         "update_notify_on": "Benachrichtigen bei",
         "update_notify_commits": "Jedem neuen Commit",
         "update_notify_releases": "Nur neuen Releases",

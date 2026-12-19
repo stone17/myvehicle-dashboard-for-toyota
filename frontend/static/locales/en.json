@@ -203,7 +203,7 @@
         "weather_pending": "trips without outdoor temperature.",
         "updates": "Updates",
         "updates_desc": "Checks GitHub for a newer version of this dashboard and PyPI for a newer pytoyoda library. Only public repository and package data is queried; no personal or vehicle data is sent.",
-        "update_check_enabled": "Check for updates on GitHub",
+        "update_check_enabled": "Check for dashboard and pytoyoda updates",
         "update_notify_on": "Notify me about",
         "update_notify_commits": "Every new commit",
         "update_notify_releases": "New releases only",
