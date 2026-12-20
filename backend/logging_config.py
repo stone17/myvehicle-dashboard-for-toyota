@@ -156,7 +156,8 @@ def setup_logging() -> None:
         stream_handler.setFormatter(formatter)
         root_logger.addHandler(stream_handler)
 
-    if web_log_handler not in root_logger.handlers:
+    first_setup = web_log_handler not in root_logger.handlers
+    if first_setup:
         root_logger.addHandler(web_log_handler)
 
     root_logger.setLevel(resolved_level)
@@ -167,6 +168,8 @@ def setup_logging() -> None:
         log_stream_broker.update_history_size(config_manager.settings["log_history_size"])
 
     logging.info(f"Logging configured. Application level: {app_log_level_name}")
+    if first_setup:
+        config_manager.warn_about_legacy_default_config()
 
 
 def _on_config_updated(_settings: dict) -> None:

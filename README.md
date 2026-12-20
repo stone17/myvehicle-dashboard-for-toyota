@@ -264,9 +264,9 @@ Each check compares that commit with the head of the configured branch (this wor
 
 It also compares the installed pytoyoda version with the latest release on PyPI. The installed version is shown in the sidebar under the app version and in the **Updates** section of the settings. When only pytoyoda is outdated, the notification says so and tells you how to update: pull the ready-made image, or rebuild your own without cache (see [Installation and Usage](#installation-and-usage)). A dashboard update takes precedence, since it brings the newest pytoyoda as well.
 
-**Publishing a release (maintainers):** bump `__version__` in `backend/version.py` and push it to `main`. The `Release` workflow then creates the `vX.Y.Z` tag and a GitHub release with generated notes. Versions with a suffix such as `1.0.0-beta1` are published as pre-releases.
+**Publishing a release (maintainers):** bump `__version__` in `backend/version.py` and push it to `main`. The `Release` workflow first runs the `Docker image` workflow — which runs the tests, starts the image once to check it, and publishes it to `ghcr.io` with the version tag (plus `latest` for full releases) — and then creates the `vX.Y.Z` tag and a GitHub release with generated notes. Versions with a suffix such as `1.0.0-beta1` are published as pre-releases.
 
-The `Docker image` workflow then runs the tests, starts the image once to check it, and publishes it to `ghcr.io` with the version tag, plus `latest` for full releases. It also runs daily and rebuilds the latest release's image when PyPI has a newer pytoyoda. If the tests fail with that pytoyoda, nothing is published and the previous image stays. Pull requests that change the image only build and test it.
+The `Docker image` workflow also runs daily and rebuilds the latest release's image when PyPI has a newer pytoyoda. If the tests fail with that pytoyoda, nothing is published and the previous image stays. Pull requests build and test the image without publishing.
 
 ## Home Assistant via MQTT
 

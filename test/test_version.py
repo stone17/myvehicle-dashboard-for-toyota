@@ -83,3 +83,37 @@ def test_release_workflow_can_read_version():
 @pytest.mark.parametrize("value, accepted", [("0.4.0", True), ("1.0.0-beta1", True), ("v0.4.0", False), ("0.4.0+b1", False)])
 def test_release_workflow_version_rule(value, accepted):
     assert bool(_workflow_version_pattern().match(value)) is accepted
+
+
+def test_release_and_docker_workflows_are_valid_and_ordered():
+    """Regression guard: workflows parse cleanly, pass bash syntax checks, and publish the image before the release."""
+    import shutil
+    import subprocess
+    import yaml
+
+    release_wf = yaml.safe_load((ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"))
+    docker_wf = yaml.safe_load((ROOT / ".github" / "workflows" / "docker-image.yml").read_text(encoding="utf-8"))
+
+    # The GitHub release job must wait for the Docker image job so users are not notified prematurely.
+    release_jobs = release_wf["jobs"]
+    assert "image" in release_jobs["release"]["needs"]
+    assert release_jobs["image"]["uses"] == "./.github/workflows/docker-image.yml"
+
+    # Pull requests must only run the read-only test job, never a job with packages: write.
+    docker_jobs = docker_wf["jobs"]
+    assert docker_jobs["test"]["permissions"] == {"contents": "read"}
+    assert docker_jobs["publish"]["permissions"].get("packages") == "write"
+    assert "publish == 'true'" in docker_jobs["publish"]["if"]
+
+    bash = shutil.which("bash")
+    if bash:
+        for wf_name, wf in (("release.yml", release_wf), ("docker-image.yml", docker_wf)):
+            for job_name, job in wf.get("jobs", {}).items():
+                for step in job.get("steps", []):
+                    script = step.get("run")
+                    if not script:
+                        continue
+                    # Replace ${{ ... }} expressions with safe placeholders before syntax checking.
+                    sanitized = re.sub(r"\$\{\{[^}]+\}\}", "placeholder", script)
+                    proc = subprocess.run([bash, "-n"], input=sanitized, text=True, capture_output=True)
+                    assert proc.returncode == 0, f"Bash syntax error in {wf_name} ({job_name}): {proc.stderr}"

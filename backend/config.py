@@ -35,7 +35,8 @@ class ConfigManager:
     def __init__(self):
         self.settings: dict = {}
         self._listeners: List[Callable[[dict], None]] = []
-        self._warn_about_legacy_default_config()
+        if logging.getLogger().handlers:
+            self.warn_about_legacy_default_config()
         self.load()
 
     @property
@@ -44,7 +45,7 @@ class ConfigManager:
         return DATA_DIR / "user_config.yaml"
 
     @staticmethod
-    def _warn_about_legacy_default_config() -> None:
+    def warn_about_legacy_default_config() -> None:
         """Older versions read the defaults from the data directory; changes made there no longer apply."""
         legacy_path = DATA_DIR / LEGACY_DEFAULT_CONFIG_NAME
         if legacy_path.exists():

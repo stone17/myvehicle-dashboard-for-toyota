@@ -90,3 +90,21 @@ def test_legacy_default_config_is_reported_and_ignored(test_data_dir, caplog):
 
     assert settings["unit_system"] == "metric"
     assert "is no longer used" in caplog.text
+
+
+def test_legacy_default_config_warning_reaches_web_logs(test_data_dir):
+    """Startup logging must record the legacy config warning in the web UI log buffer."""
+    import logging
+    from backend.logging_config import log_stream_broker, setup_logging, web_log_handler
+
+    (test_data_dir / "mytoyota_config.yaml").write_text("unit_system: imperial_uk\n", encoding="utf-8")
+    root_logger = logging.getLogger()
+    root_logger.removeHandler(web_log_handler)
+    log_stream_broker.history.clear()
+
+    setup_logging()
+
+    assert any(
+        entry["level"] == "WARNING" and "mytoyota_config.yaml is no longer used" in entry["message"]
+        for entry in log_stream_broker.history
+    )
