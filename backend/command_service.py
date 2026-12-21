@@ -42,6 +42,8 @@ from .vehicle_parser import VehicleParser
 _LOGGER = logging.getLogger(__name__)
 
 ACCEPTED_RETURN_CODE = "000000"
+# Only explicit failure strings reject; unknown status text is left to errors/code/return_code checks.
+FAILED_STATUS_VALUES = frozenset({"error", "failed", "failure", "rejected"})
 REFRESH_DELAY_LIMITS = (5, 120)
 CLIMATE_TEMPERATURE_LIMITS_C = (15.0, 30.0)
 CLIMATE_DURATION_LIMITS_MIN = (1, 60)
@@ -131,16 +133,24 @@ class BaseRemoteCommand(ABC):
 
     @classmethod
     def check_status_model(cls, response) -> None:
-        """A StatusModel is rejected when it lists errors or carries an HTTP error code."""
+        """A StatusModel is rejected when it lists errors, carries an HTTP error code, or reports an explicit failure status."""
         errors = getattr(response, "errors", None)
         code = getattr(response, "code", None)
-        if errors or (isinstance(code, int) and code >= 400):
+        status = getattr(response, "status", None)
+        failed_status = isinstance(status, str) and status.strip().lower() in FAILED_STATUS_VALUES
+        if errors or (isinstance(code, int) and code >= 400) or failed_status:
             details = "; ".join(str(error) for error in errors) if errors else ""
-            _LOGGER.error(f"Toyota rejected remote command: code={code}, errors={errors}")
+            status_detail = getattr(response, "message", None) or (f"status={status}" if failed_status else "")
+            _LOGGER.error(f"Toyota rejected remote command: status={status}, code={code}, errors={errors}")
             raise CommandPreconditionError(
                 " ".join(
                     part
-                    for part in ("The vehicle rejected the command.", details, cls.toyota_messages(response))
+                    for part in (
+                        "The vehicle rejected the command.",
+                        details,
+                        status_detail,
+                        cls.toyota_messages(response),
+                    )
                     if part
                 )
             )
@@ -149,7 +159,10 @@ class BaseRemoteCommand(ABC):
     def check_return_code(cls, response, required: bool) -> None:
         """Verifies payload.return_code == "000000" (a missing code only fails when required)."""
         payload = getattr(response, "payload", None)
-        code = getattr(payload, "return_code", None) if payload is not None else None
+        if isinstance(payload, dict):
+            code = payload.get("return_code") if "return_code" in payload else payload.get("returnCode")
+        else:
+            code = getattr(payload, "return_code", None) if payload is not None else None
         if code == ACCEPTED_RETURN_CODE or (code is None and not required):
             return
         _LOGGER.error(f"Toyota returned code {code} for remote command: {cls.toyota_messages(response)}")
@@ -186,6 +199,7 @@ class LockRemoteCommand(BaseRemoteCommand):
     async def send(self, vehicle) -> None:
         response = await vehicle.post_command(self.command_type)
         self.check_status_model(response)
+        self.check_return_code(response, required=False)
 
     def apply_optimistic(self, vehicle_dict: dict, now_iso: str) -> None:
         status = vehicle_dict.setdefault("status", {})
@@ -307,12 +321,11 @@ class RefreshRemoteCommand(BaseRemoteCommand):
             raise CommandPreconditionError("This vehicle does not support remote climate control.")
 
     async def send(self, vehicle) -> None:
-        if self.target == "status":
-            response = await vehicle.refresh_status()
-            self.check_status_model(response)
-            self.check_return_code(response, required=False)
-        else:
-            self.check_status_model(await vehicle.refresh_climate_status())
+        response = (
+            await vehicle.refresh_status() if self.target == "status" else await vehicle.refresh_climate_status()
+        )
+        self.check_status_model(response)
+        self.check_return_code(response, required=False)
 
 
 # --- Service -------------------------------------------------------------------------------------
@@ -325,6 +338,8 @@ class ToyotaCommandService:
         # The fetcher owns the authenticated MyT session (PatchedController headers, raw response archive).
         self.fetcher_service = fetcher_service or default_fetcher_service
         self._vin_locks: Dict[str, asyncio.Lock] = {}
+        self._vin_generations: Dict[str, int] = {}
+        self._vin_refresh_tasks: Dict[str, asyncio.Task] = {}
         self._background_tasks: set = set()
 
     @staticmethod
@@ -402,6 +417,34 @@ class ToyotaCommandService:
         except Exception as e:
             _LOGGER.error(f"Failed to publish vehicle {vehicle_dict.get('vin')} to MQTT after command: {e}", exc_info=True)
 
+    def _advance_generation(self, vin: str) -> int:
+        """Advances the VIN's command generation and cancels any superseded delayed refresh task."""
+        generation = self._vin_generations.get(vin, 0) + 1
+        self._vin_generations[vin] = generation
+        prior = self._vin_refresh_tasks.pop(vin, None)
+        if prior is not None and not prior.done():
+            prior.cancel()
+        return generation
+
+    def _is_generation_current(self, vin: str, generation: Optional[int]) -> bool:
+        """True when no newer command has succeeded for this VIN since `generation` was issued."""
+        return generation is None or self._vin_generations.get(vin, 0) == generation
+
+    def _is_command_in_flight(self, vin: str) -> bool:
+        lock = self._vin_locks.get(vin)
+        return lock is not None and lock.locked()
+
+    async def _wait_for_idle(self, vin: str) -> None:
+        """Waits until no command is being sent for this VIN.
+
+        The lock is only touched to queue behind the running command and is released without an
+        intervening await, so this never makes a new command hit the 409 "in progress" check.
+        """
+        lock = self._vin_locks.get(vin)
+        while lock is not None and lock.locked():
+            async with lock:
+                pass
+
     async def execute(self, vin: str, command: BaseRemoteCommand, mqtt_handler=None) -> dict:
         """Runs one command end to end; raises RemoteCommandError subclasses on failure."""
         self.check_permissions(command)
@@ -411,6 +454,7 @@ class ToyotaCommandService:
 
         async with lock:
             await self._send(vin, command)
+            generation = self._advance_generation(vin)
             now_iso = self._now_iso()
             try:
                 updated = await vehicle_cache.update_vehicle(vin, lambda v: command.apply_optimistic(v, now_iso))
@@ -421,7 +465,9 @@ class ToyotaCommandService:
 
         delay = self.refresh_delay()
         if delay is not None:
-            self._schedule(self._delayed_targeted_refresh(vin, command, delay, mqtt_handler))
+            self._schedule_refresh(
+                vin, self._delayed_targeted_refresh(vin, command, delay, mqtt_handler, generation=generation)
+            )
         _LOGGER.info(f"Remote command '{command.name}' accepted for VIN {vin}.")
         return {
             "status": "accepted",
@@ -430,31 +476,68 @@ class ToyotaCommandService:
             "vehicle": updated,
         }
 
-    def _schedule(self, coroutine) -> None:
+    def _schedule_refresh(self, vin: str, coroutine) -> None:
         task = asyncio.create_task(coroutine)
         self._background_tasks.add(task)
-        task.add_done_callback(self._background_tasks.discard)
+        self._vin_refresh_tasks[vin] = task
+
+        def _cleanup(finished: asyncio.Task) -> None:
+            self._background_tasks.discard(finished)
+            if self._vin_refresh_tasks.get(vin) is finished:
+                self._vin_refresh_tasks.pop(vin, None)
+
+        task.add_done_callback(_cleanup)
 
     async def _delayed_targeted_refresh(
-        self, vin: str, command: BaseRemoteCommand, delay: float, mqtt_handler=None
+        self,
+        vin: str,
+        command: BaseRemoteCommand,
+        delay: float,
+        mqtt_handler=None,
+        generation: Optional[int] = None,
     ) -> Optional[dict]:
-        """Waits, re-reads only the endpoints the command affected and updates that cache slice."""
+        """Waits, re-reads only the endpoints the command affected and updates that cache slice if still current."""
         try:
             await asyncio.sleep(delay)
+            # A command still being sent may be rejected (generation unchanged) or succeed (generation
+            # advances and its own refresh takes over), so wait for the outcome instead of guessing.
+            await self._wait_for_idle(vin)
+            if not self._is_generation_current(vin, generation):
+                _LOGGER.info(f"Skipping superseded refresh after '{command.name}' for VIN {vin}.")
+                return None
             async with self.fetcher_service._authenticated_client(f"cmd_refresh_{command.name}") as client:
                 if client is None:
                     _LOGGER.warning(f"Skipping refresh after '{command.name}': credentials not configured.")
                     return None
                 vehicle = await self._find_vehicle(client, vin)
                 await vehicle.update(only=list(command.refresh_endpoints))
-                parser = VehicleParser(vehicle)
-                updated = await vehicle_cache.update_vehicle(
-                    vin, lambda v: parser.apply_refreshed_slices(v, command.refresh_endpoints)
-                )
+            parser = VehicleParser(vehicle)
+            applied = False
+
+            def apply_if_current(vehicle_dict: dict) -> None:
+                nonlocal applied
+                if not self._is_command_in_flight(vin) and self._is_generation_current(vin, generation):
+                    parser.apply_refreshed_slices(vehicle_dict, command.refresh_endpoints)
+                    applied = True
+
+            while True:
+                await self._wait_for_idle(vin)
+                if not self._is_generation_current(vin, generation):
+                    _LOGGER.info(f"Discarding stale refresh after '{command.name}' for VIN {vin} (newer command succeeded).")
+                    return None
+                updated = await vehicle_cache.update_vehicle(vin, apply_if_current)
+                if applied:
+                    break
+                if updated is None:
+                    return None  # cache missing or VIN absent; update_vehicle already logged why
+                # A command started while the cache write was queued: wait for its outcome and re-check.
             _LOGGER.info(f"Refreshed {', '.join(command.refresh_endpoints)} for VIN {vin} after '{command.name}'.")
             await self._publish(mqtt_handler, updated)
             return updated
         except asyncio.CancelledError:
+            if not self._is_generation_current(vin, generation):
+                _LOGGER.info(f"Cancelled superseded refresh after '{command.name}' for VIN {vin}.")
+                return None
             raise
         except Exception as e:
             _LOGGER.error(f"Targeted refresh after '{command.name}' failed for VIN {vin}: {e}", exc_info=True)

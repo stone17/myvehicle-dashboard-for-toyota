@@ -200,12 +200,49 @@ async def test_explicitly_unsupported_trunk_is_rejected(remote):
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "response",
-    [status_ok(errors=[{"code": "CTP-REMOTE-40006"}]), status_ok(code=403, message="Forbidden")],
+    [
+        status_ok(errors=[{"code": "CTP-REMOTE-40006"}]),
+        status_ok(code=403, message="Forbidden"),
+        status_ok(status="error", message="Command failed"),
+        climate_ack("118003", [{"description": "Driver door is open", "responseCode": "RC-LOCK"}]),
+        climate_ack("200000"),
+    ],
 )
-async def test_lock_rejection_in_status_model(remote, response):
+@pytest.mark.parametrize("target", ["doors", "trunk"])
+async def test_lock_rejection_does_not_update_cache_optimistically(remote, response, target):
+    await seed_cache()
+    before = await cached()
     service, _ = service_with(build_vehicle(api=build_api(send_command=response)))
-    with pytest.raises(CommandPreconditionError, match="rejected"):
-        await service.execute(VIN, LockRemoteCommand("lock"))
+
+    with pytest.raises(CommandPreconditionError) as exc:
+        await service.execute(VIN, LockRemoteCommand("lock", target))
+    assert exc.value.http_status == 400
+    assert await cached() == before
+
+
+@pytest.mark.asyncio
+async def test_lock_accepts_zero_return_code_and_rejects_raw_api_nonzero_return_code(remote):
+    from pytoyoda.api import Api
+
+    await seed_cache()
+    controller = MagicMock()
+    controller.request_json = AsyncMock(
+        return_value={"status": "success", "payload": {"appRequestNo": "REQ-9", "returnCode": "118003"}}
+    )
+    real_api = Api(controller)
+    vehicle = build_vehicle(api=real_api)
+    service, _ = service_with(vehicle)
+
+    with pytest.raises(CommandPreconditionError, match="118003"):
+        await service.execute(VIN, LockRemoteCommand("lock", "doors"))
+    assert (await cached())["status"]["doors"]["front_left"]["locked"] is False
+
+    controller.request_json = AsyncMock(
+        return_value={"status": "success", "payload": {"appRequestNo": "REQ-10", "returnCode": "000000"}}
+    )
+    result = await service.execute(VIN, LockRemoteCommand("lock", "doors"))
+    assert result["status"] == "accepted"
+    assert (await cached())["status"]["doors"]["front_left"]["locked"] is True
 
 
 @pytest.mark.asyncio
@@ -472,3 +509,135 @@ async def test_delayed_refresh_errors_are_logged(remote, caplog):
     service, _ = service_with(no_credentials=True)
     assert await service._delayed_targeted_refresh(VIN, LockRemoteCommand("lock"), 0) is None
     assert "credentials not configured" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_newer_command_cancels_sleeping_delayed_refresh(remote):
+    """A sleeping refresh from an earlier command is cancelled when a newer command succeeds."""
+    remote.update(auto_refresh_after_command=True, refresh_delay_seconds=60)
+    await seed_cache()
+    api = build_api(send_command=status_ok(), get_remote_status=lock_status(locked=True))
+    service, _ = service_with(build_vehicle(api=api))
+
+    await service.execute(VIN, LockRemoteCommand("lock", "doors"))
+    first_task = service._vin_refresh_tasks[VIN]
+    await asyncio.sleep(0)
+
+    await service.execute(VIN, LockRemoteCommand("unlock", "doors"))
+    second_task = service._vin_refresh_tasks[VIN]
+    await asyncio.sleep(0)
+
+    assert first_task.done()
+    assert second_task is not first_task and not second_task.done()
+    api.get_remote_status.assert_not_awaited()
+    assert (await cached())["status"]["doors"]["front_left"]["locked"] is False
+
+    second_task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await second_task
+
+
+@pytest.mark.asyncio
+async def test_inflight_delayed_refresh_cannot_overwrite_newer_command(remote):
+    """An already-fetching refresh from command 1 must discard stale status after command 2 runs."""
+    from backend.config import config_manager
+
+    await seed_cache()
+    config_manager.settings["mqtt"] = {"enabled": True}
+    refresh_started = asyncio.Event()
+    release_refresh = asyncio.Event()
+    api = build_api(send_command=status_ok())
+
+    async def slow_stale_status(*_args, **_kwargs):
+        refresh_started.set()
+        await release_refresh.wait()
+        return lock_status(locked=True)
+
+    api.get_remote_status.side_effect = slow_stale_status
+    service, _ = service_with(build_vehicle(api=api))
+    mqtt_handler = MagicMock()
+
+    await service.execute(VIN, LockRemoteCommand("lock", "doors"))
+    gen1 = service._vin_generations[VIN]
+    refresh_task = asyncio.create_task(
+        service._delayed_targeted_refresh(VIN, LockRemoteCommand("lock", "doors"), 0, mqtt_handler, generation=gen1)
+    )
+    await refresh_started.wait()
+
+    # Newer unlock command completes while the old lock refresh is still awaiting Toyota's response.
+    await service.execute(VIN, LockRemoteCommand("unlock", "doors"))
+    assert (await cached())["status"]["doors"]["front_left"]["locked"] is False
+
+    release_refresh.set()
+    assert await refresh_task is None
+    assert (await cached())["status"]["doors"]["front_left"]["locked"] is False
+    mqtt_handler.publish.assert_not_called()
+
+
+async def _start_refresh_behind_blocked_command(send_outcome):
+    """Command 1 (unlock) succeeds; command 2 (lock) blocks mid-send while command 1's refresh comes due.
+
+    Returns (service, api, refresh_task, command_2_task, release_event). The fake vehicle reports
+    doors locked, so a refresh that commits flips the cached doors to locked=True.
+    """
+    await seed_cache()
+    api = build_api(send_command=status_ok(), get_remote_status=lock_status(locked=True))
+    service, _ = service_with(build_vehicle(api=api))
+    await service.execute(VIN, LockRemoteCommand("unlock", "doors"))
+    gen1 = service._vin_generations[VIN]
+
+    release = asyncio.Event()
+
+    async def blocked_send(*_args, **_kwargs):
+        await release.wait()
+        return send_outcome
+
+    api.send_command.side_effect = blocked_send
+    command_2 = asyncio.create_task(service.execute(VIN, LockRemoteCommand("lock", "doors")))
+    await asyncio.sleep(0.01)
+    assert service._vin_locks[VIN].locked()
+
+    refresh = asyncio.create_task(
+        service._delayed_targeted_refresh(VIN, LockRemoteCommand("unlock", "doors"), 0, generation=gen1)
+    )
+    await asyncio.sleep(0.01)
+    assert not refresh.done(), "refresh must wait for the in-flight command's outcome"
+    api.get_remote_status.assert_not_awaited()
+    return service, api, refresh, command_2, release
+
+
+@pytest.mark.asyncio
+async def test_refresh_waiting_on_inflight_command_is_dropped_when_that_command_succeeds(remote):
+    service, api, refresh, command_2, release = await _start_refresh_behind_blocked_command(status_ok())
+    release.set()
+    await command_2
+    # Command 2 succeeded: its optimistic lock stands and command 1's refresh is superseded.
+    assert await refresh is None
+    api.get_remote_status.assert_not_awaited()
+    assert (await cached())["status"]["doors"]["front_left"]["locked"] is True
+
+
+@pytest.mark.asyncio
+async def test_refresh_waiting_on_inflight_command_still_runs_when_that_command_is_rejected(remote):
+    service, api, refresh, command_2, release = await _start_refresh_behind_blocked_command(
+        climate_ack("118003", [{"description": "Driver door is open", "responseCode": "RC-LOCK"}])
+    )
+    assert (await cached())["status"]["doors"]["front_left"]["locked"] is False
+    release.set()
+    with pytest.raises(CommandPreconditionError):
+        await command_2
+    # Command 2 was rejected, so command 1's refresh must still confirm the real vehicle state.
+    assert await refresh is not None
+    api.get_remote_status.assert_awaited()
+    assert (await cached())["status"]["doors"]["front_left"]["locked"] is True
+
+
+@pytest.mark.asyncio
+async def test_refresh_gives_up_when_vehicle_is_missing_from_cache(remote):
+    """A missing cache entry must end the refresh instead of retrying the cache write forever."""
+    api = build_api(get_remote_status=lock_status(locked=True))
+    service, _ = service_with(build_vehicle(api=api))
+    result = await asyncio.wait_for(
+        service._delayed_targeted_refresh(VIN, LockRemoteCommand("lock", "doors"), 0, generation=None), timeout=2
+    )
+    assert result is None

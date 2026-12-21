@@ -9,6 +9,8 @@ from typing import Any
 
 from pytoyoda.api import Api
 from pytoyoda.controller import Controller
+from pytoyoda.models.endpoints.climate import RemoteClimateControlPayloadModel
+from pytoyoda.models.endpoints.common import StatusModel
 
 from .config import config_manager
 from .raw_archive import current_poll_updates, raw_archive
@@ -63,6 +65,24 @@ async def _patched_get_trips(self, *args, **kwargs):
 
 
 Api.get_trips = _patched_get_trips
+
+
+class PayloadStatusModel(StatusModel):
+    """Preserves payload.return_code on endpoints where pytoyoda parses into bare StatusModel."""
+
+    payload: RemoteClimateControlPayloadModel | None = None
+
+
+_orig_request_and_parse = getattr(Api._request_and_parse, "__wrapped__", Api._request_and_parse)
+
+
+@functools.wraps(_orig_request_and_parse)
+async def _patched_request_and_parse(self, model, method: str, endpoint: str, **kwargs):
+    effective_model = PayloadStatusModel if model is StatusModel else model
+    return await _orig_request_and_parse(self, effective_model, method, endpoint, **kwargs)
+
+
+Api._request_and_parse = _patched_request_and_parse
 
 
 class PatchedController(Controller):
