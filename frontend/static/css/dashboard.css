@@ -322,6 +322,158 @@
     font-style: italic;
 }
 
+/* --- Side column: Vehicle Status + Climate & Heaters --- */
+.side-panels-column {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.side-panels-column > .panel {
+    flex: 0 0 auto;
+}
+
+.vehicle-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: -5px 0 15px 0;
+}
+
+.vehicle-actions .small-btn.subtle-btn {
+    background-color: transparent;
+    color: var(--text-muted);
+    border: 1px solid var(--border-color);
+}
+
+.vehicle-actions .small-btn.subtle-btn:hover {
+    border-color: var(--text-muted);
+}
+
+.climate-badge {
+    font-size: 0.75em;
+    font-weight: bold;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background-color: var(--table-stripe-bg);
+    color: var(--text-muted);
+    border: 1px solid var(--border-color);
+    white-space: nowrap;
+}
+
+.climate-badge.running { background-color: var(--success-bg); color: var(--success-text); }
+.climate-badge.pending { background-color: var(--info-bg); color: var(--info-text); }
+.climate-badge.unsupported { opacity: 0.7; }
+
+.climate-unsupported {
+    color: var(--text-subtle);
+    font-size: 0.9em;
+    margin: 0;
+}
+
+.climate-metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
+    gap: 1px;
+    background-color: var(--border-color);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    overflow: hidden;
+    margin-bottom: 10px;
+}
+
+.climate-metric {
+    display: flex;
+    flex-direction: column;
+    padding: 8px 10px;
+    background-color: var(--panel-bg);
+}
+
+.climate-metric-label {
+    font-size: 0.75em;
+    color: var(--text-very-subtle);
+    text-transform: uppercase;
+}
+
+.climate-metric-value {
+    font-size: 1.1em;
+    font-weight: bold;
+}
+
+.climate-option-value {
+    font-weight: bold;
+    color: var(--text-muted);
+}
+
+.climate-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 0.9em;
+}
+
+.climate-form .vehicle-actions {
+    margin: 4px 0 0 0;
+}
+
+.climate-form-row,
+.climate-seat {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+}
+
+.temp-stepper {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.temp-stepper .temp-step {
+    min-width: 30px;
+    font-weight: bold;
+}
+
+.temp-value {
+    min-width: 64px;
+    text-align: center;
+    font-weight: bold;
+}
+
+.climate-toggles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+}
+
+.climate-toggle,
+.climate-save {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+}
+
+.climate-seats {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.climate-seat select {
+    padding: 3px 6px;
+    min-width: 100px;
+}
+
+@media (max-width: 900px) {
+    .side-panels-column {
+        flex: none;
+    }
+}
+
 @media (max-width: 600px) {
     .vehicle-stats {
         grid-template-columns: 1fr;
@@ -352,5 +504,9 @@
     }
     .last-updated {
         white-space: normal;
+    }
+    .vehicle-actions .small-btn {
+        flex: 1 1 auto;
+        padding: 8px 10px;
     }
 }

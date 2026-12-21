@@ -53,3 +53,21 @@ def test_db_session(test_data_dir):
         Base.metadata.create_all(bind=test_engine)
         yield
         Base.metadata.drop_all(bind=test_engine)
+
+
+@pytest.fixture(scope="function")
+def remote(test_data_dir):
+    """Write-back (remote control) enabled with auto refresh off and MQTT disabled; tests may mutate it."""
+    from backend.config import config_manager
+
+    settings = {
+        "enabled": True,
+        "allow_locks": True,
+        "allow_climate": True,
+        "allow_mqtt_commands": False,
+        "confirm_actions": True,
+        "auto_refresh_after_command": False,
+        "refresh_delay_seconds": 15,
+    }
+    with patch.dict(config_manager.settings, {"remote_control": settings, "mqtt": {"enabled": False}}):
+        yield settings

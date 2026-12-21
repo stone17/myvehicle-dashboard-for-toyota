@@ -56,6 +56,15 @@ class TimeHelper:
         return dt_utc_aware.astimezone(tz)
 
     @classmethod
+    def to_local_iso(cls, value, config_manager=None) -> Optional[str]:
+        """Formats a datetime as a local-aware ISO string (naive values are UTC); other values pass through as str."""
+        if value is None:
+            return None
+        if isinstance(value, datetime.datetime):
+            return cls.convert_utc_to_local_aware(cls.convert_to_naive_utc(value), config_manager).isoformat()
+        return str(value)
+
+    @classmethod
     def get_sqlite_offset_string(cls, config_manager) -> str:
         """Returns the SQLite modifier string for the current timezone offset in minutes (e.g., '+120 minutes')."""
         tz = cls.get_timezone(config_manager)
@@ -101,6 +110,7 @@ get_naive_utc_now = time_helper.get_naive_utc_now
 get_local_today = time_helper.get_local_today
 convert_to_naive_utc = time_helper.convert_to_naive_utc
 convert_utc_to_local_aware = time_helper.convert_utc_to_local_aware
+to_local_iso = time_helper.to_local_iso
 get_sqlite_offset_string = time_helper.get_sqlite_offset_string
 convert_from_local_naive = time_helper.convert_from_local_naive
 parse_iso_to_naive_utc = time_helper.parse_iso_to_naive_utc

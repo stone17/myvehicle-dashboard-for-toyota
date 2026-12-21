@@ -134,6 +134,42 @@
             </form>
         </section>
 
+        <section class="settings-section" id="remote-control-settings-section">
+            <h2 data-i18n="settings.remote_control">Vehicle Remote Control (Write-Back)</h2>
+            <p data-i18n="settings.remote_control_desc">Lets the dashboard send commands to your vehicle: lock and unlock the doors and trunk, start or stop climate and set the defrosters, steering wheel and seat heaters.</p>
+            <form id="remote-control-settings-form">
+                <div class="form-group">
+                    <label><input type="checkbox" id="remote-control-enabled" name="enabled"> <span data-i18n="settings.remote_control_enabled">Enable Remote Vehicle Control (Write-Back)</span></label>
+                    <p class="warning-text">
+                        <strong><span data-i18n="settings.warning">Warning:</span></strong> <span data-i18n="settings.remote_control_warning">Commands physically act on the vehicle: they can unlock the doors or run the climate system unattended. Every command and status wake-up also drains the 12V battery a little.</span>
+                    </p>
+                </div>
+                <fieldset id="remote-control-options">
+                    <legend data-i18n="settings.remote_control_options">Allowed Commands</legend>
+                    <div class="form-group">
+                        <label><input type="checkbox" id="remote-allow-locks" name="allow_locks"> <span data-i18n="settings.remote_allow_locks">Allow Door &amp; Trunk Lock / Unlock</span></label>
+                    </div>
+                    <div class="form-group">
+                        <label><input type="checkbox" id="remote-allow-climate" name="allow_climate"> <span data-i18n="settings.remote_allow_climate">Allow Climate, Defroster &amp; Seat/Wheel Heater Control</span></label>
+                    </div>
+                    <div class="form-group">
+                        <label><input type="checkbox" id="remote-confirm-actions" name="confirm_actions"> <span data-i18n="settings.remote_confirm_actions">Require Confirmation Before Sending Commands</span></label>
+                    </div>
+                    <div class="form-group">
+                        <label><input type="checkbox" id="remote-auto-refresh" name="auto_refresh_after_command"> <span data-i18n="settings.remote_auto_refresh">Auto-Refresh Vehicle Status After Commands</span></label>
+                        <label for="remote-refresh-delay" data-i18n="settings.remote_refresh_delay">Refresh delay (seconds, 5–120)</label>
+                        <input type="number" id="remote-refresh-delay" name="refresh_delay_seconds" min="5" max="120" step="1">
+                    </div>
+                    <div class="form-group">
+                        <label><input type="checkbox" id="remote-allow-mqtt-commands" name="allow_mqtt_commands"> <span data-i18n="settings.remote_allow_mqtt">Allow Remote Commands via MQTT</span></label>
+                        <p data-i18n="settings.remote_allow_mqtt_desc">When enabled, anyone who can publish to the MQTT command topic can lock, unlock or run the climate of your vehicle. Secure your broker before enabling this.</p>
+                    </div>
+                </fieldset>
+                <button type="submit" data-i18n="settings.save_remote_control">Save Remote Control Settings</button>
+                <p id="remote-control-status-message" class="status-message"></p>
+            </form>
+        </section>
+
         <section class="settings-section">
             <h2 data-i18n="settings.polling">Polling Settings</h2>
             <p data-i18n="settings.polling_desc">Configure how often the application fetches data from the Toyota API.</p>
@@ -352,6 +388,7 @@
 <script src="/static/js/mapUtils.js?v={{ cache_buster }}"></script>
 <script src="/static/js/geocoderTester.js?v={{ cache_buster }}"></script>
 <script src="/static/js/weatherSettings.js?v={{ cache_buster }}"></script>
+<script src="/static/js/remoteControlSettings.js?v={{ cache_buster }}"></script>
 <script src="/static/js/updateSettings.js?v={{ cache_buster }}"></script>
 <script src="/static/js/serviceSettings.js?v={{ cache_buster }}"></script>
 <script src="/static/js/settings.js?v={{ cache_buster }}"></script>

@@ -20,6 +20,9 @@ const MQTT_SENSORS = {
     location_tracker: 'Location on Map (Home Assistant)',
     trip_event: 'New Trip Event (Home Assistant)',
     poll_button: 'Poll Now Button',
+    climate_status: 'Climate Status',
+    cabin_temperature: 'Cabin Temperature',
+    climate_target_temperature: 'Climate Target Temperature',
 };
 
 class SettingsPage {
@@ -59,6 +62,7 @@ class SettingsPage {
 
         this.geocoderTester = new window.GeocoderTester();
         this.weatherSettings = new window.WeatherSettingsPanel();
+        this.remoteControlSettings = new window.RemoteControlSettingsPanel();
         this.updateSettings = new window.UpdateSettingsPanel();
         this.serviceSettings = new window.ServiceSettingsPanel();
     }
@@ -68,6 +72,7 @@ class SettingsPage {
         this.populateCheckboxes(this.mqttSensorSelection, MQTT_SENSORS, 'mqtt-sensor');
         this.bindEvents();
         this.weatherSettings.bind();
+        this.remoteControlSettings.bind();
         this.updateSettings.bind();
         this.serviceSettings.bind();
         try {
@@ -258,6 +263,7 @@ class SettingsPage {
             }
 
             this.weatherSettings.load(config.weather || {});
+            this.remoteControlSettings.load(config.remote_control || {});
             this.updateSettings.load(config.update_check || {});
             this.serviceSettings.load(config.service_reminder || {});
 

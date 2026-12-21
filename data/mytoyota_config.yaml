@@ -57,6 +57,18 @@ mqtt:
     location_tracker: false
     trip_event: false
     poll_button: false
+    climate_status: false
+    cabin_temperature: false
+    climate_target_temperature: false
+# Write-back actuation (locks, climate) is strictly opt-in: the dashboard stays read-only by default.
+remote_control:
+  enabled: false
+  allow_locks: true
+  allow_climate: true
+  allow_mqtt_commands: false
+  confirm_actions: true
+  auto_refresh_after_command: true
+  refresh_delay_seconds: 15
 dashboard_sensors:
   odometer: true
   range: true

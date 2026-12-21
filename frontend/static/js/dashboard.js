@@ -81,6 +81,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             window.dashboardStats.updateStatusPanel(vehicleCard, vehicleToRender.status);
+            window.vehicleControls.render(vehicleCard, vehicleToRender, { onReload: () => this.loadVehicleData() });
             window.dashboardStats.applyStatOrder(vehicleCard, vehicleToRender.vin);
             window.dashboardStats.setupStatEditing(vehicleCard, vehicleToRender.vin);
 

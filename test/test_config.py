@@ -71,3 +71,39 @@ async def test_post_config_preserves_redacted_secrets_e2e(client, test_data_dir)
 
     assert config_manager.settings["mqtt"]["password"] == "super-secret-password"
     assert config_manager.settings["mqtt"]["port"] == 8883
+
+
+def test_remote_control_defaults_are_read_only(test_data_dir):
+    """Write-back must stay off for existing and new installs until the user opts in."""
+    settings = ConfigManager().settings
+
+    assert settings["remote_control"] == {
+        "enabled": False,
+        "allow_locks": True,
+        "allow_climate": True,
+        "allow_mqtt_commands": False,
+        "confirm_actions": True,
+        "auto_refresh_after_command": True,
+        "refresh_delay_seconds": 15,
+    }
+
+
+def test_climate_mqtt_sensors_are_opt_in(test_data_dir):
+    """New sensors are off by default so existing Domoticz/HA discovery stays unchanged."""
+    enabled = ConfigManager().settings["mqtt"]["enabled_sensors"]
+
+    for key in ("climate_status", "cabin_temperature", "climate_target_temperature"):
+        assert enabled[key] is False
+
+
+@pytest.mark.asyncio
+async def test_remote_control_settings_round_trip_via_api(client, test_data_dir):
+    response = await client.post(
+        "/api/config", json={"remote_control": {"enabled": True, "allow_mqtt_commands": True, "refresh_delay_seconds": 30}}
+    )
+    assert response.status_code == 200
+
+    remote = (await client.get("/api/config")).json()["remote_control"]
+    assert remote["enabled"] is True and remote["allow_mqtt_commands"] is True
+    assert remote["refresh_delay_seconds"] == 30
+    assert remote["allow_locks"] is True

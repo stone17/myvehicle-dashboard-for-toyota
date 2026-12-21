@@ -1,5 +1,5 @@
 import json
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -378,3 +378,178 @@ def test_listener_last_will_and_status_follow_ha_extras(MockMqttClient, ha_extra
         listener.will_set.assert_not_called()
         assert status_publishes == []
     listener.disconnect.assert_called_once()
+
+
+# --- Climate sensors and gated remote commands ---------------------------------------------------
+
+CLIMATE_VEHICLE = {
+    "vin": "CLIMVIN",
+    "alias": "bZ4X",
+    "climate": {
+        "status": "running",
+        "is_on": True,
+        "using_preset": False,
+        "duration_minutes": 15,
+        "current_temp_c": 20.0,
+        "target_temp_c": 22.5,
+        "heating": {"front_defroster": True, "rear_defogger": False, "steering_heater": None},
+        "seat_heaters": {"driver_seat": "high", "passenger_seat": None},
+    },
+}
+CLIMATE_SENSORS = ("climate_status", "cabin_temperature", "climate_target_temperature")
+
+
+@pytest.mark.parametrize("unit_system, unit, cabin, target", [("metric", "°C", 20.0, 22.5), ("imperial_us", "°F", 68.0, 72.5)])
+@patch("backend.mqtt.mqtt_client.Client")
+def test_climate_sensors_publish_converted_temperatures(MockMqttClient, unit_system, unit, cabin, target):
+    from backend.config import config_manager
+
+    client = MockMqttClient.return_value
+    config = {"enabled": True, "broker": "localhost", "base_topic": "mytoyota/{vin}",
+              "enabled_sensors": {key: True for key in CLIMATE_SENSORS}}
+    with patch.dict(config_manager.settings, {"mqtt": config, "unit_system": unit_system}):
+        MqttHandler().publish(CLIMATE_VEHICLE, autodiscovery=True)
+
+    published = {c.args[0]: json.loads(c.args[1]) for c in client.publish.call_args_list}
+    assert published["mytoyota/CLIMVIN/cabin_temperature"] == {"value": cabin}
+    assert published["mytoyota/CLIMVIN/climate_target_temperature"] == {"value": target}
+    status = published["mytoyota/CLIMVIN/climate_status"]
+    assert status["value"] == "running"
+    assert status["attributes"] == {
+        "is_on": True,
+        "using_preset": False,
+        "duration_minutes": 15,
+        "front_defroster": True,
+        "rear_defogger": False,
+        "steering_heater": None,
+        "seat_heaters": {"driver_seat": "high", "passenger_seat": None},
+    }
+    cabin_config = published["homeassistant/sensor/CLIMVIN_cabin_temperature/config"]
+    assert cabin_config["unit_of_measurement"] == unit
+    assert "device_class" not in cabin_config
+    assert "unit_of_measurement" not in published["homeassistant/sensor/CLIMVIN_climate_status/config"]
+
+
+def test_temperature_unit_string_and_ha_extras_classes():
+    assert MqttHandler._resolve_unit_string("temperature", "metric") == "°C"
+    assert MqttHandler._resolve_unit_string("temperature", "imperial_uk") == "°C"
+    assert MqttHandler._resolve_unit_string("temperature", "imperial_us") == "°F"
+
+    configs = _discovery({"ha_extras": True}, sensors=CLIMATE_SENSORS)
+    target = configs[f"homeassistant/sensor/{HA_VIN}_climate_target_temperature/config"]
+    assert target["device_class"] == "temperature" and target["state_class"] == "measurement"
+
+
+@patch("backend.mqtt.mqtt_client.Client")
+def test_climate_sensors_skip_missing_values(MockMqttClient):
+    from backend.config import config_manager
+
+    client = MockMqttClient.return_value
+    config = {"enabled": True, "broker": "localhost", "base_topic": "mytoyota/{vin}",
+              "enabled_sensors": {key: True for key in CLIMATE_SENSORS}}
+    with patch.dict(config_manager.settings, {"mqtt": config}):
+        MqttHandler().publish({"vin": "OLDVIN", "dashboard": {}})
+    assert client.publish.call_args_list == []
+
+
+def _remote_command_message(payload: dict):
+    msg = MagicMock()
+    msg.topic = "mytoyota/command"
+    msg.payload = json.dumps(payload).encode()
+    return msg
+
+
+def _send_remote_command(payload: dict, remote_control: dict, loop=None):
+    handler = MqttHandler(loop=MagicMock() if loop is None else loop)
+    settings = {"mqtt": {"base_topic": "mytoyota/{vin}"}, "remote_control": remote_control}
+    with patch("backend.config.config_manager.settings", settings), patch(
+        "backend.mqtt.asyncio.run_coroutine_threadsafe"
+    ) as run_threadsafe, patch.object(handler, "_run_remote_command", MagicMock()) as run_remote:
+        handler._on_message(None, None, _remote_command_message(payload))
+    return run_threadsafe, run_remote
+
+
+@pytest.mark.parametrize(
+    "remote_control",
+    [
+        {"enabled": True, "allow_mqtt_commands": False},
+        {"enabled": False, "allow_mqtt_commands": True},
+        {},
+    ],
+)
+def test_mqtt_remote_commands_refused_unless_explicitly_allowed(remote_control, caplog):
+    run_threadsafe, run_remote = _send_remote_command({"command": "door_unlock", "vin": "V1"}, remote_control)
+
+    run_threadsafe.assert_not_called()
+    run_remote.assert_not_called()
+    assert "Refused MQTT remote command 'door_unlock'" in caplog.text
+
+
+ALLOWED = {"enabled": True, "allow_mqtt_commands": True}
+
+
+@pytest.mark.parametrize(
+    "command, name",
+    [("door_lock", "door_lock"), ("door_unlock", "door_unlock"), ("trunk_lock", "trunk_lock"),
+     ("trunk_unlock", "trunk_unlock"), ("climate_stop", "climate_stop")],
+)
+def test_mqtt_remote_commands_dispatched_when_allowed(command, name):
+    run_threadsafe, run_remote = _send_remote_command({"command": command, "vin": "V1"}, ALLOWED)
+
+    run_threadsafe.assert_called_once()
+    vin, built = run_remote.call_args.args
+    assert vin == "V1" and built.name == name
+
+
+def test_mqtt_climate_start_options_are_validated_and_bundled():
+    payload = {"command": "climate_start", "vin": "V1", "temperature_c": 21, "duration": 10,
+               "steering_heater": True, "seat_heaters": {"driver_seat": "low"}, "save_settings": True}
+    _, run_remote = _send_remote_command(payload, ALLOWED)
+
+    built = run_remote.call_args.args[1]
+    assert built.settings == {
+        "temperature_c": 21.0,
+        "duration": 10,
+        "heating": {"steering_heater": True},
+        "seat_heaters": {"driver_seat": "low"},
+        "save_settings": True,
+    }
+
+
+@pytest.mark.parametrize(
+    "payload, error",
+    [
+        ({"command": "climate_start", "vin": "V1", "temperature_c": 40}, "Invalid MQTT remote command payload"),
+        ({"command": "door_lock"}, "missing the 'vin' field"),
+    ],
+)
+def test_mqtt_invalid_remote_commands_are_logged(payload, error, caplog):
+    run_threadsafe, _ = _send_remote_command(payload, ALLOWED)
+    run_threadsafe.assert_not_called()
+    assert error in caplog.text
+
+
+def test_mqtt_remote_command_without_event_loop(caplog):
+    handler = MqttHandler()
+    settings = {"mqtt": {"base_topic": "mytoyota/{vin}"}, "remote_control": ALLOWED}
+    with patch("backend.config.config_manager.settings", settings):
+        handler._on_message(None, None, _remote_command_message({"command": "door_lock", "vin": "V1"}))
+    assert "event loop not available" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_run_remote_command_executes_and_logs_failures(caplog):
+    from backend.command_service import CommandPreconditionError, LockRemoteCommand
+
+    handler = MqttHandler()
+    command = LockRemoteCommand("lock")
+    with patch("backend.mqtt.command_service.execute", AsyncMock(return_value={"message": "ok!"})) as execute:
+        await handler._run_remote_command("V1", command)
+    execute.assert_awaited_once_with("V1", command, mqtt_handler=handler)
+    assert "ok!" in caplog.text
+
+    with patch("backend.mqtt.command_service.execute", AsyncMock(side_effect=CommandPreconditionError("door open"))):
+        await handler._run_remote_command("V1", command)
+    with patch("backend.mqtt.command_service.execute", AsyncMock(side_effect=RuntimeError("boom"))):
+        await handler._run_remote_command("V1", command)
+    assert "door open" in caplog.text and "boom" in caplog.text

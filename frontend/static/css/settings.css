@@ -123,3 +123,20 @@
         margin-bottom: 8px;
     }
 }
+
+/* --- Remote control (write-back) sub-options --- */
+#remote-control-options {
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 8px 12px;
+    margin: 0 0 12px 0;
+    transition: opacity 0.2s;
+}
+
+#remote-control-options.is-disabled {
+    opacity: 0.55;
+}
+
+#remote-refresh-delay {
+    max-width: 120px;
+}
