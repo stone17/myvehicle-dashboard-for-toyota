@@ -5,7 +5,10 @@
         "analytics": "Statistieken",
         "notifications": "Meldingen",
         "logs": "Logboek",
-        "settings": "Instellingen"
+        "settings": "Instellingen",
+        "logout": "Afmelden",
+        "role_admin": "Admin",
+        "role_viewer": "Alleen lezen"
     },
     "dashboard": {
         "title": "Voertuig Dashboard",
@@ -124,7 +127,9 @@
             "target_trunk": "kofferbak",
             "confirm_lock": "Een {action}opdracht op afstand voor {target} versturen?",
             "confirm_refresh": "Het voertuig wekken om de status te vernieuwen? Dit kost een beetje van de 12V-accu.",
-            "command_sent": "Opdracht verzonden."
+            "command_sent": "Opdracht verzonden.",
+            "remote_locked_unsecure": "Bediening op afstand is geweigerd zolang het dashboard zonder aanmelding draait (ALLOW_UNSECURE=true).",
+            "remote_locked_link": "Zo schakel je het in"
         },
         "climate": {
             "title": "Klimaat & verwarming",
@@ -292,7 +297,42 @@
         "remote_refresh_delay": "Vernieuwvertraging (seconden, 5–120)",
         "remote_allow_mqtt": "Opdrachten op afstand via MQTT toestaan",
         "remote_allow_mqtt_desc": "Indien ingeschakeld kan iedereen die naar het MQTT-opdrachttopic mag publiceren uw voertuig vergrendelen, ontgrendelen of de klimaatregeling starten. Beveilig uw broker voordat u dit inschakelt.",
-        "save_remote_control": "Instellingen voor bediening op afstand opslaan"
+        "save_remote_control": "Instellingen voor bediening op afstand opslaan",
+        "security_title": "Dashboardtoegang & beveiliging",
+        "security_unsecure_title": "Aanmelden uitgeschakeld (ALLOW_UNSECURE=true)",
+        "security_unsecure_desc": "Iedereen die dit dashboard kan bereiken, kan het zonder aanmelden gebruiken. Gebruikersaccounts zijn inactief en bediening van het voertuig op afstand is om veiligheidsredenen geweigerd. Stel ALLOW_UNSECURE=false in compose.yaml in en herstart de container om aanmelden, accounts en bediening op afstand in te schakelen.",
+        "security_signed_in_as": "Aangemeld als",
+        "security_viewer_note": "Dit account kan alleen lezen. Voor het wijzigen van de configuratie is een account met volledige toegang nodig.",
+        "security_change_password": "Mijn wachtwoord wijzigen",
+        "security_current_password": "Huidig wachtwoord",
+        "security_new_password": "Nieuw wachtwoord",
+        "security_confirm_password": "Nieuw wachtwoord bevestigen",
+        "security_change_password_btn": "Wachtwoord wijzigen",
+        "security_password_changed": "Wachtwoord gewijzigd.",
+        "security_password_failed": "Wachtwoord wijzigen mislukt",
+        "security_users": "Gebruikersaccounts",
+        "security_users_failed": "Accounts laden mislukt",
+        "security_col_username": "Gebruikersnaam",
+        "security_col_role": "Rol",
+        "security_col_actions": "Acties",
+        "security_password": "Wachtwoord",
+        "security_role_admin": "Volledige toegang",
+        "security_role_viewer": "Alleen lezen",
+        "security_you": "(jij)",
+        "security_reset_password": "Wachtwoord resetten",
+        "security_reset_prompt": "Nieuw wachtwoord voor {username} (minstens 8 tekens):",
+        "security_delete": "Verwijderen",
+        "security_delete_confirm": "Account {username} verwijderen?",
+        "security_delete_failed": "Account verwijderen mislukt",
+        "security_user_deleted": "Account verwijderd.",
+        "security_update_failed": "Account bijwerken mislukt",
+        "security_user_updated": "Account bijgewerkt.",
+        "security_add_user": "Account toevoegen",
+        "security_add_user_btn": "Gebruiker toevoegen",
+        "security_add_failed": "Account toevoegen mislukt",
+        "security_user_added": "Account toegevoegd.",
+        "remote_control_locked_title": "Bediening op afstand geweigerd",
+        "remote_control_locked_unsecure": "Bediening van het voertuig op afstand is geweigerd omdat het dashboard zonder aanmelding draait (ALLOW_UNSECURE=true). Stel ALLOW_UNSECURE=false in je compose-bestand in, herstart de container en meld je aan met een account met volledige toegang om opdrachten op afstand in te schakelen."
     },
     "trips": {
         "title": "Ritten historie",
@@ -669,5 +709,19 @@
         "status_commits_only": "{count} nieuwere commits op GitHub, maar nog geen nieuwe release.",
         "status_dismissed": "(verborgen)",
         "status_error": "De laatste controle had problemen: {error}"
+    },
+    "login": {
+        "sign_in_title": "Aanmelden",
+        "setup_title": "Beheerdersaccount aanmaken",
+        "setup_intro": "Aanmelden is verplicht en er bestaat nog geen account. Maak het eerste account aan: het krijgt volledige toegang (beheerder).",
+        "username": "Gebruikersnaam",
+        "password": "Wachtwoord",
+        "confirm_password": "Wachtwoord bevestigen",
+        "password_hint": "Minstens 8 tekens.",
+        "sign_in": "Aanmelden",
+        "create_account": "Account aanmaken",
+        "error_required": "Voer een gebruikersnaam en wachtwoord in.",
+        "error_password_short": "Het wachtwoord moet minstens 8 tekens lang zijn.",
+        "error_password_mismatch": "De wachtwoorden komen niet overeen."
     }
 }

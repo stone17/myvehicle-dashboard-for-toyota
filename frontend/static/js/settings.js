@@ -65,6 +65,7 @@ class SettingsPage {
         this.remoteControlSettings = new window.RemoteControlSettingsPanel();
         this.updateSettings = new window.UpdateSettingsPanel();
         this.serviceSettings = new window.ServiceSettingsPanel();
+        this.authSettings = new window.AuthSettingsPanel();
     }
 
     async init() {
@@ -75,12 +76,17 @@ class SettingsPage {
         this.remoteControlSettings.bind();
         this.updateSettings.bind();
         this.serviceSettings.bind();
-        try {
-            this.geocoderTester.init();
-        } catch (err) {
-            console.error('Failed to initialize geocoder tester:', err);
+        this.authSettings.bind();
+        if (!window.isViewOnly()) {
+            try {
+                this.geocoderTester.init();
+            } catch (err) {
+                console.error('Failed to initialize geocoder tester:', err);
+            }
         }
-        await Promise.all([this.loadUsername(), this.loadSettings()]);
+        const config = await this.loadSettings();
+        // View-only accounts cannot read the stored Toyota account (their admin sections are hidden).
+        if (config?.security?.can_edit !== false) await this.loadUsername();
     }
 
     populateCheckboxes(container, sensorMap, prefix) {
@@ -215,6 +221,8 @@ class SettingsPage {
     async loadSettings() {
         try {
             const config = await window.apiClient.loadAppConfig();
+            this.authSettings.load(config.security || {});
+            if (config.security?.can_edit === false) return config;
             const setVal = (id, val) => {
                 const el = document.getElementById(id);
                 if (el) el.value = val;
@@ -263,7 +271,7 @@ class SettingsPage {
             }
 
             this.weatherSettings.load(config.weather || {});
-            this.remoteControlSettings.load(config.remote_control || {});
+            this.remoteControlSettings.load(config.remote_control || {}, config.security || {});
             this.updateSettings.load(config.update_check || {});
             this.serviceSettings.load(config.service_reminder || {});
 
@@ -281,9 +289,11 @@ class SettingsPage {
             document.querySelectorAll('#mqtt-sensor-selection input[type="checkbox"]').forEach((cb) => {
                 cb.checked = enabledSensors[cb.dataset.sensorKey] === true;
             });
+            return config;
         } catch (err) {
             console.error(`Failed to load settings: ${err.message}`, err);
             window.showStatusMessage(this.pollingStatusMessage, `Failed to load settings: ${err.message}`, 'error');
+            return null;
         }
     }
 

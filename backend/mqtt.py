@@ -8,6 +8,7 @@ from typing import Any, Callable, Dict, List, Optional
 from paho.mqtt import client as mqtt_client
 
 from .command_models import MQTT_REMOTE_COMMANDS, build_mqtt_command
+from .auth import auth_manager
 from .command_service import RemoteCommandError, command_service
 from .config import config_manager
 from .mileage import MileageService
@@ -62,12 +63,20 @@ class MqttHandler:
 
     @staticmethod
     def _mqtt_commands_allowed() -> bool:
+        if auth_manager.allow_unsecure:
+            return False
         remote = config_manager.settings.get("remote_control") or {}
         return remote.get("enabled") is True and remote.get("allow_mqtt_commands") is True
 
     def _dispatch_remote_command(self, payload: dict) -> None:
         """Validates and schedules a vehicle actuation command; refused unless explicitly allowed for MQTT."""
         command_name = payload.get("command")
+        if auth_manager.allow_unsecure:
+            _LOGGER.warning(
+                f"Refused MQTT remote command '{command_name}': ALLOW_UNSECURE=true (login wall disabled) blocks "
+                "remote vehicle commands. Set ALLOW_UNSECURE=false in your compose file to allow them."
+            )
+            return
         if not self._mqtt_commands_allowed():
             _LOGGER.warning(
                 f"Refused MQTT remote command '{command_name}': remote control via MQTT is disabled "

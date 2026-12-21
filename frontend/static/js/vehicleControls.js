@@ -66,11 +66,19 @@
             this.vehicleCard = vehicleCard;
             this.vehicle = vehicle;
             this.onReload = onReload;
+            this.renderLockoutNote();
             this.renderLockActions();
             this.renderClimatePanel();
             if (this.hasVin() && this.inFlightVins.has(this.vehicle.vin)) {
                 this.setButtonsDisabled(this.vehicleCard, true);
             }
+        }
+
+        /** Explains missing controls when remote control was enabled but ALLOW_UNSECURE=true refuses it. */
+        renderLockoutNote() {
+            const note = this.vehicleCard.querySelector('.remote-lockout-note');
+            const security = window.appConfig?.security || {};
+            note?.classList.toggle('hidden', !(security.allow_unsecure === true && security.remote_control_configured_on_disk === true));
         }
 
         // --- Locks -----------------------------------------------------------------------------

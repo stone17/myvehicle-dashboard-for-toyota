@@ -25,7 +25,7 @@
                 <select class="vehicle-select hidden"></select>
             </div>
             <div class="vehicle-controls">
-                <button class="small-btn force-poll" data-i18n="dashboard.refresh_data">Refresh Data</button>
+                <button class="small-btn force-poll admin-only" data-i18n="dashboard.refresh_data">Refresh Data</button>
                 <p class="last-updated"><span data-i18n="dashboard.last_updated">Last updated:</span> <span class="last-updated-time">Never</span></p>
             </div>
         </div>
@@ -34,7 +34,7 @@
             <div class="panel stats-panel">
                 <div class="panel-header">
                     <h3 data-i18n="dashboard.current_statistics">Current Statistics</h3>
-                    <button class="edit-stats-btn" data-i18n="dashboard.edit">Edit</button>
+                    <button class="edit-stats-btn admin-only" data-i18n="dashboard.edit">Edit</button>
                 </div>
                 <div class="vehicle-stats"></div>
                 <h3 class="map-title" data-i18n="dashboard.location">Current Location of Car</h3>
@@ -150,6 +150,10 @@
                     <h3 data-i18n="dashboard.climate.title">Climate &amp; Heaters</h3>
                     <span class="climate-badge"></span>
                 </div>
+                <p class="remote-lockout-note hidden" role="note">
+                    <span data-i18n="dashboard.controls.remote_locked_unsecure">Remote controls are refused while the dashboard runs without a login wall (ALLOW_UNSECURE=true).</span>
+                    <a href="/settings#remote-control-settings-section" data-i18n="dashboard.controls.remote_locked_link">How to enable</a>
+                </p>
                 <p class="climate-unsupported hidden" data-i18n="dashboard.climate.unsupported">Remote climate is not supported by this vehicle.</p>
                 <div class="climate-content">
                     <p class="status-timestamp climate-timestamp"><span data-i18n="dashboard.status_as_of">Status as of:</span> <span class="climate-updated">N/A</span></p>

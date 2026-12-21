@@ -5,7 +5,10 @@
         "analytics": "Statistiken",
         "notifications": "Benachrichtigungen",
         "logs": "Protokolle",
-        "settings": "Einstellungen"
+        "settings": "Einstellungen",
+        "logout": "Abmelden",
+        "role_admin": "Admin",
+        "role_viewer": "Nur Lesen"
     },
     "dashboard": {
         "title": "Fahrzeug-Dashboard",
@@ -124,7 +127,9 @@
             "target_trunk": "Kofferraum",
             "confirm_lock": "{action}befehl für {target} an das Fahrzeug senden?",
             "confirm_refresh": "Fahrzeug aufwecken, um den Status zu aktualisieren? Dies belastet die 12-V-Batterie leicht.",
-            "command_sent": "Befehl gesendet."
+            "command_sent": "Befehl gesendet.",
+            "remote_locked_unsecure": "Fernsteuerung ist gesperrt, solange das Dashboard ohne Anmeldung läuft (ALLOW_UNSECURE=true).",
+            "remote_locked_link": "So aktivieren"
         },
         "climate": {
             "title": "Klima & Heizung",
@@ -292,7 +297,42 @@
         "remote_refresh_delay": "Aktualisierungsverzögerung (Sekunden, 5–120)",
         "remote_allow_mqtt": "Fernbefehle über MQTT erlauben",
         "remote_allow_mqtt_desc": "Wenn aktiviert, kann jeder, der auf das MQTT-Befehlstopic veröffentlichen darf, Ihr Fahrzeug ver- und entriegeln oder die Klimatisierung starten. Sichern Sie Ihren Broker, bevor Sie dies aktivieren.",
-        "save_remote_control": "Fernsteuerungseinstellungen speichern"
+        "save_remote_control": "Fernsteuerungseinstellungen speichern",
+        "security_title": "Dashboard-Zugriff & Sicherheit",
+        "security_unsecure_title": "Anmeldung deaktiviert (ALLOW_UNSECURE=true)",
+        "security_unsecure_desc": "Jeder, der dieses Dashboard erreicht, kann es ohne Anmeldung nutzen. Benutzerkonten sind inaktiv und die Fernsteuerung des Fahrzeugs ist aus Sicherheitsgründen gesperrt. Setzen Sie ALLOW_UNSECURE=false in compose.yaml und starten Sie den Container neu, um Anmeldung, Benutzerkonten und Fernsteuerung zu aktivieren.",
+        "security_signed_in_as": "Angemeldet als",
+        "security_viewer_note": "Dieses Konto hat nur Lesezugriff. Für Änderungen an der Konfiguration ist ein Konto mit Vollzugriff nötig.",
+        "security_change_password": "Mein Passwort ändern",
+        "security_current_password": "Aktuelles Passwort",
+        "security_new_password": "Neues Passwort",
+        "security_confirm_password": "Neues Passwort bestätigen",
+        "security_change_password_btn": "Passwort ändern",
+        "security_password_changed": "Passwort geändert.",
+        "security_password_failed": "Passwortänderung fehlgeschlagen",
+        "security_users": "Benutzerkonten",
+        "security_users_failed": "Konten konnten nicht geladen werden",
+        "security_col_username": "Benutzername",
+        "security_col_role": "Rolle",
+        "security_col_actions": "Aktionen",
+        "security_password": "Passwort",
+        "security_role_admin": "Vollzugriff",
+        "security_role_viewer": "Nur Lesen",
+        "security_you": "(Sie)",
+        "security_reset_password": "Passwort zurücksetzen",
+        "security_reset_prompt": "Neues Passwort für {username} (mindestens 8 Zeichen):",
+        "security_delete": "Löschen",
+        "security_delete_confirm": "Konto {username} löschen?",
+        "security_delete_failed": "Löschen des Kontos fehlgeschlagen",
+        "security_user_deleted": "Konto gelöscht.",
+        "security_update_failed": "Aktualisierung des Kontos fehlgeschlagen",
+        "security_user_updated": "Konto aktualisiert.",
+        "security_add_user": "Konto hinzufügen",
+        "security_add_user_btn": "Benutzer hinzufügen",
+        "security_add_failed": "Hinzufügen des Kontos fehlgeschlagen",
+        "security_user_added": "Konto hinzugefügt.",
+        "remote_control_locked_title": "Fernsteuerung ist gesperrt",
+        "remote_control_locked_unsecure": "Die Fernsteuerung des Fahrzeugs ist gesperrt, weil das Dashboard ohne Anmeldung läuft (ALLOW_UNSECURE=true). Setzen Sie ALLOW_UNSECURE=false in Ihrer Compose-Datei, starten Sie den Container neu und melden Sie sich mit einem Konto mit Vollzugriff an, um Fernbefehle zu aktivieren."
     },
     "trips": {
         "title": "Fahrten",
@@ -669,5 +709,19 @@
         "status_commits_only": "{count} neuere Commits auf GitHub, aber noch kein neues Release.",
         "status_dismissed": "(ausgeblendet)",
         "status_error": "Bei der letzten Prüfung gab es Probleme: {error}"
+    },
+    "login": {
+        "sign_in_title": "Anmelden",
+        "setup_title": "Admin-Konto erstellen",
+        "setup_intro": "Die Anmeldung ist aktiv, aber es gibt noch kein Konto. Erstellen Sie das erste Konto: Es erhält Vollzugriff (Admin).",
+        "username": "Benutzername",
+        "password": "Passwort",
+        "confirm_password": "Passwort bestätigen",
+        "password_hint": "Mindestens 8 Zeichen.",
+        "sign_in": "Anmelden",
+        "create_account": "Konto erstellen",
+        "error_required": "Geben Sie Benutzername und Passwort ein.",
+        "error_password_short": "Das Passwort muss mindestens 8 Zeichen lang sein.",
+        "error_password_mismatch": "Die Passwörter stimmen nicht überein."
     }
 }

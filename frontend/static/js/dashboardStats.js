@@ -185,7 +185,7 @@
         setupStatEditing(vehicleCard, vin) {
             const statsContainer = vehicleCard.querySelector('.vehicle-stats');
             const editBtn = vehicleCard.querySelector('.edit-stats-btn');
-            if (!editBtn || !statsContainer) return;
+            if (!editBtn || !statsContainer || window.isViewOnly()) return;
 
             let sortableInstance = null;
             let isEditMode = false;

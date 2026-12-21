@@ -234,6 +234,15 @@ It also compares the installed pytoyoda version with the latest release on PyPI.
 
 **Publishing a release (maintainers):** bump `__version__` in `backend/version.py` and push it to `main`. The `Release` workflow then creates the `vX.Y.Z` tag and a GitHub release with generated notes. Versions with a suffix such as `1.0.0-beta1` are published as pre-releases.
 
+### Dashboard Access & Login Wall
+
+The login wall is controlled by the `ALLOW_UNSECURE` environment variable (`ALLOW_INSECURE` works too):
+
+*   `ALLOW_UNSECURE=true` (the default in `compose.yaml` / `docker-compose.yml`): no login prompt, so only use it on a trusted network. **Remote vehicle control (write-back) is refused** in this mode: the settings page explains why, the API answers `403` and MQTT commands are ignored.
+*   `ALLOW_UNSECURE=false` (also the default when the variable is unset): the login wall is active. The first visit to `/login` creates the initial **Full Access** (`admin`) account. Admins can add more accounts under **Settings → Dashboard Access & Security**, either **Full Access** or **View Only** (`viewer`: can see all vehicle pages and change the language and their own password, but cannot change settings, fetch data or send remote commands). Remote vehicle control requires this mode and a Full Access account.
+
+Optional variables: `DASHBOARD_ADMIN_USER` + `DASHBOARD_ADMIN_PASSWORD` (at least 8 characters) create the first admin automatically while no account exists, and `SESSION_TTL_HOURS` sets how long a sign-in lasts (default `168`, 1–8760). Accounts are stored in `data/dashboard_users.json` with salted PBKDF2 password hashes. Changing a password or role signs out that account's other sessions. Behind an HTTPS reverse proxy, forward `X-Forwarded-Proto` so the session cookie is marked `Secure`, and keep the original `Host` (or send `X-Forwarded-Host`).
+
 ## Home Assistant via MQTT
 
 The dashboard announces its entities through MQTT auto-discovery, so they appear in Home Assistant (and Domoticz) automatically. Pick them under **Settings → MQTT Settings → Sensors to Publish**. Besides the basic readings, these show what the car is actually doing, based on the dashboard's trip database:

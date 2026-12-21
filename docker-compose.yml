@@ -9,10 +9,15 @@ services:
     volumes:
       # Persist all application data in a single volume
       - ./data:/app/data
-    # environment:
-    #   - TZ=Europe/London
-    # Preferred: Use web interface to set credentials for better security
-    # Optional: Uncomment the following lines to set environment variables for credentials as plaintext
-    #   - MYT_USERNAME=your_email@example.com
-    #   - MYT_PASSWORD=your_super_secret_password
+    environment:
+      # Set to false to enable the dashboard login wall & user accounts (required for remote vehicle control / write-back)
+      - ALLOW_UNSECURE=true
+      # Optional: bootstrap initial admin account on first startup when login wall is enabled
+      # - DASHBOARD_ADMIN_USER=admin
+      # - DASHBOARD_ADMIN_PASSWORD=change_me
+      # - TZ=Europe/London
+      # Preferred: Use web interface to set credentials for better security
+      # Optional: Uncomment the following lines to set environment variables for credentials as plaintext
+      # - MYT_USERNAME=your_email@example.com
+      # - MYT_PASSWORD=your_super_secret_password
     restart: unless-stopped

@@ -510,3 +510,19 @@
         padding: 8px 10px;
     }
 }
+
+/* --- Remote control refused (ALLOW_UNSECURE=true) note in the climate panel --- */
+.remote-lockout-note {
+    margin: 0 0 10px 0;
+    padding: 6px 10px;
+    border-left: 4px solid var(--error-text);
+    border-radius: 4px;
+    background-color: var(--error-bg);
+    color: var(--error-text);
+    font-size: 0.85em;
+}
+
+.remote-lockout-note a {
+    color: inherit;
+    font-weight: bold;
+}

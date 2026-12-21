@@ -26,6 +26,7 @@ from pytoyoda.models.endpoints.command import CommandType
 from pytoyoda.models.endpoints.common import UnitValueModel
 
 from . import time_utils
+from .auth import auth_manager
 from .cache_manager import vehicle_cache
 from .config import config_manager
 from .fetcher import fetcher_service as default_fetcher_service
@@ -332,6 +333,11 @@ class ToyotaCommandService:
 
     @classmethod
     def check_permissions(cls, command: BaseRemoteCommand) -> None:
+        if auth_manager.allow_unsecure:
+            raise RemoteControlDisabledError(
+                "Remote vehicle control is refused while ALLOW_UNSECURE=true (login wall disabled). "
+                "Set ALLOW_UNSECURE=false in your compose file."
+            )
         settings = cls.remote_settings()
         if settings.get("enabled") is not True:
             raise RemoteControlDisabledError("Remote vehicle control is disabled. Enable it on the Settings page.")

@@ -5,7 +5,10 @@
         "analytics": "Estadísticas",
         "notifications": "Notificaciones",
         "logs": "Registros",
-        "settings": "Ajustes"
+        "settings": "Ajustes",
+        "logout": "Cerrar sesión",
+        "role_admin": "Admin",
+        "role_viewer": "Solo lectura"
     },
     "dashboard": {
         "title": "Panel del Vehículo",
@@ -124,7 +127,9 @@
             "target_trunk": "maletero",
             "confirm_lock": "¿Enviar una orden remota de {action} a {target}?",
             "confirm_refresh": "¿Despertar el vehículo para actualizar su estado? Esto consume un poco de la batería de 12 V.",
-            "command_sent": "Orden enviada."
+            "command_sent": "Orden enviada.",
+            "remote_locked_unsecure": "El control remoto está bloqueado mientras el panel funcione sin inicio de sesión (ALLOW_UNSECURE=true).",
+            "remote_locked_link": "Cómo activarlo"
         },
         "climate": {
             "title": "Climatización y calefacción",
@@ -292,7 +297,42 @@
         "remote_refresh_delay": "Retraso de actualización (segundos, 5–120)",
         "remote_allow_mqtt": "Permitir órdenes remotas por MQTT",
         "remote_allow_mqtt_desc": "Si se activa, cualquiera que pueda publicar en el tema de órdenes MQTT puede bloquear, desbloquear o poner en marcha la climatización de su vehículo. Proteja su bróker antes de activarlo.",
-        "save_remote_control": "Guardar ajustes de control remoto"
+        "save_remote_control": "Guardar ajustes de control remoto",
+        "security_title": "Acceso y seguridad del panel",
+        "security_unsecure_title": "Inicio de sesión desactivado (ALLOW_UNSECURE=true)",
+        "security_unsecure_desc": "Cualquiera que acceda a este panel puede usarlo sin iniciar sesión. Las cuentas de usuario están inactivas y el control remoto del vehículo se bloquea por seguridad. Establezca ALLOW_UNSECURE=false en compose.yaml y reinicie el contenedor para activar el inicio de sesión, las cuentas y el control remoto.",
+        "security_signed_in_as": "Sesión iniciada como",
+        "security_viewer_note": "Esta cuenta es de solo lectura. Para cambiar la configuración se necesita una cuenta con acceso completo.",
+        "security_change_password": "Cambiar mi contraseña",
+        "security_current_password": "Contraseña actual",
+        "security_new_password": "Nueva contraseña",
+        "security_confirm_password": "Confirmar nueva contraseña",
+        "security_change_password_btn": "Cambiar contraseña",
+        "security_password_changed": "Contraseña cambiada.",
+        "security_password_failed": "Error al cambiar la contraseña",
+        "security_users": "Cuentas de usuario",
+        "security_users_failed": "No se pudieron cargar las cuentas",
+        "security_col_username": "Usuario",
+        "security_col_role": "Rol",
+        "security_col_actions": "Acciones",
+        "security_password": "Contraseña",
+        "security_role_admin": "Acceso completo",
+        "security_role_viewer": "Solo lectura",
+        "security_you": "(usted)",
+        "security_reset_password": "Restablecer contraseña",
+        "security_reset_prompt": "Nueva contraseña para {username} (al menos 8 caracteres):",
+        "security_delete": "Eliminar",
+        "security_delete_confirm": "¿Eliminar la cuenta {username}?",
+        "security_delete_failed": "Error al eliminar la cuenta",
+        "security_user_deleted": "Cuenta eliminada.",
+        "security_update_failed": "Error al actualizar la cuenta",
+        "security_user_updated": "Cuenta actualizada.",
+        "security_add_user": "Añadir cuenta",
+        "security_add_user_btn": "Añadir usuario",
+        "security_add_failed": "Error al añadir la cuenta",
+        "security_user_added": "Cuenta añadida.",
+        "remote_control_locked_title": "Control remoto bloqueado",
+        "remote_control_locked_unsecure": "El control remoto del vehículo está bloqueado porque el panel funciona sin inicio de sesión (ALLOW_UNSECURE=true). Establezca ALLOW_UNSECURE=false en su archivo compose, reinicie el contenedor e inicie sesión con una cuenta de acceso completo para activar los comandos remotos."
     },
     "trips": {
         "title": "Historial de Viajes",
@@ -669,5 +709,19 @@
         "status_commits_only": "{count} commits más recientes en GitHub, pero aún no hay una nueva versión.",
         "status_dismissed": "(descartado)",
         "status_error": "La última comprobación tuvo problemas: {error}"
+    },
+    "login": {
+        "sign_in_title": "Iniciar sesión",
+        "setup_title": "Crear cuenta de administrador",
+        "setup_intro": "El inicio de sesión está activo y aún no existe ninguna cuenta. Cree la primera cuenta: tendrá acceso completo (administrador).",
+        "username": "Usuario",
+        "password": "Contraseña",
+        "confirm_password": "Confirmar contraseña",
+        "password_hint": "Al menos 8 caracteres.",
+        "sign_in": "Iniciar sesión",
+        "create_account": "Crear cuenta",
+        "error_required": "Introduzca usuario y contraseña.",
+        "error_password_short": "La contraseña debe tener al menos 8 caracteres.",
+        "error_password_mismatch": "Las contraseñas no coinciden."
     }
 }

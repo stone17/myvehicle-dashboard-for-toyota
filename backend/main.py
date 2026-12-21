@@ -31,11 +31,13 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from . import database, mqtt
+from .auth import auth_manager
+from .auth_middleware import AuthMiddleware
 from .config import config_manager
 from .geocoder import BaseGeocoder
 from .logging_config import setup_logging
 from .polling_service import PollingService
-from .routers import analytics, commands, pages, system, trips, vehicles, version
+from .routers import analytics, auth, commands, pages, system, trips, vehicles, version
 from .update_checker import update_checker
 from .weather import BaseWeatherProvider
 
@@ -49,6 +51,13 @@ async def lifespan(app_instance: FastAPI):
     _LOGGER.info("Initializing database...")
     database.init_db()
     _LOGGER.info("Application startup...")
+    if auth_manager.allow_unsecure:
+        _LOGGER.warning(
+            "ALLOW_UNSECURE=true: the dashboard login wall is disabled and remote vehicle control is refused. "
+            "Set ALLOW_UNSECURE=false to enable user accounts and remote control."
+        )
+    elif not auth_manager.configured:
+        _LOGGER.warning("Login wall active but no dashboard account exists yet: open /login to create the admin.")
 
     loop = asyncio.get_running_loop()
     mqtt_handler = mqtt.MqttHandler(loop=loop)
@@ -75,12 +84,14 @@ async def lifespan(app_instance: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+app.add_middleware(AuthMiddleware)
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 STATIC_DIR = FRONTEND_DIR / "static"
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 app.include_router(pages.router)
+app.include_router(auth.router)
 app.include_router(trips.router)
 app.include_router(analytics.router)
 app.include_router(vehicles.router)

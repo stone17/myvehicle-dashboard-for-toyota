@@ -5,7 +5,10 @@
         "analytics": "Statistiques",
         "notifications": "Notifications",
         "logs": "Journaux",
-        "settings": "Paramètres"
+        "settings": "Paramètres",
+        "logout": "Se déconnecter",
+        "role_admin": "Admin",
+        "role_viewer": "Lecture seule"
     },
     "dashboard": {
         "title": "Tableau de bord du véhicule",
@@ -124,7 +127,9 @@
             "target_trunk": "coffre",
             "confirm_lock": "Envoyer une commande de {action} à distance pour {target} ?",
             "confirm_refresh": "Réveiller le véhicule pour actualiser son état ? Cela consomme un peu la batterie 12 V.",
-            "command_sent": "Commande envoyée."
+            "command_sent": "Commande envoyée.",
+            "remote_locked_unsecure": "Les commandes à distance sont refusées tant que le tableau de bord fonctionne sans connexion (ALLOW_UNSECURE=true).",
+            "remote_locked_link": "Comment l'activer"
         },
         "climate": {
             "title": "Climatisation et chauffage",
@@ -292,7 +297,42 @@
         "remote_refresh_delay": "Délai d'actualisation (secondes, 5–120)",
         "remote_allow_mqtt": "Autoriser les commandes à distance via MQTT",
         "remote_allow_mqtt_desc": "Si activé, toute personne pouvant publier sur le topic de commande MQTT peut verrouiller, déverrouiller ou lancer la climatisation de votre véhicule. Sécurisez votre broker avant d'activer cette option.",
-        "save_remote_control": "Enregistrer les paramètres de commande à distance"
+        "save_remote_control": "Enregistrer les paramètres de commande à distance",
+        "security_title": "Accès et sécurité du tableau de bord",
+        "security_unsecure_title": "Connexion désactivée (ALLOW_UNSECURE=true)",
+        "security_unsecure_desc": "Toute personne pouvant accéder à ce tableau de bord peut l'utiliser sans se connecter. Les comptes utilisateur sont inactifs et le contrôle à distance du véhicule est refusé par sécurité. Définissez ALLOW_UNSECURE=false dans compose.yaml et redémarrez le conteneur pour activer la connexion, les comptes et le contrôle à distance.",
+        "security_signed_in_as": "Connecté en tant que",
+        "security_viewer_note": "Ce compte est en lecture seule. Modifier la configuration nécessite un compte avec accès complet.",
+        "security_change_password": "Modifier mon mot de passe",
+        "security_current_password": "Mot de passe actuel",
+        "security_new_password": "Nouveau mot de passe",
+        "security_confirm_password": "Confirmer le nouveau mot de passe",
+        "security_change_password_btn": "Modifier le mot de passe",
+        "security_password_changed": "Mot de passe modifié.",
+        "security_password_failed": "Échec de la modification du mot de passe",
+        "security_users": "Comptes utilisateur",
+        "security_users_failed": "Impossible de charger les comptes",
+        "security_col_username": "Nom d'utilisateur",
+        "security_col_role": "Rôle",
+        "security_col_actions": "Actions",
+        "security_password": "Mot de passe",
+        "security_role_admin": "Accès complet",
+        "security_role_viewer": "Lecture seule",
+        "security_you": "(vous)",
+        "security_reset_password": "Réinitialiser le mot de passe",
+        "security_reset_prompt": "Nouveau mot de passe pour {username} (au moins 8 caractères) :",
+        "security_delete": "Supprimer",
+        "security_delete_confirm": "Supprimer le compte {username} ?",
+        "security_delete_failed": "Échec de la suppression du compte",
+        "security_user_deleted": "Compte supprimé.",
+        "security_update_failed": "Échec de la mise à jour du compte",
+        "security_user_updated": "Compte mis à jour.",
+        "security_add_user": "Ajouter un compte",
+        "security_add_user_btn": "Ajouter l'utilisateur",
+        "security_add_failed": "Échec de l'ajout du compte",
+        "security_user_added": "Compte ajouté.",
+        "remote_control_locked_title": "Contrôle à distance refusé",
+        "remote_control_locked_unsecure": "Le contrôle à distance du véhicule est refusé car le tableau de bord fonctionne sans connexion (ALLOW_UNSECURE=true). Définissez ALLOW_UNSECURE=false dans votre fichier compose, redémarrez le conteneur et connectez-vous avec un compte à accès complet pour activer les commandes à distance."
     },
     "trips": {
         "title": "Historique des trajets",
@@ -669,5 +709,19 @@
         "status_commits_only": "{count} commits plus récents sur GitHub, mais pas encore de nouvelle version.",
         "status_dismissed": "(masquée)",
         "status_error": "La dernière vérification a rencontré des problèmes : {error}"
+    },
+    "login": {
+        "sign_in_title": "Connexion",
+        "setup_title": "Créer le compte administrateur",
+        "setup_intro": "La connexion est obligatoire et aucun compte n'existe encore. Créez le premier compte : il obtient l'accès complet (administrateur).",
+        "username": "Nom d'utilisateur",
+        "password": "Mot de passe",
+        "confirm_password": "Confirmer le mot de passe",
+        "password_hint": "Au moins 8 caractères.",
+        "sign_in": "Se connecter",
+        "create_account": "Créer le compte",
+        "error_required": "Saisissez un nom d'utilisateur et un mot de passe.",
+        "error_password_short": "Le mot de passe doit contenir au moins 8 caractères.",
+        "error_password_mismatch": "Les mots de passe ne correspondent pas."
     }
 }

@@ -430,3 +430,60 @@ body {
         padding: 12px;
     }
 }
+
+/* --- Signed-in account (sidebar footer, login wall only) --- */
+.sidebar-user-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 3px 10px;
+    color: var(--header-text);
+    font-size: 0.8em;
+    white-space: nowrap;
+}
+
+.sidebar-user-badge .nav-icon {
+    width: 18px;
+    height: 18px;
+    min-width: 18px;
+}
+
+.sidebar-user-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.role-pill {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 0.85em;
+    font-weight: bold;
+    white-space: nowrap;
+    background-color: var(--nav-active);
+    color: var(--header-text);
+}
+
+.main-header.collapsed .sidebar-user-badge {
+    display: none;
+}
+
+@media (max-width: 768px) {
+    /* The mobile drawer always shows the full sidebar, even when collapsed on desktop */
+    .main-header.collapsed .sidebar-user-badge {
+        display: inline-flex;
+    }
+}
+
+.sidebar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+}
+
+/* Elements that need a full access account (hidden for view-only accounts) */
+body.view-only .admin-only {
+    display: none !important;
+}
