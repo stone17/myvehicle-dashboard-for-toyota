@@ -91,7 +91,7 @@ class NotificationsPage {
         }
 
         const fetchBtn = document.getElementById('fetch-service-history-btn');
-        if (fetchBtn) {
+        if (fetchBtn && !window.isViewOnly()) {
             fetchBtn.onclick = async () => {
                 if (vin === 'all') {
                     window.showErrorToast('Please select a specific vehicle to fetch service history.');

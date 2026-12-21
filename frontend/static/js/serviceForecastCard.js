@@ -116,7 +116,7 @@
         render(data) {
             this.data = data;
             const service = data?.service;
-            this.el.editBtn.classList.toggle('hidden', !service);
+            this.el.editBtn.classList.toggle('hidden', !service || window.isViewOnly());
             if (!service) {
                 this.toggleForm(false);
                 this.setBadge(null);

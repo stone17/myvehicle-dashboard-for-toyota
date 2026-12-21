@@ -140,6 +140,38 @@ def _summary_attributes(vehicle_data: dict, unit_system: str) -> Dict[str, Any]:
     return InsightFormatter(unit_system).summary(summary, insights.get("window_days")) if summary else {}
 
 
+def _climate(vehicle_data: dict) -> dict:
+    return vehicle_data.get("climate") or {}
+
+
+def _extract_climate_status(vehicle_data: dict, _unit_system: str) -> Optional[str]:
+    return _climate(vehicle_data).get("status")
+
+
+def _climate_attributes(vehicle_data: dict, _unit_system: str) -> Dict[str, Any]:
+    climate = _climate(vehicle_data)
+    heating = climate.get("heating") or {}
+    return {
+        "is_on": climate.get("is_on"),
+        "using_preset": climate.get("using_preset"),
+        "duration_minutes": climate.get("duration_minutes"),
+        "front_defroster": heating.get("front_defroster"),
+        "rear_defogger": heating.get("rear_defogger"),
+        "steering_heater": heating.get("steering_heater"),
+        "seat_heaters": climate.get("seat_heaters") or {},
+    }
+
+
+def _climate_temperature(key: str) -> Callable[[dict, str], Any]:
+    """Builds an extractor for a climate temperature (stored in °C) in the configured unit."""
+
+    def extract(vehicle_data: dict, unit_system: str) -> Any:
+        raw = _climate(vehicle_data).get(key)
+        return UnitConverter.convert_temperature(raw, unit_system, round_digits=1) if raw is not None else None
+
+    return extract
+
+
 def _tracker_attributes(vehicle_data: dict, _unit_system: str) -> Dict[str, Any]:
     """Home Assistant's MQTT device tracker reads the position from these attributes."""
     dashboard = vehicle_data.get("dashboard", {})
@@ -346,5 +378,32 @@ SENSOR_DEFINITIONS: Dict[str, Dict[str, Any]] = {
         "icon": "mdi:refresh",
         "payload_press": {"command": "force_poll"},
         "extractor": None,
+    },
+    "climate_status": {
+        "component": "sensor",
+        "name": "Climate Status",
+        "unit_type": None,
+        "icon": "mdi:air-conditioner",
+        "value_template": "{{ value_json.value }}",
+        "extractor": _extract_climate_status,
+        "attributes": _climate_attributes,
+    },
+    "cabin_temperature": {
+        "component": "sensor",
+        "name": "Cabin Temperature",
+        "unit_type": "temperature",
+        "icon": "mdi:thermometer",
+        "value_template": "{{ value_json.value }}",
+        "extractor": _climate_temperature("current_temp_c"),
+        "ha": {"device_class": "temperature", "state_class": "measurement"},
+    },
+    "climate_target_temperature": {
+        "component": "sensor",
+        "name": "Climate Target Temperature",
+        "unit_type": "temperature",
+        "icon": "mdi:thermometer-auto",
+        "value_template": "{{ value_json.value }}",
+        "extractor": _climate_temperature("target_temp_c"),
+        "ha": {"device_class": "temperature", "state_class": "measurement"},
     },
 }

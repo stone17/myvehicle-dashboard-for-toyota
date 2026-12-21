@@ -1,9 +1,11 @@
 import datetime
 import logging
-from typing import Dict
+from typing import Dict, Iterable
 
 from . import time_utils
+from .climate_parser import ClimateTelemetryParser
 from .config import config_manager
+from .vehicle_capabilities import CapabilityInspector
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -13,6 +15,14 @@ SEAT_ATTR_MAP: Dict[str, str] = {
     "passenger_seat": "front_right",
     "driver_rear_seat": "rear_left",
     "passenger_rear_seat": "rear_right",
+}
+
+# C-struct-like mapping of pytoyoda endpoint names to the cached slice they refresh
+# (used by targeted post-command refreshes via vehicle.update(only=[...])).
+REFRESH_SLICES: Dict[str, str] = {
+    "status": "status",
+    "climate_status": "climate",
+    "climate_settings": "climate",
 }
 
 
@@ -37,6 +47,8 @@ class VehicleParser:
             "dashboard": {},
             "statistics": {"overall": {}, "daily": {}},
             "status": {},
+            "climate": {},
+            "capabilities": {},
             "notifications": [],
             "last_updated": local_now_aware.isoformat(),
         }
@@ -78,6 +90,7 @@ class VehicleParser:
             }
 
         self._parse_lock_status(vehicle_info, vehicle_info["last_updated"])
+        self._parse_climate(vehicle_info)
 
         if hasattr(self.vehicle, "notifications") and self.vehicle.notifications:
             vehicle_info["notifications"] = [
@@ -85,6 +98,44 @@ class VehicleParser:
             ]
 
         return vehicle_info
+
+    def _parse_climate(self, vehicle_info: dict) -> None:
+        """Fills the consolidated climate dict and the capabilities derived from flags and climate payloads."""
+        inspector = CapabilityInspector(self.vehicle)
+        vehicle_info["climate"] = ClimateTelemetryParser(self.vehicle, inspector.climate_capable()).parse()
+        vehicle_info["capabilities"] = inspector.build(vehicle_info["climate"])
+
+    def _has_lock_data(self) -> bool:
+        lock_status = getattr(self.vehicle, "lock_status", None)
+        return lock_status is not None and getattr(lock_status, "doors", None) is not None
+
+    def parse_status_slice(self, vehicle_dict: dict) -> None:
+        """Refreshes only the lock/closure status (+ capabilities) of a cached vehicle dict."""
+        if not self._has_lock_data():
+            _LOGGER.warning(f"No fresh lock status returned for VIN {self.vehicle.vin}; keeping cached status.")
+            return
+        now_local = time_utils.convert_utc_to_local_aware(time_utils.get_naive_utc_now(config_manager), config_manager)
+        self._parse_lock_status(vehicle_dict, now_local.isoformat())
+        vehicle_dict["capabilities"] = CapabilityInspector(self.vehicle).build(vehicle_dict.get("climate"))
+
+    def parse_climate_slice(self, vehicle_dict: dict) -> None:
+        """Refreshes only the climate dict (+ capabilities); a failed refresh keeps the cached values flagged."""
+        inspector = CapabilityInspector(self.vehicle)
+        climate_parser = ClimateTelemetryParser(self.vehicle, inspector.climate_capable())
+        parsed = climate_parser.parse()
+        if climate_parser.has_fresh_data():
+            vehicle_dict["climate"] = parsed
+        else:
+            _LOGGER.warning(f"No fresh climate data returned for VIN {self.vehicle.vin}; keeping cached climate.")
+            cached = vehicle_dict.get("climate") or ClimateTelemetryParser.empty()
+            vehicle_dict["climate"] = {**cached, "error": parsed["error"]}
+        vehicle_dict["capabilities"] = inspector.build(vehicle_dict["climate"])
+
+    def apply_refreshed_slices(self, vehicle_dict: dict, endpoints: Iterable[str]) -> None:
+        """Applies each slice refreshed by vehicle.update(only=endpoints) to a cached vehicle dict once."""
+        slice_parsers = {"status": self.parse_status_slice, "climate": self.parse_climate_slice}
+        for slice_name in dict.fromkeys(REFRESH_SLICES[name] for name in endpoints if name in REFRESH_SLICES):
+            slice_parsers[slice_name](vehicle_dict)
 
     def _parse_lock_status(self, vehicle_info: dict, default_last_updated: str) -> None:
         """Extracts door, window, hood, and trunk lock/closure status."""
@@ -101,10 +152,10 @@ class VehicleParser:
         if hasattr(self.vehicle, "lock_status") and self.vehicle.lock_status:
             try:
                 lock_status = self.vehicle.lock_status
-                ts = getattr(
-                    lock_status,
-                    "last_update_timestamp",
-                    getattr(lock_status, "timestamp", None),
+                ts = (
+                    getattr(lock_status, "last_updated", None)
+                    or getattr(lock_status, "last_update_timestamp", None)
+                    or getattr(lock_status, "timestamp", None)
                 )
                 if ts:
                     if isinstance(ts, datetime.datetime):

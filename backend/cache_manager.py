@@ -1,8 +1,9 @@
 import asyncio
+import copy
 import json
 import logging
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional
 
 import aiofiles
 import aiofiles.os
@@ -59,39 +60,42 @@ class VehicleCacheRepository:
         async with self.lock:
             await self._write_unlocked(payload)
 
-    async def update_vehicle_service_history(self, vin: str, service_histories: List[Dict]) -> bool:
-        """Updates service_history for a single VIN inside the cache atomically."""
+    async def update_vehicle(self, vin: str, mutator: Callable[[Dict], None]) -> Optional[Dict]:
+        """Applies mutator to one cached vehicle under lock (atomic read-modify-write); returns a copy or None."""
         target = self.cache_file
         async with self.lock:
             if not target.exists():
-                _LOGGER.warning("Cache file does not exist; skipping cache update for service history.")
-                return False
+                _LOGGER.warning(f"Cache file does not exist; skipping cache update for VIN {vin}.")
+                return None
 
             try:
                 async with aiofiles.open(target, "r", encoding="utf-8") as f:
                     content = await f.read()
                 data = json.loads(content)
             except (IOError, json.JSONDecodeError) as e:
-                _LOGGER.warning(f"Failed to read cache file while saving service history: {e}")
-                return False
+                _LOGGER.warning(f"Failed to read cache file while updating VIN {vin}: {e}")
+                return None
 
-            matched = False
-            for vehicle in data.get("vehicles", []):
-                if vehicle.get("vin") == vin:
-                    vehicle["service_history"] = service_histories
-                    matched = True
-                    break
+            vehicle = next((v for v in data.get("vehicles", []) if v.get("vin") == vin), None)
+            if vehicle is None:
+                _LOGGER.warning(f"VIN {vin} not found in cache file; skipping cache update.")
+                return None
 
-            if not matched:
-                _LOGGER.warning(f"VIN {vin} not found in cache file while saving service history.")
-                return False
-
+            mutator(vehicle)
             try:
                 await self._write_unlocked(data)
-                return True
             except IOError as e:
-                _LOGGER.error(f"Failed to write updated service history to cache: {e}")
-                return False
+                _LOGGER.error(f"Failed to write updated vehicle {vin} to cache: {e}")
+                return None
+            return copy.deepcopy(vehicle)
+
+    async def update_vehicle_service_history(self, vin: str, service_histories: List[Dict]) -> bool:
+        """Updates service_history for a single VIN inside the cache atomically."""
+
+        def set_history(vehicle: Dict) -> None:
+            vehicle["service_history"] = service_histories
+
+        return await self.update_vehicle(vin, set_history) is not None
 
     async def _write_unlocked(self, payload: Dict) -> None:
         target = self.cache_file

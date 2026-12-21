@@ -123,3 +123,131 @@
         margin-bottom: 8px;
     }
 }
+
+/* --- Remote control (write-back) sub-options --- */
+#remote-control-options {
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 8px 12px;
+    margin: 0 0 12px 0;
+    transition: opacity 0.2s;
+}
+
+#remote-control-options.is-disabled {
+    opacity: 0.55;
+}
+
+#remote-refresh-delay {
+    max-width: 120px;
+}
+
+/* --- Security lockout callouts (ALLOW_UNSECURE=true) --- */
+.security-lockout-banner {
+    margin: 0 0 15px 0;
+    padding: 10px 14px;
+    border: 1px solid var(--error-text);
+    border-left-width: 5px;
+    border-radius: 6px;
+    background-color: var(--error-bg);
+    color: var(--error-text);
+}
+
+.security-lockout-banner p {
+    margin: 4px 0 0;
+    font-size: 0.9em;
+}
+
+#remote-control-enabled-label.is-locked {
+    cursor: not-allowed;
+    opacity: 0.7;
+}
+
+/* --- Dashboard access & security section --- */
+.auth-identity {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.access-badge {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 0.8em;
+    font-weight: bold;
+    background-color: var(--info-bg);
+    color: var(--info-text);
+}
+
+.access-badge.role-admin {
+    background-color: var(--success-bg);
+    color: var(--success-text);
+}
+
+.auth-note {
+    font-size: 0.9em;
+    color: var(--text-muted);
+}
+
+.auth-compact-form .form-group input[type="password"] {
+    max-width: 320px;
+}
+
+.auth-users-table-wrap {
+    overflow-x: auto;
+}
+
+.auth-users-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9em;
+}
+
+.auth-users-table th,
+.auth-users-table td {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border-color);
+    text-align: left;
+    vertical-align: middle;
+}
+
+.auth-users-table select {
+    padding: 4px 6px;
+}
+
+.auth-user-actions,
+.auth-inline-reset {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.auth-inline-reset input[type="password"] {
+    padding: 4px 8px;
+    max-width: 170px;
+}
+
+.auth-you-marker {
+    margin-left: 4px;
+    font-size: 0.85em;
+    color: var(--text-subtle);
+}
+
+.auth-add-user-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 10px;
+}
+
+.auth-add-user-form .form-group {
+    flex: 1 1 160px;
+    margin-bottom: 0;
+}
+
+/* View-only accounts only see the language and their own account section */
+body.view-only .settings-section:not(#language-settings-section):not(#auth-settings-section) {
+    display: none;
+}

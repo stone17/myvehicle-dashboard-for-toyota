@@ -13,7 +13,7 @@
 <main class="settings-main">
     <div class="settings-grid">
 
-        <section class="settings-section">
+        <section class="settings-section" id="language-settings-section">
             <h2 data-i18n="settings.language">Language</h2>
             <p data-i18n="settings.language_desc">Select the display language for the dashboard.</p>
             <form id="language-settings-form">
@@ -28,6 +28,77 @@
                     </select>
                 </div>
             </form>
+        </section>
+
+        <section class="settings-section" id="auth-settings-section">
+            <h2 data-i18n="settings.security_title">Dashboard Access &amp; Security</h2>
+            <div id="auth-unsecure-callout" class="security-lockout-banner hidden" role="status">
+                <strong data-i18n="settings.security_unsecure_title">Login wall disabled (ALLOW_UNSECURE=true)</strong>
+                <p data-i18n="settings.security_unsecure_desc">Anyone who can reach this dashboard can use it without signing in. User accounts are inactive and remote vehicle control is refused for safety. Set ALLOW_UNSECURE=false in compose.yaml and restart the container to enable sign-in, user accounts and remote control.</p>
+            </div>
+            <div id="auth-account-panel" class="hidden">
+                <p class="auth-identity">
+                    <span data-i18n="settings.security_signed_in_as">Signed in as</span>
+                    <strong id="auth-current-username"></strong>
+                    <span id="auth-current-role" class="access-badge"></span>
+                </p>
+                <p id="auth-viewer-note" class="auth-note hidden" data-i18n="settings.security_viewer_note">This account is view-only. Changing the system configuration requires a Full Access account.</p>
+
+                <h3 data-i18n="settings.security_change_password">Change My Password</h3>
+                <form id="auth-password-form" class="auth-compact-form">
+                    <div class="form-group">
+                        <label for="auth-current-password" data-i18n="settings.security_current_password">Current Password</label>
+                        <input type="password" id="auth-current-password" autocomplete="current-password" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="auth-new-password" data-i18n="settings.security_new_password">New Password</label>
+                        <input type="password" id="auth-new-password" autocomplete="new-password" minlength="8" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="auth-confirm-password" data-i18n="settings.security_confirm_password">Confirm New Password</label>
+                        <input type="password" id="auth-confirm-password" autocomplete="new-password" minlength="8" required>
+                    </div>
+                    <button type="submit" data-i18n="settings.security_change_password_btn">Change Password</button>
+                    <p id="auth-password-status" class="status-message"></p>
+                </form>
+
+                <div id="auth-users-panel" class="hidden">
+                    <hr class="section-divider">
+                    <h3 data-i18n="settings.security_users">User Accounts</h3>
+                    <div class="auth-users-table-wrap">
+                        <table class="auth-users-table">
+                            <thead>
+                                <tr>
+                                    <th data-i18n="settings.security_col_username">Username</th>
+                                    <th data-i18n="settings.security_col_role">Role</th>
+                                    <th data-i18n="settings.security_col_actions">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="auth-users-body"></tbody>
+                        </table>
+                    </div>
+                    <h4 data-i18n="settings.security_add_user">Add Account</h4>
+                    <form id="auth-add-user-form" class="auth-add-user-form">
+                        <div class="form-group">
+                            <label for="auth-add-username" data-i18n="settings.security_col_username">Username</label>
+                            <input type="text" id="auth-add-username" autocomplete="off" maxlength="64" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="auth-add-password" data-i18n="settings.security_password">Password</label>
+                            <input type="password" id="auth-add-password" autocomplete="new-password" minlength="8" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="auth-add-role" data-i18n="settings.security_col_role">Role</label>
+                            <select id="auth-add-role">
+                                <option value="viewer" data-i18n="settings.security_role_viewer">View Only</option>
+                                <option value="admin" data-i18n="settings.security_role_admin">Full Access</option>
+                            </select>
+                        </div>
+                        <button type="submit" data-i18n="settings.security_add_user_btn">Add User</button>
+                    </form>
+                    <p id="auth-users-status" class="status-message"></p>
+                </div>
+            </div>
         </section>
 
         <section class="settings-section">
@@ -131,6 +202,46 @@
                     <button type="button" id="mqtt-test-btn" class="secondary-btn"><span data-i18n="settings.test_mqtt">Send Test Message</span></button>
                 </div>
                 <p id="mqtt-status-message" class="status-message"></p>
+            </form>
+        </section>
+
+        <section class="settings-section" id="remote-control-settings-section">
+            <h2 data-i18n="settings.remote_control">Vehicle Remote Control (Write-Back)</h2>
+            <p data-i18n="settings.remote_control_desc">Lets the dashboard send commands to your vehicle: lock and unlock the doors and trunk, start or stop climate and set the defrosters, steering wheel and seat heaters.</p>
+            <form id="remote-control-settings-form">
+                <div id="remote-control-unsecure-banner" class="security-lockout-banner hidden" role="alert">
+                    <strong data-i18n="settings.remote_control_locked_title">Remote control is refused</strong>
+                    <p data-i18n="settings.remote_control_locked_unsecure">Remote vehicle control is refused because the dashboard is running without a login wall (ALLOW_UNSECURE=true). Set ALLOW_UNSECURE=false in your compose file, restart the container, and sign in with a Full Access account to enable remote commands.</p>
+                </div>
+                <div class="form-group">
+                    <label id="remote-control-enabled-label"><input type="checkbox" id="remote-control-enabled" name="enabled"> <span data-i18n="settings.remote_control_enabled">Enable Remote Vehicle Control (Write-Back)</span></label>
+                    <p class="warning-text">
+                        <strong><span data-i18n="settings.warning">Warning:</span></strong> <span data-i18n="settings.remote_control_warning">Commands physically act on the vehicle: they can unlock the doors or run the climate system unattended. Every command and status wake-up also drains the 12V battery a little.</span>
+                    </p>
+                </div>
+                <fieldset id="remote-control-options">
+                    <legend data-i18n="settings.remote_control_options">Allowed Commands</legend>
+                    <div class="form-group">
+                        <label><input type="checkbox" id="remote-allow-locks" name="allow_locks"> <span data-i18n="settings.remote_allow_locks">Allow Door &amp; Trunk Lock / Unlock</span></label>
+                    </div>
+                    <div class="form-group">
+                        <label><input type="checkbox" id="remote-allow-climate" name="allow_climate"> <span data-i18n="settings.remote_allow_climate">Allow Climate, Defroster &amp; Seat/Wheel Heater Control</span></label>
+                    </div>
+                    <div class="form-group">
+                        <label><input type="checkbox" id="remote-confirm-actions" name="confirm_actions"> <span data-i18n="settings.remote_confirm_actions">Require Confirmation Before Sending Commands</span></label>
+                    </div>
+                    <div class="form-group">
+                        <label><input type="checkbox" id="remote-auto-refresh" name="auto_refresh_after_command"> <span data-i18n="settings.remote_auto_refresh">Auto-Refresh Vehicle Status After Commands</span></label>
+                        <label for="remote-refresh-delay" data-i18n="settings.remote_refresh_delay">Refresh delay (seconds, 5–120)</label>
+                        <input type="number" id="remote-refresh-delay" name="refresh_delay_seconds" min="5" max="120" step="1">
+                    </div>
+                    <div class="form-group">
+                        <label><input type="checkbox" id="remote-allow-mqtt-commands" name="allow_mqtt_commands"> <span data-i18n="settings.remote_allow_mqtt">Allow Remote Commands via MQTT</span></label>
+                        <p data-i18n="settings.remote_allow_mqtt_desc">When enabled, anyone who can publish to the MQTT command topic can lock, unlock or run the climate of your vehicle. Secure your broker before enabling this.</p>
+                    </div>
+                </fieldset>
+                <button type="submit" data-i18n="settings.save_remote_control">Save Remote Control Settings</button>
+                <p id="remote-control-status-message" class="status-message"></p>
             </form>
         </section>
 
@@ -352,7 +463,9 @@
 <script src="/static/js/mapUtils.js?v={{ cache_buster }}"></script>
 <script src="/static/js/geocoderTester.js?v={{ cache_buster }}"></script>
 <script src="/static/js/weatherSettings.js?v={{ cache_buster }}"></script>
+<script src="/static/js/remoteControlSettings.js?v={{ cache_buster }}"></script>
 <script src="/static/js/updateSettings.js?v={{ cache_buster }}"></script>
 <script src="/static/js/serviceSettings.js?v={{ cache_buster }}"></script>
+<script src="/static/js/authSettings.js?v={{ cache_buster }}"></script>
 <script src="/static/js/settings.js?v={{ cache_buster }}"></script>
 {% endblock %}
