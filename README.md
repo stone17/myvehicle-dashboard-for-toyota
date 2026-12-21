@@ -24,6 +24,8 @@ Not using Home Assistant? The dashboard also runs fully on its own, and [Domotic
 *   **Live Dashboard:** Current vehicle stats such as odometer, fuel level, range, EV distance and highway share, plus the car's location on an OpenStreetMap map. Choose which tiles to show.
 *   **Historical Charts:** Interactive dual-axis charts of daily distance, fuel consumption, EV ratio, and more.
 *   **Detailed Vehicle Status:** A compact, icon-driven panel showing the status of doors, windows, hood, and trunk.
+*   **Climate & Heaters:** View cabin temperature, target/preset temperature, front/rear defrosters, steering wheel heater, and per-seat heater levels (*Off / Low / Medium / High*).
+*   **Opt-In Remote Vehicle Control (Write-Back):** Read-only by default. When the login wall is active (`ALLOW_UNSECURE=false`) and write-back is enabled in Settings, Full Access users can lock/unlock doors and trunk, wake/refresh status, and start/update/stop climate with bundled temperature and heater options.
 *   **Trip History:** A sortable, filterable table of all your trips with configurable, reorderable columns. Click a trip to see its GPS route on the map, and step through trips with *Prev / Next*.
 *   **Map Analysis Tools:** Filter trips by drawing an area (or separate start/end areas) on the map, filter by country, and show a heatmap of the selected trips.
 *   **CSV Export:** Export the filtered trip list, including the outdoor temperature, to CSV.
@@ -51,6 +53,7 @@ Not using Home Assistant? The dashboard also runs fully on its own, and [Domotic
 *   **Dynamic Control via MQTT:** Trigger data refreshes and control application settings (like polling frequency) via MQTT commands.
 *   **Configurable Polling:** Set the data refresh schedule to a fixed interval or a specific time of day.
 *   **Secure Credential Management:** Securely save your connected services username and password via the web interface. Credentials are encrypted on disk, and API keys are masked in the UI and logs.
+*   **Optional Login Wall & Role-Based Accounts:** Enable sign-in via `ALLOW_UNSECURE=false` in Docker Compose with **Full Access** (`admin`) and **View-Only** (`viewer`) accounts; remote vehicle control is refused whenever `ALLOW_UNSECURE=true`.
 *   **Localization & Units:** UI in English, German, Spanish, French, and Dutch. Metric, imperial (US) or imperial (UK) units (including °C/°F), and a configurable timezone.
 *   **Responsive UI:** Collapsible sidebar on desktop; on phones, a slide-in menu opened from the top-left button. Light and dark themes.
 *   **Docker Support:** Easy to deploy and update using Docker and Docker Compose.
@@ -92,7 +95,8 @@ The application is built with a Python backend and a vanilla JavaScript frontend
     *   **`data/mytoyota.db`**: An SQLite database that stores all historical trip and vehicle reading data.
     *   **`data/vehicle_data.json`**: A cache file holding the latest live data polled from the vehicle to ensure the dashboard loads quickly.
     *   **`data/credentials.json`**: An encrypted file containing your connected services credentials.
-    *   **`data/secrets.key`**: The encryption key for `credentials.json`.
+    *   **`data/secrets.key`**: The encryption key for `credentials.json` (and domain-separated key material for signing dashboard session cookies).
+    *   **`data/dashboard_users.json`**: Salted PBKDF2 password hashes and roles (`admin` / `viewer`) for dashboard user accounts when the login wall is enabled.
     *   **`data/mytoyota_config.yaml`**: The base configuration file for the application, including polling schedules and MQTT broker settings.
     *   **`data/user_config.yaml`**: The user-specific configuration file for the application.
 
@@ -215,6 +219,11 @@ The base settings are stored on the `data/mytoyota_config.yaml` file and should 
     *   `provider`: `open_meteo` (free, no API key, default), `visual_crossing` or `openweathermap`.
     *   `visual_crossing_api_key` / `openweathermap_api_key`: API key for the selected provider (OpenWeatherMap needs a *One Call 3.0* subscription for historical data).
 *   `dashboard_sensors`: Choose which tiles appear in the dashboard's *Current Statistics* panel.
+*   `remote_control`: Opt-in vehicle write-back settings (`enabled: false` by default so the dashboard stays strictly read-only). Requires `ALLOW_UNSECURE=false` (login wall active) and a Full Access (`admin`) account.
+    *   `allow_locks` / `allow_climate`: Independently allow door/trunk lock commands and bundled V2 climate + defroster + steering/seat heater commands.
+    *   `confirm_actions`: Ask for confirmation in the browser before sending a command.
+    *   `auto_refresh_after_command` / `refresh_delay_seconds`: Schedule a lightweight targeted status refresh (5–120 s, default `15`) after a command is accepted.
+    *   `allow_mqtt_commands`: Separate opt-in (`false` by default) allowing vehicle commands over the MQTT command topic.
 *   `update_check`: GitHub update check (enabled by default, configurable in the **Updates** section of the settings).
     *   `enabled`: Check GitHub automatically.
     *   `interval_hours`: Hours between checks (1–720, default `24`). Failed checks are retried after one hour.
@@ -238,10 +247,23 @@ It also compares the installed pytoyoda version with the latest release on PyPI.
 
 The login wall is controlled by the `ALLOW_UNSECURE` environment variable (`ALLOW_INSECURE` works too):
 
-*   `ALLOW_UNSECURE=true` (the default in `compose.yaml` / `docker-compose.yml`): no login prompt, so only use it on a trusted network. **Remote vehicle control (write-back) is refused** in this mode: the settings page explains why, the API answers `403` and MQTT commands are ignored.
-*   `ALLOW_UNSECURE=false` (also the default when the variable is unset): the login wall is active. The first visit to `/login` creates the initial **Full Access** (`admin`) account. Admins can add more accounts under **Settings → Dashboard Access & Security**, either **Full Access** or **View Only** (`viewer`: can see all vehicle pages and change the language and their own password, but cannot change settings, fetch data or send remote commands). Remote vehicle control requires this mode and a Full Access account.
+*   `ALLOW_UNSECURE=true` (the default in `compose.yaml` / `docker-compose.yml`): no login prompt, so only use it on a trusted network. **Remote vehicle control (write-back) is refused** in this mode: the Settings page explains why, the API answers `403`, and MQTT vehicle commands are ignored.
+*   `ALLOW_UNSECURE=false` (also the default when the variable is unset): the login wall is active. There is **no hardcoded default username or password**—on your first visit, `/login` opens a one-time **Create Admin Account** screen where you choose your initial **Full Access** (`admin`) username and password (at least 8 characters). Once that account exists, the setup screen closes permanently.
 
-Optional variables: `DASHBOARD_ADMIN_USER` + `DASHBOARD_ADMIN_PASSWORD` (at least 8 characters) create the first admin automatically while no account exists, and `SESSION_TTL_HOURS` sets how long a sign-in lasts (default `168`, 1–8760). Accounts are stored in `data/dashboard_users.json` with salted PBKDF2 password hashes. Changing a password or role signs out that account's other sessions. Behind an HTTPS reverse proxy, forward `X-Forwarded-Proto` so the session cookie is marked `Secure`, and keep the original `Host` (or send `X-Forwarded-Host`).
+**Account roles** (managed under **Settings → Dashboard Access & Security**):
+*   **Full Access (`admin`)**: Full access to all pages, polling/backfills, system settings, logs, user account management, and (when enabled in Settings) remote vehicle control. The last remaining `admin` account cannot be deleted or demoted.
+*   **View Only (`viewer`)**: Can view the Dashboard, Trip History (including CSV export), Driving Statistics, and Notifications, and can change the display language, theme, and their own password—but cannot change system settings, view logs/raw responses, trigger Toyota API fetches, or send remote vehicle commands.
+
+**Optional environment variables:**
+*   `DASHBOARD_ADMIN_USER` + `DASHBOARD_ADMIN_PASSWORD` (at least 8 characters): automatically bootstrap the first `admin` account on startup when no accounts exist yet in `data/dashboard_users.json`.
+*   `SESSION_TTL_HOURS`: how long a sign-in session lasts in hours (default `168` / 7 days, clamped `1`–`8760`).
+
+Accounts are stored in `data/dashboard_users.json` with salted PBKDF2-HMAC-SHA256 password hashes (`0600` permissions on Linux/macOS). Behind an HTTPS reverse proxy, forward `X-Forwarded-Proto` so the session cookie is marked `Secure`, and preserve the original `Host` (or send `X-Forwarded-Host`).
+
+**Changing or resetting a password:**
+1.  **While signed in (any user):** Go to **Settings → Dashboard Access & Security → Change My Password** (also signs out any other open sessions for your account).
+2.  **Reset by another admin:** A Full Access user can go to **Settings → Dashboard Access & Security → User Accounts**, click **Reset Password** next to the account, enter a new password, and click **Save**.
+3.  **Locked out of the only admin account (host recovery):** Delete `./data/dashboard_users.json` from the mounted `data` folder on the host and reload `/login` (no container restart required). `/login` will re-open the **Create Admin Account** setup screen while keeping your trip database, `user_config.yaml`, and encrypted Toyota `credentials.json` untouched.
 
 ## Home Assistant via MQTT
 
@@ -256,6 +278,9 @@ The dashboard announces its entities through MQTT auto-discovery, so they appear
 | Location on Map | device_tracker | The car's last known position on the Home Assistant map and for zone automations (Home Assistant only) |
 | New Trip Event | event | Fires once for every newly recorded trip, with the same details as *Last Trip* (Home Assistant only) |
 | Poll Now Button | button | Fetches fresh data from Toyota immediately |
+| Climate Status | sensor | Current HVAC state (`stopped`, `starting`, `running`, `stopping`); attributes: `is_on`, `using_preset`, `duration_minutes`, `front_defroster`, `rear_defogger`, `steering_heater`, `seat_heaters` |
+| Cabin Temperature | sensor | Live measured cabin temperature while climate is active (°C or °F) |
+| Climate Target Temperature | sensor | Active target temperature, or saved preset target temperature when stopped (°C or °F) |
 
 Units follow the dashboard's unit system; the attributes also list the units used. New trips are only known after a poll, so the event fires when the trip is fetched, not the moment the car stops. Each event is retried on later polls until the broker confirms it, so it is not lost if the broker drops out; in rare cases the same trip can be announced twice (the `trip_id` attribute stays the same). After an outage, at most 10 trips are announced per poll, oldest first. Trips recorded while the event is switched off are not announced later.
 
@@ -316,7 +341,7 @@ Publish this payload to change a setting, such as the polling frequency.
 
 **Example 3: Locking the vehicle or starting climate (opt-in)**
 
-Vehicle commands are refused unless both **Enable Remote Vehicle Control** and **Allow Remote Commands via MQTT** are switched on in Settings. Anyone who can publish to the command topic can then act on the car, so secure your broker first.
+Vehicle commands are refused unless the login wall is active (`ALLOW_UNSECURE=false`) **and** both **Enable Remote Vehicle Control** and **Allow Remote Commands via MQTT** are switched on in Settings. Anyone who can publish to the command topic can then act on the car, so secure your broker first.
 
 Supported commands: `door_lock`, `door_unlock`, `trunk_lock`, `trunk_unlock`, `climate_start`, `climate_stop`. Every command needs the `vin`. `climate_start` also takes `temperature_c` (15–30), `duration` (1–60 minutes), `front_defroster`, `rear_defogger`, `steering_heater` (true/false), `seat_heaters` (`driver_seat`, `passenger_seat`, `rear_driver_seat`, `rear_passenger_seat` set to `off`/`low`/`medium`/`high`) and `save_settings`.
 
