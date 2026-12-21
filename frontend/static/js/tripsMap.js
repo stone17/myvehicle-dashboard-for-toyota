@@ -100,15 +100,39 @@
                 });
             }
             if (this.closeHeatmapBtn) {
-                this.closeHeatmapBtn.addEventListener('click', () => {
-                    this.heatmapOverlay.classList.remove('visible');
-                });
+                this.closeHeatmapBtn.addEventListener('click', () => this.closeHeatmap());
             }
         }
 
         initHeatmapMap() {
             if (this.heatmapMap) return;
             this.heatmapMap = window.mapUtils.createLayeredMap(this.heatmapMapContainer, [55.7, 13.2], 9);
+        }
+
+        removeHeatLayer() {
+            if (this.heatLayer && this.heatmapMap) {
+                this.heatmapMap.removeLayer(this.heatLayer);
+            }
+            this.heatLayer = null;
+        }
+
+        closeHeatmap() {
+            // Invalidate any in-flight request and drop the heat layer: leaflet.heat
+            // redraws on resize/zoom, and on a hidden (0x0) map its canvas has zero
+            // width, which makes getImageData throw.
+            this.heatmapRequestId = (this.heatmapRequestId || 0) + 1;
+            this.removeHeatLayer();
+            this.heatmapOverlay.classList.remove('visible');
+            if (this.heatmapLoading) this.heatmapLoading.classList.remove('visible');
+        }
+
+        isHeatmapMapRenderable() {
+            if (!this.heatmapOverlay.classList.contains('visible')) return false;
+            // The map caches its size; while the overlay was hidden a window resize
+            // may have recorded 0x0, so re-measure before drawing on it.
+            this.heatmapMap.invalidateSize(false);
+            const size = this.heatmapMap.getSize();
+            return size.x > 0 && size.y > 0;
         }
 
         clearMap() {
@@ -390,8 +414,13 @@
                 return;
             }
 
+            const requestId = (this.heatmapRequestId || 0) + 1;
+            this.heatmapRequestId = requestId;
+
             this.heatmapOverlay.classList.add('visible');
             this.initHeatmapMap();
+            this.removeHeatLayer();
+            this.heatmapMap.invalidateSize(false);
 
             const originalTitle = 'Trips Heatmap';
             this.heatmapTitle.textContent = 'Loading heatmap points...';
@@ -404,39 +433,36 @@
 
             try {
                 const allPoints = await window.apiClient.getJson(url);
-                if (this.heatLayer) {
-                    this.heatmapMap.removeLayer(this.heatLayer);
-                    this.heatLayer = null;
-                }
+                // Overlay closed or a newer request started while we were loading.
+                if (requestId !== this.heatmapRequestId) return;
 
                 if (!Array.isArray(allPoints) || allPoints.length === 0) {
                     if (window.showErrorToast) {
                         window.showErrorToast('None of the selected trips contain detailed route data for a heatmap.');
                     }
-                    this.heatmapTitle.textContent = originalTitle;
                     return;
                 }
 
-                this.heatLayer = L.heatLayer(allPoints, { radius: 20, blur: 15, maxZoom: 18 }).addTo(this.heatmapMap);
-                const bounds = L.latLngBounds(allPoints);
+                if (!this.isHeatmapMapRenderable()) return;
 
-                setTimeout(() => {
-                    this.heatmapMap.invalidateSize();
-                    if (bounds.isValid()) {
-                        this.heatmapMap.fitBounds(bounds.pad(0.1));
-                    } else {
-                        this.heatmapMap.setView([55.7, 13.2], 9);
-                    }
-                    this.heatmapTitle.textContent = originalTitle;
-                }, 100);
+                const bounds = L.latLngBounds(allPoints);
+                if (bounds.isValid()) {
+                    this.heatmapMap.fitBounds(bounds.pad(0.1), { animate: false });
+                } else {
+                    this.heatmapMap.setView([55.7, 13.2], 9, { animate: false });
+                }
+                this.heatLayer = L.heatLayer(allPoints, { radius: 20, blur: 15, maxZoom: 18 }).addTo(this.heatmapMap);
             } catch (error) {
+                if (requestId !== this.heatmapRequestId) return;
                 console.error('Error generating bulk heatmap:', error);
                 if (window.showErrorToast) {
                     window.showErrorToast(`Failed to generate heatmap: ${error.message}`);
                 }
-                this.heatmapTitle.textContent = originalTitle;
             } finally {
-                if (this.heatmapLoading) this.heatmapLoading.classList.remove('visible');
+                if (requestId === this.heatmapRequestId) {
+                    this.heatmapTitle.textContent = originalTitle;
+                    if (this.heatmapLoading) this.heatmapLoading.classList.remove('visible');
+                }
             }
         }
     }
