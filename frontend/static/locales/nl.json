@@ -363,7 +363,6 @@
         "start_area": "Beginpunt gebied",
         "end_area": "Eindpunt gebied",
         "clear_map_filter": "Wis kaart filter",
-        "visualization": "Visualisatie",
         "show_heatmap": "Toon hitte kaart",
         "export_csv": "Exporteer naar CSV",
         "filter_by_country": "Filter op land",

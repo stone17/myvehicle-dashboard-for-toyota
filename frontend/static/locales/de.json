@@ -363,7 +363,6 @@
         "start_area": "Startgebiet",
         "end_area": "Zielgebiet",
         "clear_map_filter": "Kartenfilter löschen",
-        "visualization": "Visualisierung",
         "show_heatmap": "Heatmap anzeigen",
         "export_csv": "Als CSV exportieren",
         "filter_by_country": "Nach Land filtern",

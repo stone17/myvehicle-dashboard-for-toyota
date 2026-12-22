@@ -363,7 +363,6 @@
         "start_area": "Área Inicial",
         "end_area": "Área Final",
         "clear_map_filter": "Borrar Filtro de Mapa",
-        "visualization": "Visualización",
         "show_heatmap": "Mostrar Mapa de Calor",
         "export_csv": "Exportar a CSV",
         "filter_by_country": "Filtrar por País",

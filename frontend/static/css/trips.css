@@ -134,6 +134,14 @@
     margin-bottom: 15px;
 }
 
+.trips-table-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
 .trips-layout {
     display: flex;
     gap: 20px;

@@ -363,7 +363,6 @@
         "start_area": "Zone de départ",
         "end_area": "Zone d'arrivée",
         "clear_map_filter": "Effacer le filtre de la carte",
-        "visualization": "Visualisation",
         "show_heatmap": "Afficher la carte thermique",
         "export_csv": "Exporter en CSV",
         "filter_by_country": "Filtrer par pays",
