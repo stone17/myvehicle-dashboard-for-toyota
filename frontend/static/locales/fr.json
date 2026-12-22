@@ -437,7 +437,23 @@
             "outside_temp": "Temp. ext."
         },
         "start_time": "Heure de départ",
-        "end_time": "Heure d'arrivée"
+        "end_time": "Heure d'arrivée",
+        "map_layers": {
+            "group_title": "Marqueurs du trajet",
+            "highway": "Autoroute",
+            "overspeed": "Excès de vitesse",
+            "ev": "Conduite EV",
+            "events": "Événements de conduite",
+            "event": "Événement de conduite",
+            "type_acceleration": "Accélération",
+            "type_braking": "Freinage",
+            "type_constant_speed": "Vitesse constante",
+            "good_event": "Conduite positive",
+            "coaching_event": "Conseil de conduite",
+            "none_on_trip": "Aucun sur ce trajet",
+            "unavailable": "Non disponible pour ce trajet",
+            "position_estimated": "Position approximative"
+        }
     },
     "logs": {
         "title": "Journaux de l'application",

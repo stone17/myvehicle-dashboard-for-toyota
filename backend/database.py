@@ -120,6 +120,7 @@ class Trip(Base):
     average_speed_mph = Column(Float, nullable=True)
     ev_distance_mi = Column(Float, nullable=True)
     route = Column(SafeJSON, nullable=True)
+    behaviours = Column(SafeJSON, nullable=True)
     outside_temp_c = Column(Float, nullable=True)
 
     GEOCODING_PLACEHOLDER = "Geocoding..."
@@ -511,7 +512,7 @@ class DatabaseManager:
         config_mgr=config_manager,
     ):
         """Builds a filtered SQLAlchemy query for Trip records (excluding route column)."""
-        query = db.query(Trip).options(defer(Trip.route))
+        query = db.query(Trip).options(defer(Trip.route), defer(Trip.behaviours))
         return cls.apply_trip_filters(
             query=query,
             vin=vin,

@@ -437,7 +437,23 @@
             "outside_temp": "Buitentemp."
         },
         "start_time": "Begin tijd",
-        "end_time": "Eind tijd"
+        "end_time": "Eind tijd",
+        "map_layers": {
+            "group_title": "Ritmarkeringen",
+            "highway": "Snelweg",
+            "overspeed": "Te hard",
+            "ev": "EV-rijden",
+            "events": "Rijgebeurtenissen",
+            "event": "Rijgebeurtenis",
+            "type_acceleration": "Acceleratie",
+            "type_braking": "Remmen",
+            "type_constant_speed": "Constante snelheid",
+            "good_event": "Positief rijgedrag",
+            "coaching_event": "Rijtip",
+            "none_on_trip": "Geen tijdens deze rit",
+            "unavailable": "Niet beschikbaar voor deze rit",
+            "position_estimated": "Geschatte positie"
+        }
     },
     "logs": {
         "title": "Applicatie logboek",

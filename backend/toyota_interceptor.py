@@ -1,3 +1,4 @@
+import contextvars
 import functools
 import hashlib
 import hmac
@@ -7,10 +8,19 @@ import logging
 import re
 from typing import Any
 
+from pydantic import ConfigDict, Field
 from pytoyoda.api import Api
 from pytoyoda.controller import Controller
 from pytoyoda.models.endpoints.climate import RemoteClimateControlPayloadModel
 from pytoyoda.models.endpoints.common import StatusModel
+from pytoyoda.models.endpoints.trips import (
+    TripDetailResponseModel,
+    TripsModel,
+    TripsResponseModel,
+    _BehaviourModel,
+    _TripModel,
+)
+from pytoyoda.models.vehicle import Vehicle
 
 from .config import config_manager
 from .raw_archive import current_poll_updates, raw_archive
@@ -73,16 +83,127 @@ class PayloadStatusModel(StatusModel):
     payload: RemoteClimateControlPayloadModel | None = None
 
 
+class ExtendedBehaviourModel(_BehaviourModel):
+    """Preserves GPS tags and evaluation fields that pytoyoda's _BehaviourModel omits."""
+
+    model_config = ConfigDict(extra="allow")
+
+    lat: float | None = None
+    lon: float | None = None
+    index_in_points: int | None = Field(alias="indexInPoints", default=None)
+    good: bool | None = None
+    diagnostic_msg: int | None = Field(alias="diagnosticMsg", default=None)
+    coaching_msg: int | None = Field(alias="coachingMsg", default=None)
+    severity: float | None = None
+    priority: bool | None = None
+    context: dict[str, Any] | None = None
+
+
+class ExtendedTripModel(_TripModel):
+    """Trip model carrying ExtendedBehaviourModel items."""
+
+    model_config = ConfigDict(extra="allow")
+
+    behaviours: list[ExtendedBehaviourModel] | None = None
+
+
+class ExtendedTripsModel(TripsModel):
+    """Trips list payload carrying ExtendedTripModel items."""
+
+    trips: list[ExtendedTripModel] | None = None
+
+
+class ExtendedTripsResponseModel(TripsResponseModel):
+    """Trips list response preserving full behaviour metadata."""
+
+    payload: ExtendedTripsModel | None = None
+
+
+class ExtendedTripDetailResponseModel(TripDetailResponseModel):
+    """Single-trip detail response preserving full behaviour metadata."""
+
+    payload: ExtendedTripModel | None = None
+
+
+_MODEL_OVERRIDES = {
+    StatusModel: PayloadStatusModel,
+    TripsResponseModel: ExtendedTripsResponseModel,
+    TripDetailResponseModel: ExtendedTripDetailResponseModel,
+}
+
+_active_trip_details: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar(
+    "_active_trip_details", default=None
+)
+
 _orig_request_and_parse = getattr(Api._request_and_parse, "__wrapped__", Api._request_and_parse)
 
 
 @functools.wraps(_orig_request_and_parse)
 async def _patched_request_and_parse(self, model, method: str, endpoint: str, **kwargs):
-    effective_model = PayloadStatusModel if model is StatusModel else model
-    return await _orig_request_and_parse(self, effective_model, method, endpoint, **kwargs)
+    effective_model = _MODEL_OVERRIDES.get(model, model)
+    parsed = await _orig_request_and_parse(self, effective_model, method, endpoint, **kwargs)
+    if model is TripDetailResponseModel and getattr(parsed, "payload", None) is not None:
+        details = _active_trip_details.get()
+        if details is not None and getattr(parsed.payload, "id", None) is not None:
+            details[str(parsed.payload.id)] = parsed.payload
+    return parsed
 
 
 Api._request_and_parse = _patched_request_and_parse
+
+
+def _has_behaviour_location(behaviours) -> bool:
+    return any(
+        (getattr(b, "lat", None) is not None and getattr(b, "lon", None) is not None)
+        or getattr(b, "index_in_points", None) is not None
+        for b in (behaviours or [])
+    )
+
+
+def _merge_trip_detail(trip: Any, detail: Any) -> None:
+    """Copies detail-endpoint behaviours onto trip when the list response omitted them or their coordinates."""
+    detail_behaviours = getattr(detail, "behaviours", None)
+    if detail_behaviours is None:
+        return
+    list_behaviours = getattr(trip, "behaviours", None)
+    if not list_behaviours or (
+        _has_behaviour_location(detail_behaviours) and not _has_behaviour_location(list_behaviours)
+    ):
+        trip.behaviours = detail_behaviours
+
+
+if hasattr(Vehicle, "_load_routes"):
+    _orig_load_routes = getattr(Vehicle._load_routes, "__wrapped__", Vehicle._load_routes)
+
+    @functools.wraps(_orig_load_routes)
+    async def _patched_load_routes(self, trips):
+        details: dict[str, Any] = {}
+        token = _active_trip_details.set(details)
+        orig_mock_get_details = None
+        if not isinstance(getattr(self, "_api", None), Api) and hasattr(self._api, "get_trip_details"):
+            orig_mock_get_details = self._api.get_trip_details
+
+            async def _recording_get_trip_details(vin, trip_id):
+                resp = await orig_mock_get_details(vin, trip_id)
+                if getattr(resp, "payload", None) is not None:
+                    details[str(trip_id)] = resp.payload
+                return resp
+
+            self._api.get_trip_details = _recording_get_trip_details
+        try:
+            await _orig_load_routes(self, trips)
+        finally:
+            if orig_mock_get_details is not None:
+                self._api.get_trip_details = orig_mock_get_details
+            _active_trip_details.reset(token)
+
+        for trip in trips or []:
+            trip_id = getattr(trip, "id", None)
+            detail = details.get(str(trip_id)) if trip_id is not None else None
+            if detail is not None:
+                _merge_trip_detail(trip, detail)
+
+    Vehicle._load_routes = _patched_load_routes
 
 
 class PatchedController(Controller):
