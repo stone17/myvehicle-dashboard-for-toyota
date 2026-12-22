@@ -363,7 +363,6 @@
         "start_area": "Start Area",
         "end_area": "End Area",
         "clear_map_filter": "Clear Map Filter",
-        "visualization": "Visualization",
         "show_heatmap": "Show Heatmap",
         "export_csv": "Export to CSV",
         "filter_by_country": "Filter by Country",

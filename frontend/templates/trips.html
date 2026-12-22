@@ -43,13 +43,6 @@
                             </div>
                             <div id="active-filters-display" class="active-filters-text"></div>
                         </div>
-                        <div class="tool-group">
-                            <h5 data-i18n="trips.visualization">Visualization</h5>
-                            <div class="area-filter-buttons">
-                                <button id="show-heatmap-btn" class="small-btn btn-warning"><span data-i18n="trips.show_heatmap">Show Heatmap</span></button>
-                                <button id="export-csv-btn" class="small-btn btn-export"><span data-i18n="trips.export_csv">Export to CSV</span></button>
-                            </div>
-                        </div>
                     </div>
                     <div class="form-group">
                         <h4 data-i18n="trips.filter_by_country">Filter by Country</h4>
@@ -120,6 +113,10 @@
             <span id="geocode-progress-text"></span>
         </div>
         <p class="scroll-hint">Click a trip to see the map. The trip list is scrollable. Tap a column header to sort, drag it to reorder (on touch screens: hold, then drag).</p>
+        <div class="trips-table-toolbar">
+            <button id="show-heatmap-btn" class="small-btn btn-warning"><span data-i18n="trips.show_heatmap">Show Heatmap</span></button>
+            <button id="export-csv-btn" class="small-btn btn-export"><span data-i18n="trips.export_csv">Export to CSV</span></button>
+        </div>
         <div class="trips-layout">
             <div class="trips-list-container">
                 <table>
