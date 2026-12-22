@@ -28,6 +28,7 @@
             this.drawControl = null;
             this.drawnItems = null;
             this.areaFilterMode = null;
+            this.routeRequestId = 0;
             this.currentTripContext = { tripId: null, rowIndex: -1 };
             this.activeFilters = {
                 area: { bounds: null, layer: null },
@@ -49,6 +50,7 @@
             });
 
             this.map = window.mapUtils.createLayeredMap('map', [55.7, 13.2], 9);
+            this.layerToggles = new window.TripMapLayerToggles(this.map);
             this.drawnItems = new L.FeatureGroup();
             this.map.addLayer(this.drawnItems);
             this.drawControl = new L.Control.Draw({
@@ -139,10 +141,12 @@
             if (!this.map) return;
             this.currentMapLayers.forEach((layer) => this.map.removeLayer(layer));
             this.currentMapLayers = [];
+            this.layerToggles?.clear();
             this.map.closePopup();
         }
 
         closeMap() {
+            this.routeRequestId += 1;
             if (!this.mapPanel) return;
             this.mapPanel.classList.remove('visible', 'is-overlay');
         }
@@ -238,6 +242,7 @@
             }
 
             if (!this.mapPanel.classList.contains('visible')) {
+                this.routeRequestId += 1;
                 this.clearMap();
                 this.mapPanelTitle.textContent = 'Select Area on Map';
                 this.mapTripStats.replaceChildren();
@@ -310,21 +315,25 @@
             }
         }
 
-        plotGpsRoute(routePoints) {
+        plotGpsRoute(routePoints, behaviourEvents) {
             this.clearMap();
+            const validPoints = (routePoints || []).filter((p) => p && window.hasCoordinates(p.lat, p.lon));
+            if (validPoints.length === 0) return;
             const { startIcon, endIcon } = window.mapUtils.getMarkerIcons();
-            const latLngs = routePoints.map((p) => [p.lat, p.lon]);
+            const latLngs = validPoints.map((p) => [p.lat, p.lon]);
             const polyline = L.polyline(latLngs, { color: '#00529b', weight: 5 }).addTo(this.map);
             this.currentMapLayers.push(polyline);
             const startMarker = L.marker(latLngs[0], { icon: startIcon }).addTo(this.map).bindPopup('<b>Start of Trip</b>');
             this.currentMapLayers.push(startMarker);
             const endMarker = L.marker(latLngs[latLngs.length - 1], { icon: endIcon }).addTo(this.map).bindPopup('<b>End of Trip</b>');
             this.currentMapLayers.push(endMarker);
+            this.layerToggles.setTripData(routePoints, behaviourEvents);
             this.map.fitBounds(polyline.getBounds().pad(0.1));
         }
 
-        plotEstimatedRoute(startLat, startLon, endLat, endLon) {
+        plotEstimatedRoute(startLat, startLon, endLat, endLon, behaviourEvents) {
             this.clearMap();
+            this.layerToggles.setTripData(null, behaviourEvents);
             if (!window.hasCoordinates(startLat, startLon) || !window.hasCoordinates(endLat, endLon)) return;
             const { startIcon, endIcon } = window.mapUtils.getMarkerIcons();
             const startLatLng = [startLat, startLon];
@@ -335,7 +344,12 @@
             this.currentMapLayers.push(startMarker);
             const endMarker = L.marker(endLatLng, { icon: endIcon }).addTo(this.map).bindPopup('<b>Trip End</b><br>(Estimated Route)');
             this.currentMapLayers.push(endMarker);
-            this.map.fitBounds([startLatLng, endLatLng], { padding: [50, 50] });
+            this.layerToggles.restack();
+            const bounds = L.latLngBounds([startLatLng, endLatLng]);
+            (behaviourEvents || []).forEach((ev) => {
+                if (ev && window.hasCoordinates(ev.lat, ev.lon)) bounds.extend([ev.lat, ev.lon]);
+            });
+            this.map.fitBounds(bounds, { padding: [50, 50] });
         }
 
         updateNavButtonsState() {
@@ -388,18 +402,22 @@
             this.updateNavButtonsState();
             this.clearMap();
 
+            const requestId = ++this.routeRequestId;
             const loadingPopup = L.popup().setLatLng(this.map.getCenter()).setContent('Loading route...').openOn(this.map);
             setTimeout(async () => {
+                if (requestId !== this.routeRequestId) return;
                 this.map.invalidateSize();
                 try {
                     const data = await window.apiClient.getJson(`/api/trips/${trip.id}/route`);
+                    if (requestId !== this.routeRequestId) return;
                     this.map.closePopup(loadingPopup);
-                    if (data.route && data.route.length > 0) {
-                        this.plotGpsRoute(data.route);
+                    if (data.route && data.route.some((p) => p && window.hasCoordinates(p.lat, p.lon))) {
+                        this.plotGpsRoute(data.route, data.behaviours);
                     } else {
-                        this.plotEstimatedRoute(trip.start_lat, trip.start_lon, trip.end_lat, trip.end_lon);
+                        this.plotEstimatedRoute(trip.start_lat, trip.start_lon, trip.end_lat, trip.end_lon, data.behaviours);
                     }
                 } catch (error) {
+                    if (requestId !== this.routeRequestId) return;
                     this.map.closePopup(loadingPopup);
                     console.error(`Error loading trip route: ${error.message}`);
                     this.plotEstimatedRoute(trip.start_lat, trip.start_lon, trip.end_lat, trip.end_lon);

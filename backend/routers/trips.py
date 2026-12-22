@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from .. import database, time_utils
 from ..config import config_manager
+from ..route_events import BehaviourLocator
 from ..units import UnitConverter
 
 _LOGGER = logging.getLogger(__name__)
@@ -42,6 +43,9 @@ def _resolve_sort_column(sort_by: str, unit_system: str) -> str:
     }
     return imperial_map.get(sort_by, sort_by)
 
+
+# Per-trip JSON blobs served only by the single-trip route endpoint, not the trip list.
+_HEAVY_JSON_COLUMNS = {"route", "behaviours"}
 
 # MPG columns store 0.0 for trips without fuel use; they are ranked with NULLs (always last).
 _ZERO_AS_MISSING_COLUMNS = {"mpg", "mpg_uk"}
@@ -103,7 +107,7 @@ def get_trips(
     db: Session = Depends(database.get_db),
 ):
     """Returns imported trips for a vehicle with sorting, date, and country filtering."""
-    valid_sort_columns = {c.name for c in database.Trip.__table__.columns}
+    valid_sort_columns = {c.name for c in database.Trip.__table__.columns} - _HEAVY_JSON_COLUMNS
     if sort_by not in valid_sort_columns:
         raise HTTPException(status_code=400, detail="Invalid sort_by parameter.")
 
@@ -132,7 +136,7 @@ def get_trips(
         trip_dict = {
             c.name: getattr(trip, c.name)
             for c in trip.__table__.columns
-            if c.name != "route"
+            if c.name not in _HEAVY_JSON_COLUMNS
         }
         trip_dict["start_timestamp"] = time_utils.convert_utc_to_local_aware(
             trip.start_timestamp, config_manager
@@ -211,11 +215,23 @@ def check_trips_exist(
 
 @router.get("/trips/{trip_id}/route")
 def get_trip_route(trip_id: int, db: Session = Depends(database.get_db)):
-    """Fetches GPS route coordinates for a single trip."""
-    trip = db.query(database.Trip.route).filter(database.Trip.id == trip_id).first()
+    """Fetches GPS route points and Toyota's driving-behaviour events (positioned on the route) for a trip."""
+    trip = (
+        db.query(
+            database.Trip.route,
+            database.Trip.behaviours,
+            database.Trip.start_timestamp,
+            database.Trip.end_timestamp,
+        )
+        .filter(database.Trip.id == trip_id)
+        .first()
+    )
     if not trip:
         raise HTTPException(status_code=404, detail="Trip not found")
-    return {"route": trip.route}
+    behaviours = BehaviourLocator(trip.route).locate(
+        trip.behaviours, trip.start_timestamp, trip.end_timestamp, config_manager
+    )
+    return {"route": trip.route, "behaviours": behaviours}
 
 
 @router.get("/export/trips.csv")

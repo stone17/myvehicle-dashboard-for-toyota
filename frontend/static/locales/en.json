@@ -437,7 +437,23 @@
             "outside_temp": "Outdoor Temp."
         },
         "start_time": "Start Time",
-        "end_time": "End Time"
+        "end_time": "End Time",
+        "map_layers": {
+            "group_title": "Trip markers",
+            "highway": "Highway",
+            "overspeed": "Over speed",
+            "ev": "EV driving",
+            "events": "Driving events",
+            "event": "Driving event",
+            "type_acceleration": "Acceleration",
+            "type_braking": "Braking",
+            "type_constant_speed": "Constant speed",
+            "good_event": "Positive driving",
+            "coaching_event": "Coaching tip",
+            "none_on_trip": "None on this trip",
+            "unavailable": "Not available for this trip",
+            "position_estimated": "Approximate position"
+        }
     },
     "logs": {
         "title": "Application Logs",

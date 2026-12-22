@@ -169,6 +169,12 @@
                     <div id="map-panel-content">
                         <div id="map"></div>
                     </div>
+                    <div id="map-layer-toggles" role="group" data-i18n-title="trips.map_layers.group_title" title="Trip markers">
+                        <button type="button" class="map-layer-toggle" data-layer="highway" aria-pressed="false" disabled><span class="map-layer-swatch"></span><span data-i18n="trips.map_layers.highway">Highway</span></button>
+                        <button type="button" class="map-layer-toggle" data-layer="overspeed" aria-pressed="false" disabled><span class="map-layer-swatch"></span><span data-i18n="trips.map_layers.overspeed">Over speed</span></button>
+                        <button type="button" class="map-layer-toggle" data-layer="ev" aria-pressed="false" disabled><span class="map-layer-swatch"></span><span data-i18n="trips.map_layers.ev">EV driving</span></button>
+                        <button type="button" class="map-layer-toggle" data-layer="events" aria-pressed="false" disabled><span class="map-layer-swatch"></span><span data-i18n="trips.map_layers.events">Driving events</span><span class="map-layer-count"></span></button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -190,6 +196,7 @@
 {% block scripts %}
 <script src="/static/js/timeRangePicker.js?v={{ cache_buster }}"></script>
 <script src="/static/js/mapUtils.js?v={{ cache_buster }}"></script>
+<script src="/static/js/tripsMapLayers.js?v={{ cache_buster }}"></script>
 <script src="/static/js/tripsMap.js?v={{ cache_buster }}"></script>
 <script src="/static/js/tripsTable.js?v={{ cache_buster }}"></script>
 <script src="/static/js/trips.js?v={{ cache_buster }}"></script>

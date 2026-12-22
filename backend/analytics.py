@@ -411,6 +411,7 @@ class AnalyticsService:
 
         query = db.query(database.Trip).options(
             defer(database.Trip.route),
+            defer(database.Trip.behaviours),
             defer(database.Trip.start_address),
             defer(database.Trip.end_address),
         )

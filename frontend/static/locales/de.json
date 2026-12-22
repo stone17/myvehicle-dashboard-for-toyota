@@ -437,7 +437,23 @@
             "outside_temp": "Außentemp."
         },
         "start_time": "Startzeit",
-        "end_time": "Endzeit"
+        "end_time": "Endzeit",
+        "map_layers": {
+            "group_title": "Fahrtmarkierungen",
+            "highway": "Autobahn",
+            "overspeed": "Geschwindigkeitsüberschreitung",
+            "ev": "Elektrisch gefahren",
+            "events": "Fahrereignisse",
+            "event": "Fahrereignis",
+            "type_acceleration": "Beschleunigung",
+            "type_braking": "Bremsen",
+            "type_constant_speed": "Konstante Geschwindigkeit",
+            "good_event": "Positives Fahrverhalten",
+            "coaching_event": "Fahrhinweis",
+            "none_on_trip": "Keine auf dieser Fahrt",
+            "unavailable": "Für diese Fahrt nicht verfügbar",
+            "position_estimated": "Ungefähre Position"
+        }
     },
     "logs": {
         "title": "Anwendungsprotokolle",

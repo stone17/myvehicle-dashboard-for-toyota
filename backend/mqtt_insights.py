@@ -124,7 +124,7 @@ class InsightBuilder:
 
     @staticmethod
     def _trip_query(db, vin: str):
-        return db.query(database.Trip).options(defer(database.Trip.route)).filter(database.Trip.vin == vin)
+        return db.query(database.Trip).options(defer(database.Trip.route), defer(database.Trip.behaviours)).filter(database.Trip.vin == vin)
 
     def last_trip(self, db, vin: str) -> Optional[Dict[str, Any]]:
         latest = self._trip_query(db, vin).order_by(database.Trip.start_timestamp.desc()).first()
