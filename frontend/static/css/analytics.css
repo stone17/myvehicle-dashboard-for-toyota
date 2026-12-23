@@ -216,6 +216,13 @@
     cursor: pointer;
 }
 
+/* A setting among series toggles: set apart from the series it modifies. */
+.series-toggle-option {
+    padding-left: 12px;
+    border-left: 1px solid var(--border-color);
+    color: var(--text-muted);
+}
+
 .swatch {
     display: inline-block;
     width: 14px;
@@ -224,6 +231,7 @@
 }
 
 .swatch-raw { background-color: #94a3b8; }
+.swatch-week { background-color: #0d9488; }
 .swatch-short { background-color: #e11d48; }
 .swatch-long { background-color: #2563eb; }
 .swatch-mean { background-color: #d97706; }

@@ -157,6 +157,11 @@
                     <span data-i18n="analytics.mileage_actual">Driven</span>
                 </label>
                 <label class="series-toggle">
+                    <input type="checkbox" id="mileage-show-7">
+                    <span class="swatch swatch-week"></span>
+                    <span data-i18n="analytics.mileage_avg_7">7-day avg</span>
+                </label>
+                <label class="series-toggle">
                     <input type="checkbox" id="mileage-show-30">
                     <span class="swatch swatch-short"></span>
                     <span data-i18n="analytics.mileage_avg_30">30-day avg</span>
@@ -170,6 +175,10 @@
                     <input type="checkbox" id="mileage-show-365" checked>
                     <span class="swatch swatch-mean"></span>
                     <span data-i18n="analytics.mileage_avg_365">365-day avg</span>
+                </label>
+                <label class="series-toggle series-toggle-option" data-i18n-title="analytics.mileage_allow_incomplete_hint" title="Draw averages before a full window of data exists, averaging over the days available so far. Early values are noisy and shown faded.">
+                    <input type="checkbox" id="mileage-allow-incomplete">
+                    <span data-i18n="analytics.mileage_allow_incomplete">Allow incomplete</span>
                 </label>
             </div>
             <div class="analytics-canvas-wrap mileage-canvas-wrap">
