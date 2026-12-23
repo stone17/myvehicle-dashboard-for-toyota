@@ -60,6 +60,7 @@ mqtt:
     climate_status: false
     cabin_temperature: false
     climate_target_temperature: false
+    last_notification: false
 # Write-back actuation (locks, climate) is strictly opt-in: the dashboard stays read-only by default.
 remote_control:
   enabled: false

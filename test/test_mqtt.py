@@ -452,6 +452,66 @@ def test_climate_sensors_skip_missing_values(MockMqttClient):
     assert client.publish.call_args_list == []
 
 
+# --- Notification sensor -------------------------------------------------------------------------
+
+
+def _publish_notifications(notifications):
+    from backend.config import config_manager
+
+    client = MagicMock()
+    config = {"enabled": True, "broker": "localhost", "base_topic": "mytoyota/{vin}",
+              "enabled_sensors": {"last_notification": True}}
+    handler = MqttHandler()
+    with patch.dict(config_manager.settings, {"mqtt": config, "timezone": "Europe/Berlin"}), patch.object(
+        handler, "_get_publisher_client", return_value=client
+    ):
+        handler.publish({"vin": "NOTEVIN", "notifications": notifications}, autodiscovery=True)
+    return {c.args[0]: json.loads(c.args[1]) for c in client.publish.call_args_list}
+
+
+def test_last_notification_publishes_newest_message_with_attributes():
+    published = _publish_notifications([
+        {"message": "Undated", "date": None},
+        {"message": "Old", "date": "2026-01-01T10:00:00Z", "category": "RemoteCommand", "type": "Alert"},
+        {"message": "Door not locked", "date": "2026-01-02T10:00:00Z", "category": "VehicleStatusAlert",
+         "type": "Alert", "read": None},
+        {"message": None, "date": "2026-01-03T10:00:00Z"},
+    ])
+
+    assert published["mytoyota/NOTEVIN/last_notification"] == {
+        "value": "Door not locked",
+        "attributes": {"message": "Door not locked", "date": "2026-01-02T11:00:00+01:00",
+                       "category": "VehicleStatusAlert", "type": "Alert"},
+    }
+    config = published["homeassistant/sensor/NOTEVIN_last_notification/config"]
+    assert config["json_attributes_topic"] == "mytoyota/NOTEVIN/last_notification"
+    assert "unit_of_measurement" not in config
+
+
+def test_last_notification_accepts_pytoyoda_notifications():
+    """Guards the field names that VehicleParser stores from pytoyoda's model."""
+    from pytoyoda.models.endpoints.notifications import NotificationModel
+    from pytoyoda.models.nofication import Notification
+
+    raw = NotificationModel(message="Door not locked", notificationDate="2026-01-02T10:00:00Z", category="Alerts")
+    message = _publish_notifications([Notification(raw).model_dump(mode="json")])["mytoyota/NOTEVIN/last_notification"]
+    assert message["value"] == "Door not locked"
+    assert message["attributes"]["date"] == "2026-01-02T11:00:00+01:00"
+    assert message["attributes"]["category"] == "Alerts"
+
+
+def test_last_notification_shortens_state_to_home_assistant_limit():
+    message = _publish_notifications([{"message": "x" * 300}])["mytoyota/NOTEVIN/last_notification"]
+    assert len(message["value"]) == 255
+    assert message["attributes"]["message"] == "x" * 300
+    assert message["attributes"]["date"] is None
+
+
+@pytest.mark.parametrize("notifications", [[], None, [{"message": " "}]])
+def test_last_notification_not_published_without_messages(notifications):
+    assert "mytoyota/NOTEVIN/last_notification" not in _publish_notifications(notifications)
+
+
 def _remote_command_message(payload: dict):
     msg = MagicMock()
     msg.topic = "mytoyota/command"
