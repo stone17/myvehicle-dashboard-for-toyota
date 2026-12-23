@@ -248,35 +248,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // --- Controls ------------------------------------------------------------
 
-        populateMetricSelect(selectEl, defs, includeNone = false) {
-            if (!selectEl) return;
-            const prev = selectEl.value;
-            selectEl.replaceChildren();
-            if (includeNone) selectEl.appendChild(new Option(t('analytics.none', 'None'), 'none'));
-
-            const groups = {};
-            Object.values(defs).forEach((spec) => {
-                if (!groups[spec.category]) {
-                    groups[spec.category] = document.createElement('optgroup');
-                    groups[spec.category].label = this.engine.getCategoryLabel(spec.category);
-                    selectEl.appendChild(groups[spec.category]);
-                }
-                groups[spec.category].appendChild(new Option(`${spec.label} (${spec.unit})`, spec.key));
-            });
-            if (prev && Array.from(selectEl.options).some((o) => o.value === prev)) selectEl.value = prev;
-        }
-
         refreshMetricDropdowns() {
             const flags = this.engine.getUnitFlags();
             const defs = this.engine.getDefinitions(flags);
             this.el.minDistUnit.textContent = `(${flags.isImperial ? 'mi' : 'km'})`;
-            this.populateMetricSelect(this.el.trendMetric, defs);
-            this.populateMetricSelect(this.el.trendCompare, defs, true);
-            this.populateMetricSelect(this.el.breakdownMetric, defs);
-            this.populateMetricSelect(this.el.scatterX, defs);
-            this.populateMetricSelect(this.el.scatterY, defs);
+            this.engine.populateMetricSelect(this.el.trendMetric, defs);
+            this.engine.populateMetricSelect(this.el.trendCompare, defs, true);
+            this.engine.populateMetricSelect(this.el.breakdownMetric, defs);
+            this.engine.populateMetricSelect(this.el.scatterX, defs);
+            this.engine.populateMetricSelect(this.el.scatterY, defs);
             const prevTarget = this.el.corrTarget?.value || DEFAULT_STATE.corrTarget;
-            this.populateMetricSelect(this.el.corrTarget, defs);
+            this.engine.populateMetricSelect(this.el.corrTarget, defs);
             this.correlations.addAllPairsOption();
             if (this.el.corrTarget && Array.from(this.el.corrTarget.options).some((o) => o.value === prevTarget)) {
                 this.el.corrTarget.value = prevTarget;

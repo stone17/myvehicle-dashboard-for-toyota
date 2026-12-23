@@ -7,7 +7,7 @@ import yaml
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("route", ["/", "/trips", "/analytics", "/logs", "/settings", "/notifications"])
+@pytest.mark.parametrize("route", ["/", "/trips", "/analytics", "/routes", "/logs", "/settings", "/notifications"])
 async def test_frontend_pages_render(client, route):
     """Tests that all frontend HTML pages render cleanly from frontend/templates."""
     response = await client.get(route)

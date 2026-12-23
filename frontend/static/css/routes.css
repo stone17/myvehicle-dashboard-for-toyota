@@ -1,0 +1,125 @@
+/* --- Compare Trips Page (routes.html); shared panel, table and chart styles live in analytics.css --- */
+
+.routes-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.routes-place-row {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.routes-place-row label {
+    grid-column: 1;
+    font-size: 0.9em;
+    color: var(--text-muted);
+}
+
+.routes-place-row select {
+    grid-column: 2;
+    width: 100%;
+    padding: 5px 8px;
+    box-sizing: border-box;
+    text-overflow: ellipsis;
+}
+
+.routes-place-row .swap-btn {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+}
+
+.routes-list-wrap {
+    max-height: 300px;
+}
+
+.routes-trips-wrap {
+    max-height: 350px;
+}
+
+.routes-grid .correlations-table th,
+.routes-grid .correlations-table td {
+    padding: 6px 8px;
+}
+
+.routes-grid .routes-stats-table th,
+.routes-grid .routes-stats-table td {
+    padding: 6px 5px 6px 8px;
+}
+
+.routes-list-wrap .correlations-table th {
+    white-space: normal;
+}
+
+.correlations-table .place-cell {
+    max-width: 130px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.correlations-table tr.selected td {
+    background: color-mix(in srgb, var(--accent-color) 14%, transparent);
+}
+
+.correlations-table tr.selected td:first-child {
+    box-shadow: inset 3px 0 0 var(--accent-color);
+}
+
+.routes-stats-table th {
+    cursor: default;
+}
+
+.routes-heading {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px 16px;
+}
+
+.routes-detail-title {
+    margin: 0;
+    font-size: 1.2em;
+    overflow-wrap: anywhere;
+}
+
+/* Own stacking context: Leaflet's high z-indexes must stay below popovers and the mobile menu. */
+.routes-map {
+    flex: 1 1 auto;
+    min-height: 340px;
+    border-radius: 6px;
+    isolation: isolate;
+}
+
+.routes-map-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    font-size: 0.85em;
+    color: var(--text-muted);
+}
+
+.routes-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+/* Keep in sync with TRACK_STYLES in routeMap.js */
+.swatch-there { background-color: #2563eb; }
+.swatch-back { background-color: #d97706; }
+.swatch-selected { background-color: #e11d48; }
+
+.routes-detail.is-loading {
+    opacity: 0.45;
+}
+
+@media (max-width: 1024px) {
+    .routes-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

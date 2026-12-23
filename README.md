@@ -41,6 +41,12 @@ Not using Home Assistant? The dashboard also runs fully on its own, and [Domotic
 *   **Parameter Correlations:** Pick a parameter (fuel consumption by default) or *All Combinations*, then click *Compute Correlations*. You get a table with Pearson *r*, Spearman *ρ*, *R²*, strength, and trip count for every factor. Click a row to plot that pair.
 *   **Outlier Handling:** *Hide Outliers* (on by default) removes extreme values, such as very short trips with huge L/100km readings, from the scatter plot and correlations. Trendlines are clipped to physically valid ranges.
 
+### Compare Trips
+
+*   **Repeated Trips:** Finds trips you drove more than once between the same start and stop, and shows how often. A radius (50 m to 1 km, 100 m by default) decides how close two starts or stops must be to count as the same place, and the way back can count as the same trip. All recorded trips are used unless you pick a time range.
+*   **Map:** Shows both places and the GPS tracks of up to 200 trips, so detours stand out. Click a track or a trip in the list to highlight it.
+*   **Statistics per Route:** Averages, typical ranges and the distribution of any metric, any metric against another parameter (fuel consumption over outdoor temperature by default), and every single trip compared with the median.
+
 ### Weather & Location Enrichment
 
 *   **Outdoor Temperature per Trip:** The average outdoor temperature along each trip is fetched automatically for new trips from a weather-history provider. It is available on every Statistics chart, in the correlation table, and as a Trip History column. Providers are [Open-Meteo](https://open-meteo.com/) (free, no API key, default), Visual Crossing, and OpenWeatherMap. Missing temperatures can be backfilled from the Settings page.

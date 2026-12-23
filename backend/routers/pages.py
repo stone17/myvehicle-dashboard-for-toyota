@@ -49,6 +49,11 @@ async def read_analytics_page(request: Request):
     return render_page(request, "analytics.html")
 
 
+@router.get("/routes", response_class=HTMLResponse)
+async def read_routes_page(request: Request):
+    return render_page(request, "routes.html")
+
+
 @router.get("/logs", response_class=HTMLResponse)
 async def read_logs_page(request: Request):
     return render_page(request, "logs.html")

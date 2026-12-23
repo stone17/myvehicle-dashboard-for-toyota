@@ -2,7 +2,7 @@ import datetime
 import logging
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy.orm import Session, defer
+from sqlalchemy.orm import Query, Session, defer
 
 from . import database, time_utils
 from .config import config_manager
@@ -386,7 +386,7 @@ class AnalyticsService:
         self.daily_aggregator = DailyRecordAggregator()
         self.summary_aggregator = OverallSummaryAggregator()
 
-    def build_dataset(
+    def build_filtered_query(
         self,
         db: Session,
         vin: str,
@@ -396,7 +396,8 @@ class AnalyticsService:
         min_distance_km: Optional[float] = None,
         max_distance_km: Optional[float] = None,
         time_of_day: str = "all",
-    ) -> Dict[str, Any]:
+    ) -> Query:
+        """Builds the Trip query for the statistics page filters; raises ValueError for invalid ones."""
         if time_of_day not in ("all", "day", "night"):
             raise ValueError("Invalid time_of_day parameter. Use 'all', 'day', or 'night'.")
         if (
@@ -405,9 +406,6 @@ class AnalyticsService:
             and min_distance_km > max_distance_km
         ):
             raise ValueError("min_distance_km cannot be greater than max_distance_km.")
-
-        if start_date and not end_date:
-            end_date = time_utils.get_local_today(self.config_mgr).isoformat()
 
         query = db.query(database.Trip).options(
             defer(database.Trip.route),
@@ -434,20 +432,38 @@ class AnalyticsService:
             query = query.filter(
                 (database.Trip.night_trip.is_(False)) | (database.Trip.night_trip.is_(None))
             )
+        return query
 
-        orm_trips = query.order_by(database.Trip.start_timestamp.asc()).all()
-
-        extracted_trips: List[Dict[str, Any]] = []
-        for orm_trip in orm_trips:
+    def extract_records(self, query: Query) -> List[Dict[str, Any]]:
+        """Runs a Trip query and returns its normalized records in chronological order."""
+        records: List[Dict[str, Any]] = []
+        for orm_trip in query.order_by(database.Trip.start_timestamp.asc()).all():
             try:
                 rec = self.trip_extractor.extract(orm_trip)
                 if rec is not None:
-                    extracted_trips.append(rec)
+                    records.append(rec)
             except Exception as err:
                 _LOGGER.error(
                     f"Failed to extract analytics record for trip ID {orm_trip.id}: {err}",
                     exc_info=True,
                 )
+        return records
+
+    def build_dataset(
+        self,
+        db: Session,
+        vin: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        **filters: Any,
+    ) -> Dict[str, Any]:
+        """Returns per-trip and daily records plus the summary; filters as in build_filtered_query."""
+        if start_date and not end_date:
+            end_date = time_utils.get_local_today(self.config_mgr).isoformat()
+
+        extracted_trips = self.extract_records(
+            self.build_filtered_query(db, vin, start_date=start_date, end_date=end_date, **filters)
+        )
 
         daily_records = self.daily_aggregator.aggregate(
             extracted_trips, start_date=start_date, end_date=end_date
