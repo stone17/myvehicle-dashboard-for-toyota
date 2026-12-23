@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 from backend import database
-from backend.trip_routes import PlaceClusterer, TripRouteService
+from backend import trip_routes
+from backend.trip_routes import PlaceClusterer, TrackSimplifier, TripRouteService
 
 ROOT = Path(__file__).resolve().parent.parent
 JS_DIR = ROOT / "frontend" / "static" / "js"
@@ -167,6 +168,47 @@ def test_other_vehicles_are_ignored_unless_all_are_selected(commute):
         db.close()
 
 
+# --- Tracks --------------------------------------------------------------------------
+
+
+def _track(*points):
+    return [{"lat": lat, "lon": lon} for lat, lon in points]
+
+
+def test_simplify_keeps_detours_and_drops_points_on_the_line():
+    line = [_shift(HOME, 100 * i) for i in range(5)]
+    corner = (line[4][0], line[4][1] + 0.01)
+    wobble = (line[2][0], line[2][1] + 0.00005)  # about 3 m beside the line
+    track = _track(line[0], line[1], wobble, line[3], line[4], corner)
+    simplified = TrackSimplifier(10).simplify(track)
+    assert simplified == [pytest.approx(p, abs=1e-5) for p in (line[0], line[4], corner)]
+
+
+def test_simplify_keeps_the_way_out_of_a_round_trip():
+    """Start and end are the same point, so distances must not be measured against an endless line."""
+    away = _shift(HOME, 5000)
+    assert len(TrackSimplifier(10).simplify(_track(HOME, away, HOME))) == 3
+
+
+@pytest.mark.parametrize("route", [None, [], "broken", [{"lat": 1.0, "lon": 2.0}], [{"lat": None, "lon": 1.0}, "x"]])
+def test_simplify_without_usable_points(route):
+    assert TrackSimplifier().simplify(route) == []
+
+
+def test_tracks_are_limited_to_the_newest_trips(test_db_session, monkeypatch):
+    route = _track(HOME, WORK)
+    _add_trips([(i, HOME, WORK, {"route": route if i != 4 else None}) for i in range(1, 6)])
+    monkeypatch.setattr(trip_routes, "MAX_TRACKS", 2)
+    db = database.SessionLocal()
+    try:
+        service = TripRouteService()
+        assert [t["trip_id"] for t in service.get_tracks(db, VIN, 1)] == [5, 3]
+        assert [t["trip_id"] for t in service.get_tracks(db, VIN, 1, end_date="2026-01-02")] == [2, 1]
+        assert service.get_tracks(db, VIN, 999) is None
+    finally:
+        db.close()
+
+
 # --- API -----------------------------------------------------------------------------
 
 
@@ -186,6 +228,9 @@ async def test_routes_api(commute, viewer_client):
     response = await viewer_client.get("/api/analytics/routes/1", params={"vin": VIN, "end_date": "2026-01-02"})
     assert [t["id"] for t in response.json()["trips"]] == [1, 2]
 
+    response = await viewer_client.get("/api/analytics/routes/1/tracks", params={"vin": VIN})
+    assert (response.status_code, response.json()) == (200, [])
+
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
@@ -197,6 +242,7 @@ async def test_routes_api(commute, viewer_client):
         ("/1", {"start_date": "nonsense"}, 400),
         ("/6", {}, 404),
         ("/999", {}, 404),
+        ("/999/tracks", {}, 404),
     ],
 )
 async def test_routes_api_errors(commute, client, path, params, status):
@@ -212,7 +258,7 @@ def _run_node(body: str):
     if not node_bin:
         pytest.skip("node not installed")
     scripts = "".join(
-        f"require({json.dumps(str(JS_DIR / name))});" for name in ("units.js", "analyticsMetrics.js", "analyticsRoutes.js")
+        f"require({json.dumps(str(JS_DIR / name))});" for name in ("units.js", "analyticsMetrics.js", "sortableTable.js", "routeFilter.js")
     )
     script = f"""
     const assert = require('assert');

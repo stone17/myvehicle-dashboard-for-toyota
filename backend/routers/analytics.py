@@ -1,6 +1,6 @@
 import datetime
 import logging
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
@@ -91,6 +91,21 @@ def get_analytics_dataset(
         raise HTTPException(status_code=500, detail="Failed to build analytics dataset.")
 
 
+def _run_route_query(action: str, query: Callable[[TripRouteService], Any]) -> Any:
+    """Runs a route query and maps its failures to HTTP errors; None means the trip is unknown."""
+    try:
+        result = query(TripRouteService(config_mgr=config_manager))
+    except ValueError as err:
+        _LOGGER.warning(f"Invalid route filter query parameter: {err}")
+        raise HTTPException(status_code=400, detail=str(err))
+    except Exception as err:
+        _LOGGER.error(f"Failed to {action}: {err}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to {action}: {err}")
+    if result is None:
+        raise HTTPException(status_code=404, detail="Trip not found or it has no recorded start and stop position.")
+    return result
+
+
 @router.get("/routes")
 def get_trip_routes(
     vin: str,
@@ -100,16 +115,12 @@ def get_trip_routes(
     db: Session = Depends(database.get_db),
 ):
     """Lists routes (same start and stop place) driven at least twice, with their trip counts."""
-    try:
-        return TripRouteService(config_mgr=config_manager).list_routes(
+    return _run_route_query(
+        "list trip routes",
+        lambda service: service.list_routes(
             db, vin, selected_trip_id=selected_trip_id, **grouping.values, **filters.values
-        )
-    except ValueError as err:
-        _LOGGER.warning(f"Invalid route filter query parameter: {err}")
-        raise HTTPException(status_code=400, detail=str(err))
-    except Exception as err:
-        _LOGGER.error(f"Failed to list trip routes for VIN {vin}: {err}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to list trip routes: {err}")
+        ),
+    )
 
 
 @router.get("/routes/{trip_id}")
@@ -121,19 +132,25 @@ def get_trip_route_details(
     db: Session = Depends(database.get_db),
 ):
     """Returns every trip on the same route as the given trip."""
-    try:
-        details = TripRouteService(config_mgr=config_manager).get_route(
-            db, vin, trip_id, **grouping.values, **filters.values
-        )
-    except ValueError as err:
-        _LOGGER.warning(f"Invalid route filter query parameter: {err}")
-        raise HTTPException(status_code=400, detail=str(err))
-    except Exception as err:
-        _LOGGER.error(f"Failed to load the route of trip {trip_id}: {err}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to load route: {err}")
-    if details is None:
-        raise HTTPException(status_code=404, detail="Trip not found or it has no recorded start and stop position.")
-    return details
+    return _run_route_query(
+        f"load the route of trip {trip_id}",
+        lambda service: service.get_route(db, vin, trip_id, **grouping.values, **filters.values),
+    )
+
+
+@router.get("/routes/{trip_id}/tracks")
+def get_trip_route_tracks(
+    trip_id: int,
+    vin: str,
+    grouping: RouteGroupingParams = Depends(),
+    filters: TripFilterParams = Depends(),
+    db: Session = Depends(database.get_db),
+):
+    """Returns the simplified GPS tracks of the newest trips on the same route as the given trip."""
+    return _run_route_query(
+        f"load the tracks of trip {trip_id}",
+        lambda service: service.get_tracks(db, vin, trip_id, **grouping.values, **filters.values),
+    )
 
 
 @router.get("/mileage")

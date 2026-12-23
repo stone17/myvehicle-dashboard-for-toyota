@@ -22,6 +22,9 @@ METERS_PER_DEGREE = 111195.0
 SNAP_DIVISOR = 10
 # A route needs at least two trips to be comparable.
 MIN_ROUTE_TRIPS = 2
+# Driven tracks for the map: newest trips only, simplified to this deviation.
+MAX_TRACKS = 200
+TRACK_TOLERANCE_M = 10.0
 # Address values written while geocoding is pending or after it failed.
 ADDRESS_PLACEHOLDERS = {None, "", "Unavailable", database.Trip.GEOCODING_PLACEHOLDER}
 
@@ -119,6 +122,54 @@ class PlaceClusterer:
             for index in group:
                 assignments[index] = place_of_node[node]
         return assignments, centers
+
+
+class TrackSimplifier:
+    """Drops track points that deviate less than the tolerance from the simplified line (Douglas-Peucker)."""
+
+    def __init__(self, tolerance_m: float = TRACK_TOLERANCE_M):
+        self.tolerance_m = tolerance_m
+
+    @staticmethod
+    def _parse(route: Any) -> List[LatLon]:
+        if not isinstance(route, list):
+            return []
+        return [
+            (float(p["lat"]), float(p["lon"]))
+            for p in route
+            if isinstance(p, dict) and p.get("lat") is not None and p.get("lon") is not None
+        ]
+
+    def simplify(self, route: Any) -> List[LatLon]:
+        """Returns the simplified (lat, lon) track of a stored trip route; empty without GPS points."""
+        points = self._parse(route)
+        if len(points) < 2:
+            return []
+        lon_scale = METERS_PER_DEGREE * math.cos(math.radians(points[0][0]))
+        flat = [(lat * METERS_PER_DEGREE, lon * lon_scale) for lat, lon in points]
+        keep = {0, len(points) - 1}
+        stack = [(0, len(points) - 1)]
+        while stack:
+            first, last = stack.pop()
+            farthest, deviation = None, self.tolerance_m
+            for index in range(first + 1, last):
+                distance = self._segment_distance(flat[index], flat[first], flat[last])
+                if distance > deviation:
+                    farthest, deviation = index, distance
+            if farthest is not None:
+                keep.add(farthest)
+                stack += [(first, farthest), (farthest, last)]
+        return [(round(points[i][0], 5), round(points[i][1], 5)) for i in sorted(keep)]
+
+    @staticmethod
+    def _segment_distance(point: LatLon, start: LatLon, end: LatLon) -> float:
+        d_north, d_east = end[0] - start[0], end[1] - start[1]
+        length_squared = d_north * d_north + d_east * d_east
+        share = 0.0
+        if length_squared > 0:
+            share = ((point[0] - start[0]) * d_north + (point[1] - start[1]) * d_east) / length_squared
+            share = max(0.0, min(1.0, share))
+        return math.hypot(point[0] - start[0] - share * d_north, point[1] - start[1] - share * d_east)
 
 
 @dataclass
@@ -243,6 +294,10 @@ class TripRouteService:
             "last_trip": time_utils.to_local_iso(max(starts), self.config_mgr) if starts else None,
         }
 
+    @staticmethod
+    def _trip_ids(route: TripRoute, matching: Optional[Set[int]]) -> Set[int]:
+        return {t.id for t in route.trips if matching is None or t.id in matching}
+
     def list_routes(
         self,
         db: Session,
@@ -292,7 +347,7 @@ class TripRouteService:
         route = index.route_of(trip_id)
         if route is None:
             return None
-        trip_ids = {t.id for t in route.trips if matching is None or t.id in matching}
+        trip_ids = self._trip_ids(route, matching)
         records = self.analytics.extract_records(
             self.analytics.build_filtered_query(db, vin).filter(database.Trip.id.in_(trip_ids))
         )
@@ -304,3 +359,27 @@ class TripRouteService:
             "end": index.place(route.end_place),
             "trips": records,
         }
+
+    def get_tracks(
+        self,
+        db: Session,
+        vin: str,
+        trip_id: int,
+        radius_m: float = PLACE_RADIUS_M["default"],
+        both_directions: bool = True,
+        **filters: Any,
+    ) -> Optional[List[Dict[str, Any]]]:
+        """Returns the driven GPS tracks of the newest trips on trip_id's route, or None if unknown."""
+        matching = self._matching_ids(db, vin, filters)
+        route = self._build_index(db, vin, radius_m, both_directions).route_of(trip_id)
+        if route is None:
+            return None
+        rows = (
+            db.query(database.Trip.id, database.Trip.route)
+            .filter(database.Trip.id.in_(self._trip_ids(route, matching)), database.Trip.route.is_not(None))
+            .order_by(database.Trip.start_timestamp.desc())
+            .limit(MAX_TRACKS)
+        )
+        simplifier = TrackSimplifier()
+        tracks = [{"trip_id": row.id, "points": simplifier.simplify(row.route)} for row in rows]
+        return [track for track in tracks if track["points"]]

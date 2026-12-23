@@ -230,7 +230,7 @@ async def test_corrupt_accounts_file_denies_sessions_and_logs(client, test_data_
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("route", ["/", "/trips", "/analytics", "/notifications", "/settings", "/logs"])
+@pytest.mark.parametrize("route", ["/", "/trips", "/analytics", "/routes", "/notifications", "/settings", "/logs"])
 async def test_pages_redirect_to_login(unauth_client, route):
     response = await unauth_client.get(route)
     assert response.status_code == 303
@@ -520,7 +520,7 @@ async def test_admin_editing_own_account_keeps_session(client):
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "route",
-    ["/", "/trips", "/analytics", "/notifications", "/settings", "/api/vehicles", f"/api/trips?vin={VIN}",
+    ["/", "/trips", "/analytics", "/routes", "/notifications", "/settings", "/api/vehicles", f"/api/trips?vin={VIN}",
      f"/api/analytics/mileage?vin={VIN}", "/api/auth/status", "/api/version", "/api/config"],
 )
 async def test_viewer_can_read_vehicle_data(viewer_client, test_db_session, route):

@@ -526,74 +526,6 @@
 .strength-badge.strength-strong { background: rgba(37, 99, 235, 0.18); }
 .strength-badge.strength-moderate { background: rgba(37, 99, 235, 0.1); }
 
-/* --- Same Trip Comparison --- */
-.routes-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
-}
-
-/* Let the tables scroll inside the panel instead of widening it. */
-.routes-grid > * {
-    min-width: 0;
-    box-sizing: border-box;
-}
-
-.routes-grid .correlations-table th,
-.routes-grid .correlations-table td {
-    padding: 6px 8px;
-}
-
-.routes-grid .correlations-table th {
-    white-space: normal;
-}
-
-.routes-place-select {
-    width: 260px;
-    text-overflow: ellipsis;
-}
-
-.routes-table-wrap {
-    max-height: 380px;
-}
-
-.correlations-table .place-cell {
-    max-width: 120px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.correlations-table tr.selected td {
-    background: color-mix(in srgb, var(--accent-color) 14%, transparent);
-}
-
-.correlations-table tr.selected td:first-child {
-    box-shadow: inset 3px 0 0 var(--accent-color);
-}
-
-.routes-stats-table th {
-    cursor: default;
-}
-
-.routes-detail-title {
-    margin: 0;
-    overflow-wrap: anywhere;
-}
-
-.routes-charts {
-    margin: 16px 0;
-}
-
-.routes-chart {
-    min-width: 0;
-}
-
-#routes-content.is-loading .routes-detail,
-#routes-content.is-loading .routes-charts,
-#routes-content.is-loading #routes-trips {
-    opacity: 0.45;
-}
-
 /* --- Responsive Breakpoints --- */
 @media (max-width: 1200px) {
     .kpi-strip {
@@ -603,7 +535,6 @@
 
 @media (max-width: 1024px) {
     .analytics-bottom-grid,
-    .routes-grid,
     .mileage-grid {
         grid-template-columns: 1fr;
     }

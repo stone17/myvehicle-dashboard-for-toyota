@@ -56,13 +56,6 @@ document.addEventListener('DOMContentLoaded', () => {
         mileageShow90: true,
         mileageShow365: true,
         mileageAllowIncomplete: false,
-        routeTripId: null,
-        routeRadius: '100',
-        routeBothDirections: true,
-        routeUseFilters: false,
-        routeMetric: 'fuel_consumption_l_100km',
-        routeView: 'histogram',
-        routeCompare: 'outside_temp_c',
     };
 
     const t = (key, fallback, placeholders = {}) => {
@@ -134,12 +127,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 mileageShow90: document.getElementById('mileage-show-90'),
                 mileageShow365: document.getElementById('mileage-show-365'),
                 mileageAllowIncomplete: document.getElementById('mileage-allow-incomplete'),
-                routeRadius: document.getElementById('routes-radius'),
-                routeBothDirections: document.getElementById('routes-both-directions'),
-                routeUseFilters: document.getElementById('routes-use-filters'),
-                routeMetric: document.getElementById('routes-metric'),
-                routeView: document.getElementById('routes-view'),
-                routeCompare: document.getElementById('routes-compare'),
             };
             // Persisted value controls: state key -> [element, property]
             this.boundControls = {
@@ -168,12 +155,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 mileageShow90: [this.el.mileageShow90, 'checked'],
                 mileageShow365: [this.el.mileageShow365, 'checked'],
                 mileageAllowIncomplete: [this.el.mileageAllowIncomplete, 'checked'],
-                routeRadius: [this.el.routeRadius, 'value'],
-                routeBothDirections: [this.el.routeBothDirections, 'checked'],
-                routeUseFilters: [this.el.routeUseFilters, 'checked'],
-                routeMetric: [this.el.routeMetric, 'value'],
-                routeView: [this.el.routeView, 'value'],
-                routeCompare: [this.el.routeCompare, 'value'],
             };
             this.mileagePanel = new window.MileagePanel({
                 canvas: document.getElementById('mileage-chart'),
@@ -198,22 +179,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 scopeEl: document.getElementById('correlations-scope'),
                 getTrips: () => this.dataset.trips || [],
                 onRowSelect: (row) => this.plotCorrelationPair(row),
-            });
-            this.routePanel = new window.RoutePanel({
-                engine: this.engine,
-                controls: {
-                    radius: this.el.routeRadius,
-                    bothDirections: this.el.routeBothDirections,
-                    useFilters: this.el.routeUseFilters,
-                    metric: this.el.routeMetric,
-                    view: this.el.routeView,
-                    compare: this.el.routeCompare,
-                },
-                getQueryParams: (useFilters) => {
-                    const vin = this.el.vehicleSelect.value;
-                    return useFilters ? this.buildDatasetQueryParams(vin) : new URLSearchParams({ vin });
-                },
-                onStateChange: () => this.saveState(),
             });
             this.trendBasis = DEFAULT_STATE.trendBasis;
             this.timeRange = new window.TimeRangePicker(document.getElementById('analytics-time-range'), {
@@ -269,17 +234,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 el[prop] = state[key];
             });
-            this.routePanel.selectedTripId = state.routeTripId;
             this.updateBasisToggle();
             this.updateFilterBadge();
         }
 
         saveState() {
-            const state = {
-                timeRange: this.timeRange.getState(),
-                trendBasis: this.trendBasis,
-                routeTripId: this.routePanel.selectedTripId,
-            };
+            const state = { timeRange: this.timeRange.getState(), trendBasis: this.trendBasis };
             Object.entries(this.boundControls).forEach(([key, [el, prop]]) => {
                 if (el) state[key] = el[prop];
             });
@@ -288,38 +248,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // --- Controls ------------------------------------------------------------
 
-        populateMetricSelect(selectEl, defs, includeNone = false) {
-            if (!selectEl) return;
-            const prev = selectEl.value;
-            selectEl.replaceChildren();
-            if (includeNone) selectEl.appendChild(new Option(t('analytics.none', 'None'), 'none'));
-
-            const groups = {};
-            Object.values(defs).forEach((spec) => {
-                if (!groups[spec.category]) {
-                    groups[spec.category] = document.createElement('optgroup');
-                    groups[spec.category].label = this.engine.getCategoryLabel(spec.category);
-                    selectEl.appendChild(groups[spec.category]);
-                }
-                groups[spec.category].appendChild(new Option(`${spec.label} (${spec.unit})`, spec.key));
-            });
-            if (prev && Array.from(selectEl.options).some((o) => o.value === prev)) selectEl.value = prev;
-        }
-
         refreshMetricDropdowns() {
             const flags = this.engine.getUnitFlags();
             const defs = this.engine.getDefinitions(flags);
             this.el.minDistUnit.textContent = `(${flags.isImperial ? 'mi' : 'km'})`;
-            this.populateMetricSelect(this.el.trendMetric, defs);
-            this.populateMetricSelect(this.el.trendCompare, defs, true);
-            this.populateMetricSelect(this.el.breakdownMetric, defs);
-            this.populateMetricSelect(this.el.scatterX, defs);
-            this.populateMetricSelect(this.el.scatterY, defs);
-            this.populateMetricSelect(this.el.routeMetric, defs);
-            this.populateMetricSelect(this.el.routeCompare, defs);
-            this.routePanel.populateRadiusOptions();
+            this.engine.populateMetricSelect(this.el.trendMetric, defs);
+            this.engine.populateMetricSelect(this.el.trendCompare, defs, true);
+            this.engine.populateMetricSelect(this.el.breakdownMetric, defs);
+            this.engine.populateMetricSelect(this.el.scatterX, defs);
+            this.engine.populateMetricSelect(this.el.scatterY, defs);
             const prevTarget = this.el.corrTarget?.value || DEFAULT_STATE.corrTarget;
-            this.populateMetricSelect(this.el.corrTarget, defs);
+            this.engine.populateMetricSelect(this.el.corrTarget, defs);
             this.correlations.addAllPairsOption();
             if (this.el.corrTarget && Array.from(this.el.corrTarget.options).some((o) => o.value === prevTarget)) {
                 this.el.corrTarget.value = prevTarget;
@@ -422,7 +361,6 @@ document.addEventListener('DOMContentLoaded', () => {
             this.saveState();
             this.fetchDataset();
             this.fetchMileage();
-            this.routePanel.refresh();
         }
 
         /** The mileage series is all-time and unfiltered: it is only re-fetched when the vehicle changes. */
@@ -734,14 +672,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
             });
             this.serviceCard.bind();
-            this.routePanel.bind();
 
             window.addEventListener('i18nUpdated', () => {
                 this.refreshMetricDropdowns();
                 this.updateBasisToggle();
                 this.renderAll();
                 this.correlations.render();
-                this.routePanel.render();
             });
         }
 
@@ -774,7 +710,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 await this.loadCountries(this.el.vehicleSelect.value, saved.country);
                 this.updateFilterBadge();
                 if (this.countActiveFilters() > 0) this.toggleFilterStrip(true);
-                await Promise.all([this.fetchDataset(), this.fetchMileage(), this.routePanel.refresh()]);
+                await Promise.all([this.fetchDataset(), this.fetchMileage()]);
             } catch (err) {
                 console.error('Failed to initialize Driving Statistics page:', err);
                 window.showErrorToast?.(`Failed to initialize statistics page: ${err.message}`);

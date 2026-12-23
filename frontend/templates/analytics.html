@@ -322,85 +322,6 @@
         </section>
     </div>
 
-    <section class="panel analytics-chart-panel routes-panel" id="routes-panel">
-        <div class="panel-header analytics-panel-header">
-            <h3 data-i18n="analytics.routes_title">Same Trip Comparison</h3>
-            <span id="routes-scope" class="correlations-scope"></span>
-        </div>
-        <div class="chart-controls-row">
-            <label class="inline-control-label">
-                <span data-i18n="analytics.routes_start">Start:</span>
-                <select id="routes-start" class="routes-place-select"></select>
-            </label>
-            <button type="button" id="routes-swap-btn" class="small-btn secondary-btn swap-btn" data-i18n-title="analytics.routes_swap" title="Swap start and stop">&#8644;</button>
-            <label class="inline-control-label">
-                <span data-i18n="analytics.routes_stop">Stop:</span>
-                <select id="routes-stop" class="routes-place-select"></select>
-            </label>
-            <label class="inline-control-label" data-i18n-title="analytics.routes_radius_hint" title="Starts and stops within this distance of a place count as the same place.">
-                <span data-i18n="analytics.routes_radius">Radius:</span>
-                <select id="routes-radius"></select>
-            </label>
-            <label class="series-toggle" data-i18n-title="analytics.routes_both_hint" title="Count the way back as the same trip.">
-                <input type="checkbox" id="routes-both-directions" checked>
-                <span data-i18n="analytics.routes_both">Both directions</span>
-            </label>
-            <label class="series-toggle" data-i18n-title="analytics.routes_use_filters_hint" title="Compare only trips in the selected period and filters instead of all recorded trips.">
-                <input type="checkbox" id="routes-use-filters">
-                <span data-i18n="analytics.routes_use_filters">Apply period &amp; filters</span>
-            </label>
-        </div>
-
-        <p id="routes-message" class="correlations-hint hidden"></p>
-        <div id="routes-content" class="hidden">
-            <div class="routes-grid">
-                <div id="routes-list" class="correlations-table-wrap routes-table-wrap"></div>
-                <div class="routes-detail">
-                    <h4 id="routes-detail-title" class="routes-detail-title"></h4>
-                    <p id="routes-detail-sub" class="correlations-hint"></p>
-                    <div id="routes-stats" class="correlations-table-wrap"></div>
-                </div>
-            </div>
-            <div class="analytics-bottom-grid routes-charts">
-                <div class="routes-chart">
-                    <div class="chart-controls-row">
-                        <label class="inline-control-label">
-                            <span data-i18n="analytics.metric">Metric:</span>
-                            <select id="routes-metric"></select>
-                        </label>
-                        <label class="inline-control-label">
-                            <span data-i18n="analytics.view_mode">View:</span>
-                            <select id="routes-view">
-                                <option value="histogram" selected data-i18n="analytics.view_histogram">Histogram (Trip Count)</option>
-                                <option value="direction" data-i18n="analytics.routes_group_direction">There vs Back</option>
-                                <option value="weekday" data-i18n="analytics.group_weekday">By Day of Week</option>
-                                <option value="hour" data-i18n="analytics.group_hour">By Hour of Day</option>
-                                <option value="month" data-i18n="analytics.group_month">By Month</option>
-                                <option value="day_night" data-i18n="analytics.group_day_night">By Day vs Night</option>
-                            </select>
-                        </label>
-                    </div>
-                    <div class="analytics-canvas-wrap breakdown-canvas-wrap">
-                        <canvas id="routes-distribution-chart"></canvas>
-                    </div>
-                </div>
-                <div class="routes-chart">
-                    <div class="chart-controls-row">
-                        <label class="inline-control-label">
-                            <span data-i18n="analytics.compare_with">Compare with:</span>
-                            <select id="routes-compare"></select>
-                        </label>
-                    </div>
-                    <div class="analytics-canvas-wrap breakdown-canvas-wrap">
-                        <canvas id="routes-compare-chart"></canvas>
-                    </div>
-                    <p class="chart-stats-footer" id="routes-compare-summary"></p>
-                </div>
-            </div>
-            <div id="routes-trips" class="correlations-table-wrap routes-table-wrap"></div>
-        </div>
-    </section>
-
     <section class="panel analytics-chart-panel analytics-correlations-panel">
         <div class="panel-header analytics-panel-header">
             <h3 data-i18n="analytics.correlations_title">Parameter Correlations</h3>
@@ -432,7 +353,6 @@
 <script src="/static/js/analyticsCharts.js?v={{ cache_buster }}"></script>
 <script src="/static/js/analyticsCorrelations.js?v={{ cache_buster }}"></script>
 <script src="/static/js/analyticsMileage.js?v={{ cache_buster }}"></script>
-<script src="/static/js/analyticsRoutes.js?v={{ cache_buster }}"></script>
 <script src="/static/js/serviceForecastCard.js?v={{ cache_buster }}"></script>
 <script src="/static/js/analytics.js?v={{ cache_buster }}"></script>
 {% endblock %}
