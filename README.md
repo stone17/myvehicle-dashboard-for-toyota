@@ -39,6 +39,7 @@ Not using Home Assistant? The dashboard also runs fully on its own, and [Domotic
 *   **Trip Distribution:** A histogram of any metric showing median and typical (25–75%) range, or a breakdown by weekday, hour of day, month, or day vs. night.
 *   **Factor Comparison:** A scatter plot of any two metrics (e.g. outdoor temperature vs. fuel consumption) with a trendline, binned averages, and the correlation coefficient.
 *   **Parameter Correlations:** Pick a parameter (fuel consumption by default) or *All Combinations*, then click *Compute Correlations*. You get a table with Pearson *r*, Spearman *ρ*, *R²*, strength, and trip count for every factor. Click a row to plot that pair.
+*   **Same Trip Comparison:** Finds trips you drove more than once between the same start and stop, and shows how often. A radius (50 m to 1 km, 100 m by default) decides how close two starts or stops must be to count as the same place, and the way back can count as the same trip. Pick a start and stop or select a route to see its averages, typical ranges, distribution, any metric against any other (fuel consumption over outdoor temperature by default), and every single trip compared with the median. All recorded trips are used unless you apply the page's period and filters.
 *   **Outlier Handling:** *Hide Outliers* (on by default) removes extreme values, such as very short trips with huge L/100km readings, from the scatter plot and correlations. Trendlines are clipped to physically valid ranges.
 
 ### Weather & Location Enrichment

@@ -566,9 +566,33 @@
                         { label: this.t('analytics.daytime', 'Daytime'), match: (t) => !t.night_trip },
                         { label: this.t('analytics.night', 'Night'), match: (t) => Boolean(t.night_trip) },
                     ];
+                case 'direction':
+                    // Only set on the trips of a route (see analyticsRoutes.js).
+                    return [
+                        { label: this.t('analytics.routes_there', 'There'), match: (t) => !t.reversed },
+                        { label: this.t('analytics.routes_back', 'Back'), match: (t) => Boolean(t.reversed) },
+                    ];
                 default:
                     return [];
             }
+        }
+
+        /** Spread of a metric over trips in display units; mean is the weighted rate. Null without values. */
+        computeSpread(trips, metricKey, defs, flags) {
+            const values = (trips || [])
+                .map((trip) => this.extractDisplayValue(trip, metricKey, defs, flags))
+                .filter(isNum)
+                .sort((a, b) => a - b);
+            if (values.length === 0) return null;
+            return {
+                count: values.length,
+                mean: this.weightedMean(trips, metricKey, defs, flags),
+                median: this.computeQuantile(values, 0.5),
+                p25: this.computeQuantile(values, 0.25),
+                p75: this.computeQuantile(values, 0.75),
+                min: values[0],
+                max: values[values.length - 1],
+            };
         }
 
         computeFactorBreakdown(trips, groupBy, targetKey, defs, flags) {
