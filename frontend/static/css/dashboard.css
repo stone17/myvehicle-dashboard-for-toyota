@@ -485,10 +485,12 @@
     .vehicle-stats {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+    /* Label and value rows are shared by both stats of a line, so either one may wrap */
     .stat {
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
+        display: grid;
+        grid-row: span 2;
+        grid-template-rows: subgrid;
+        grid-template-columns: minmax(0, 1fr);
         padding: 8px 10px;
     }
     .stat h3 {
