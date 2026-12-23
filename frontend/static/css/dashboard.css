@@ -475,11 +475,29 @@
 }
 
 @media (max-width: 600px) {
-    .vehicle-stats {
-        grid-template-columns: 1fr;
+    .vehicle-wrapper {
+        padding: 12px;
     }
-    .stat.span-two-cols {
-        grid-column: span 1;
+    .vehicle-wrapper .panel {
+        padding: 12px;
+    }
+    /* Keep two stat columns on phones: equal widths, long labels wrap instead of overflowing */
+    .vehicle-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .stat {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 8px 10px;
+    }
+    .stat h3 {
+        font-size: 0.72em;
+        hyphens: auto;
+    }
+    .stat h3,
+    .stat p {
+        overflow-wrap: anywhere;
     }
     .chart-controls {
         grid-template-columns: 1fr;
