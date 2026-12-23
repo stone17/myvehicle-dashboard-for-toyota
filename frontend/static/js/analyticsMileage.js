@@ -12,10 +12,13 @@
 
     // Rolling windows (days) and their line styles.
     const ROLLING_SERIES = [
+        { days: 7, key: 'analytics.mileage_avg_7', fallback: '7-day avg', color: '#0d9488', dash: [] },
         { days: 30, key: 'analytics.mileage_avg_30', fallback: '30-day avg', color: '#e11d48', dash: [] },
         { days: 90, key: 'analytics.mileage_avg_90', fallback: '90-day avg', color: '#2563eb', dash: [6, 3] },
         { days: 365, key: 'analytics.mileage_avg_365', fallback: '365-day avg', color: '#d97706', dash: [3, 3] },
     ];
+    // Alpha suffix for the stretch of a line whose window is not yet full.
+    const INCOMPLETE_ALPHA = '66';
     const BAR_COLORS = { full: 'rgba(100, 116, 139, 0.45)', partial: 'rgba(148, 163, 184, 0.22)' };
 
     const t = (key, fallback, placeholders = {}) => {
@@ -35,11 +38,16 @@
             return prefix;
         }
 
-        /** Average km/day over the trailing `windowDays` days; null until a full window exists. */
-        static rollingPerDay(daily, windowDays, prefix = MileageMath.prefixSums(daily)) {
-            return daily.map((_d, i) => (i + 1 < windowDays
-                ? null
-                : (prefix[i + 1] - prefix[i + 1 - windowDays]) / windowDays));
+        /**
+         * Average km/day over the trailing `windowDays` days. Until a full window exists the value is
+         * null, or with `allowIncomplete` the average over the days available so far.
+         */
+        static rollingPerDay(daily, windowDays, prefix = MileageMath.prefixSums(daily), { allowIncomplete = false } = {}) {
+            return daily.map((_d, i) => {
+                const span = Math.min(i + 1, windowDays);
+                if (span < windowDays && !allowIncomplete) return null;
+                return (prefix[i + 1] - prefix[i + 1 - span]) / span;
+            });
         }
 
         /** Total of the last `days` days of the series, or null when the series is shorter. */
@@ -167,6 +175,11 @@
                     type: 'line',
                     label: line.label,
                     data,
+                    windowDays: line.windowDays,
+                    // Faded until the window is full (only drawn with "allow incomplete").
+                    segment: {
+                        borderColor: (ctx) => (from + ctx.p1DataIndex < line.windowDays - 1 ? `${line.color}${INCOMPLETE_ALPHA}` : undefined),
+                    },
                     borderColor: line.color,
                     backgroundColor: line.color,
                     borderDash: line.dash,
@@ -221,7 +234,11 @@
                                             : '';
                                         return `${ctx.dataset.label} ${range}: ${fmt(ctx.parsed.y)} ${unitLabel}${partial}`;
                                     }
-                                    return `${ctx.dataset.label}: ${fmt(ctx.parsed.y)} ${unitLabel}`;
+                                    const windowDays = ctx.dataset.windowDays;
+                                    const incomplete = windowDays && ctx.parsed.x < windowDays - 1
+                                        ? ` (${t('analytics.mileage_incomplete_window', '{days} of {window} days', { days: ctx.parsed.x + 1, window: windowDays })})`
+                                        : '';
+                                    return `${ctx.dataset.label}: ${fmt(ctx.parsed.y)} ${unitLabel}${incomplete}`;
                                 },
                             },
                         },
@@ -233,9 +250,9 @@
 
     /** "Distance over time" panel: rolling averages of driven distance plus calendar totals. */
     class MileagePanel {
-        constructor({ canvas, unitSelect, showBars, rollingToggles, footer }) {
+        constructor({ canvas, unitSelect, showBars, rollingToggles, allowIncomplete, footer }) {
             this.chart = new MileageChart(canvas);
-            this.el = { unitSelect, showBars, rollingToggles, footer };
+            this.el = { unitSelect, showBars, rollingToggles, allowIncomplete, footer };
             this.data = null;
             this.vin = null;
             this.requestId = 0;
@@ -266,6 +283,7 @@
             const distUnit = window.MileageFormat.unit(flags);
             const toDisplay = (km) => (km === null ? null : window.MileageFormat.toDisplay(km, flags));
             const prefix = MileageMath.prefixSums(daily);
+            const rollingOptions = { allowIncomplete: Boolean(this.el.allowIncomplete?.checked) };
 
             const lines = ROLLING_SERIES
                 .filter((s) => this.el.rollingToggles[s.days]?.checked)
@@ -273,7 +291,8 @@
                     label: t(s.key, s.fallback),
                     color: s.color,
                     dash: s.dash,
-                    data: MileageMath.rollingPerDay(daily, s.days, prefix).map((v) => toDisplay(v === null ? null : v * rate.days)),
+                    windowDays: s.days,
+                    data: MileageMath.rollingPerDay(daily, s.days, prefix, rollingOptions).map((v) => toDisplay(v === null ? null : v * rate.days)),
                 }));
             const bars = this.el.showBars.checked
                 ? MileageMath.bucketTotals(daily, clip.from, clip.to, rate.bucket).map((b) => ({ ...b, value: toDisplay(b.total) }))
