@@ -7,7 +7,7 @@ workflow then creates the matching ``vX.Y.Z`` tag and GitHub release automatical
 import re
 from typing import Optional
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 # Accepts "1.2.3", "v1.2", "0.2", "1.2.3-beta.1", "1.2.3rc1" and "1.2.3+build5" (build metadata ignored).
 _VERSION_PATTERN = re.compile(
