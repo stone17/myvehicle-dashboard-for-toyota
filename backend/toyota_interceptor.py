@@ -37,8 +37,9 @@ REQUIRED_TRIP_SUMMARY_KEYS = (
     "durationHighway",
 )
 
-# Defaults for the OneApp OS headers required by the Toyota EU API gateway
-# (APIGW-403 "Missing required field: x-osname" since 2026-12-16).
+# OneApp OS headers required by the Toyota EU API gateway (APIGW-403 "Missing required
+# field: x-osname" since 2026-12-16): header -> (config key, fallback). A configured value
+# overrides pytoyoda's; the fallback is only used when pytoyoda does not send the header.
 DEFAULT_OS_HEADERS = {
     "x-osname": ("os_name", "Android"),
     "x-osversion": ("os_version", "14"),
@@ -230,6 +231,14 @@ class PatchedController(Controller):
         return next((v for k, v in headers.items() if str(k).lower() == key.lower()), None)
 
     @staticmethod
+    def _drop_shadowed_headers(headers: dict, preferred: dict) -> None:
+        """Removes headers that differ only in case from a key in preferred, so each header is sent once."""
+        preferred_keys = {str(key).lower(): key for key in preferred}
+        for key in list(headers):
+            if preferred_keys.get(str(key).lower(), key) != key:
+                del headers[key]
+
+    @staticmethod
     def _parse_version(value: Any) -> tuple[int, ...] | None:
         """Parses a dotted numeric version such as "2.14.0" into (2, 14, 0)."""
         if value is None:
@@ -256,11 +265,16 @@ class PatchedController(Controller):
         if not isinstance(additional_headers, dict):
             additional_headers = {}
 
+        self._drop_shadowed_headers(headers, additional_headers)
         initial_app_version = self._get_header_case_insensitive(headers, "x-appversion")
         initial_client_ref = self._get_header_case_insensitive(headers, "x-client-ref")
 
         for header, (cfg_key, default) in DEFAULT_OS_HEADERS.items():
-            self._set_header_case_insensitive(headers, header, toyota_cfg.get(cfg_key) or default)
+            configured = str(toyota_cfg.get(cfg_key) or "").strip()
+            caller_value = self._get_header_case_insensitive(additional_headers, header) is not None
+            self._set_header_case_insensitive(
+                headers, header, configured or default, overwrite=bool(configured) and not caller_value
+            )
 
         explicit_app_version = str(toyota_cfg.get("app_version") or "").strip()
         min_app_version = str(toyota_cfg.get("min_app_version") or DEFAULT_MIN_APP_VERSION).strip()

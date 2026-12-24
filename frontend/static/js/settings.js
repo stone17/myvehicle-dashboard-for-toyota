@@ -23,6 +23,7 @@ const MQTT_SENSORS = {
     climate_status: 'Climate Status',
     cabin_temperature: 'Cabin Temperature',
     climate_target_temperature: 'Climate Target Temperature',
+    last_notification: 'Last Notification',
 };
 
 class SettingsPage {

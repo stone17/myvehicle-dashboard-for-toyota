@@ -11,7 +11,7 @@ from pytoyoda.exceptions import ToyotaApiError
 from pytoyoda.utils.helpers import generate_hmac_sha256
 
 import backend.toyota_interceptor  # Ensures monkeypatch is applied
-from backend.config import config_manager
+from backend.config import ConfigManager, config_manager
 from backend.raw_archive import current_poll_id, current_poll_updates, raw_archive
 from backend.toyota_interceptor import DEFAULT_MIN_APP_VERSION, PatchedController
 
@@ -106,6 +106,27 @@ def test_prepare_headers_uses_config_values(controller, toyota_api_cfg):
 
     assert headers["x-osname"] == "iOS"
     assert headers["x-osversion"] == "18"
+
+
+def test_prepare_headers_config_overrides_upstream_but_not_caller(controller, toyota_api_cfg, monkeypatch):
+    monkeypatch.setattr(
+        Controller, "_prepare_headers",
+        lambda self, vin=None, extra=None: {"x-osname": "Android", "x-osversion": "17", **(extra or {})},
+    )
+    toyota_api_cfg.update({"os_name": "iOS", "os_version": ""})
+
+    configured = controller._prepare_headers()
+    assert configured["x-osname"] == "iOS"
+    assert configured["x-osversion"] == "17"
+
+    from_caller = controller._prepare_headers(None, {"X-OSNAME": "Other"})
+    assert _keys_matching(from_caller, "x-osname") == ["X-OSNAME"]
+    assert from_caller["X-OSNAME"] == "Other"
+
+
+def test_shipped_config_leaves_os_headers_to_pytoyoda(test_data_dir):
+    shipped = ConfigManager().settings["toyota_api"]
+    assert not shipped["os_name"] and not shipped["os_version"]
 
 
 def test_prepare_headers_extra_headers_override_case_insensitive(controller, toyota_api_cfg):
