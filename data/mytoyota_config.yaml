@@ -85,8 +85,9 @@ dashboard_sensors:
   max_speed: true
   countries: true
 toyota_api:
-  os_name: Android
-  os_version: "14"
+  # Empty: use pytoyoda's value, or Android / 14 if it sends none. Set a value to override it.
+  os_name: ""
+  os_version: ""
   min_app_version: "2.26.1"
   app_version: ""
   extra_headers: {}
