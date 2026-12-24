@@ -4,10 +4,15 @@ Each entry is consumed by MqttHandler (backend/mqtt.py), which builds the discov
 publishes the extracted values to <base_topic>/<sensor key>.
 """
 
+import datetime
 from typing import Any, Callable, Dict, Optional
 
+from . import time_utils
+from .config import config_manager
 from .mqtt_insights import NEW_TRIP_EVENT_TYPE, InsightFormatter
 from .units import UnitConverter
+
+MAX_STATE_LENGTH = 255  # Home Assistant rejects longer states.
 
 
 def _extract_odometer(vehicle_data: dict, unit_system: str) -> Any:
@@ -176,6 +181,35 @@ def _tracker_attributes(vehicle_data: dict, _unit_system: str) -> Dict[str, Any]
     """Home Assistant's MQTT device tracker reads the position from these attributes."""
     dashboard = vehicle_data.get("dashboard", {})
     return {"latitude": dashboard.get("latitude"), "longitude": dashboard.get("longitude"), "gps_accuracy": 0}
+
+
+def _last_notification(vehicle_data: dict) -> Optional[dict]:
+    """Newest notification with a message; the API does not guarantee an order, undated ones rank last."""
+
+    def sent_at(notification: dict) -> datetime.datetime:
+        return time_utils.parse_iso_to_naive_utc(notification.get("date")) or datetime.datetime.min
+
+    candidates = [n for n in vehicle_data.get("notifications") or [] if (n.get("message") or "").strip()]
+    return max(candidates, key=sent_at, default=None)
+
+
+def _extract_last_notification(vehicle_data: dict, _unit_system: str) -> Optional[str]:
+    notification = _last_notification(vehicle_data)
+    if notification is None:
+        return None
+    message = notification["message"].strip()
+    return message if len(message) <= MAX_STATE_LENGTH else f"{message[:MAX_STATE_LENGTH - 1]}…"
+
+
+def _last_notification_attributes(vehicle_data: dict, _unit_system: str) -> Dict[str, Any]:
+    notification = _last_notification(vehicle_data) or {}
+    sent_at = time_utils.parse_iso_to_naive_utc(notification.get("date"))
+    return {
+        "message": notification.get("message"),
+        "date": time_utils.to_local_iso(sent_at, config_manager),
+        "category": notification.get("category"),
+        "type": notification.get("type"),
+    }
 
 
 # C-struct-like consolidated registry of MQTT sensor metadata and value extractors.
@@ -405,5 +439,14 @@ SENSOR_DEFINITIONS: Dict[str, Dict[str, Any]] = {
         "value_template": "{{ value_json.value }}",
         "extractor": _climate_temperature("target_temp_c"),
         "ha": {"device_class": "temperature", "state_class": "measurement"},
+    },
+    "last_notification": {
+        "component": "sensor",
+        "name": "Last Notification",
+        "unit_type": None,
+        "icon": "mdi:bell",
+        "value_template": "{{ value_json.value }}",
+        "extractor": _extract_last_notification,
+        "attributes": _last_notification_attributes,
     },
 }

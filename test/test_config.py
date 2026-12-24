@@ -125,11 +125,11 @@ def test_remote_control_defaults_are_read_only(test_data_dir):
     }
 
 
-def test_climate_mqtt_sensors_are_opt_in(test_data_dir):
+def test_new_mqtt_sensors_are_opt_in(test_data_dir):
     """New sensors are off by default so existing Domoticz/HA discovery stays unchanged."""
     enabled = ConfigManager().settings["mqtt"]["enabled_sensors"]
 
-    for key in ("climate_status", "cabin_temperature", "climate_target_temperature"):
+    for key in ("climate_status", "cabin_temperature", "climate_target_temperature", "last_notification"):
         assert enabled[key] is False
 
 

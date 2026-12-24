@@ -60,6 +60,7 @@ mqtt:
     climate_status: false
     cabin_temperature: false
     climate_target_temperature: false
+    last_notification: false
 # Write-back actuation (locks, climate) is strictly opt-in: the dashboard stays read-only by default.
 remote_control:
   enabled: false
@@ -84,8 +85,9 @@ dashboard_sensors:
   max_speed: true
   countries: true
 toyota_api:
-  os_name: Android
-  os_version: "14"
+  # Empty: use pytoyoda's value, or Android / 14 if it sends none. Set a value to override it.
+  os_name: ""
+  os_version: ""
   min_app_version: "2.26.1"
   app_version: ""
   extra_headers: {}

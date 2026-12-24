@@ -324,8 +324,11 @@ The dashboard announces its entities through MQTT auto-discovery, so they appear
 | Climate Status | sensor | Current HVAC state (`stopped`, `starting`, `running`, `stopping`); attributes: `is_on`, `using_preset`, `duration_minutes`, `front_defroster`, `rear_defogger`, `steering_heater`, `seat_heaters` |
 | Cabin Temperature | sensor | Live measured cabin temperature while climate is active (°C or °F) |
 | Climate Target Temperature | sensor | Active target temperature, or saved preset target temperature when stopped (°C or °F) |
+| Last Notification | sensor | Text of the newest notification Toyota sent for the car, e.g. that a door is not locked; attributes: full `message`, `date`, `category`, `type` |
 
 Units follow the dashboard's unit system; the attributes also list the units used. New trips are only known after a poll, so the event fires when the trip is fetched, not the moment the car stops. Each event is retried on later polls until the broker confirms it, so it is not lost if the broker drops out; in rare cases the same trip can be announced twice (the `trip_id` attribute stays the same). After an outage, at most 10 trips are announced per poll, oldest first. Trips recorded while the event is switched off are not announced later.
+
+*Last Notification* keeps showing the newest message until another one arrives, so it does not tell you whether the problem still exists; use *Lock Status* for that. New notifications are picked up at the next poll. Messages over 255 characters are shortened in the state, the `message` attribute has the full text.
 
 **Home Assistant extras** (MQTT settings, off by default) add state and device classes to the sensors, which gives you long-term statistics and unit conversion in Home Assistant, and an online/offline status (`<base_prefix>/status`, using an MQTT last will) so the entities show as unavailable while the dashboard is down. Leave it off if you use Domoticz: Domoticz may give existing devices a different type when these fields appear. Without the extras, the existing entities are published exactly as before.
 
@@ -347,6 +350,27 @@ automation:
             {{ trigger.to_state.attributes.distance }} {{ trigger.to_state.attributes.distance_unit }} at
             {{ trigger.to_state.attributes.fuel_consumption }} {{ trigger.to_state.attributes.consumption_unit }}
             ({{ trigger.to_state.attributes.end_address }})
+```
+
+Example automation that forwards Toyota's notifications. It triggers on the `date` attribute, so the same message sent twice is forwarded twice; the condition avoids a repeat after a Home Assistant restart:
+
+```yaml
+automation:
+  - alias: "Forward car notifications"
+    triggers:
+      - trigger: state
+        entity_id: sensor.my_car_last_notification
+        attribute: date
+    conditions:
+      - condition: template
+        value_template: >
+          {{ trigger.from_state is not none and trigger.to_state is not none
+             and trigger.from_state.state not in ['unknown', 'unavailable']
+             and trigger.to_state.state not in ['unknown', 'unavailable'] }}
+    actions:
+      - action: notify.mobile_app_phone
+        data:
+          message: "{{ trigger.to_state.attributes.message }}"
 ```
 
 ## Dynamic Control via MQTT (Recommended)
