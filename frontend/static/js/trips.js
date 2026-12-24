@@ -339,7 +339,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 await this.loadCountryFilter(savedFilters.countries || []);
                 await this.loadTrips(true);
             }
-            if (!this.geocodeInterval) {
+            // Geocoding progress is an admin-only status (view-only accounts get 403).
+            if (!this.geocodeInterval && !window.isViewOnly()) {
                 this.geocodeInterval = setInterval(() => this.updateGeocodeProgress(), 5000);
             }
         }

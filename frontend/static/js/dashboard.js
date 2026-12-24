@@ -81,11 +81,12 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             window.dashboardStats.updateStatusPanel(vehicleCard, vehicleToRender.status);
+            window.vehicleControls.render(vehicleCard, vehicleToRender, { onReload: () => this.loadVehicleData() });
             window.dashboardStats.applyStatOrder(vehicleCard, vehicleToRender.vin);
             window.dashboardStats.setupStatEditing(vehicleCard, vehicleToRender.vin);
 
             const refreshBtn = vehicleCard.querySelector('.force-poll');
-            if (refreshBtn) {
+            if (refreshBtn && !window.isViewOnly()) {
                 refreshBtn.addEventListener('click', (e) => this.handlePollRequest('/api/force_poll', e.target, vehicleToRender.vin));
             }
 

@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from .. import database, fetcher
+from ..auth import ROLE_ADMIN, ROLE_VIEWER, auth_manager
 from ..cache_manager import vehicle_cache
 from ..config import REDACTED_VALUE, ConfigManager, config_manager
 from ..credentials_manager import get_username, save_credentials
@@ -21,6 +22,13 @@ from ..weather import WeatherProviderFactory
 _LOGGER = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api", tags=["system"])
+
+REMOTE_CONTROL_UNSECURE_DETAIL = (
+    "Remote vehicle control cannot be enabled because ALLOW_UNSECURE=true (no login wall). "
+    "Set ALLOW_UNSECURE=false in your compose file and sign in with a Full Access account."
+)
+# Configuration keys a view-only account may read (display preferences only, no integrations or secrets).
+VIEWER_CONFIG_KEYS = ("unit_system", "timezone", "dashboard_sensors", "service_reminder")
 
 
 class MqttTestRequest(BaseModel):
@@ -199,15 +207,54 @@ def get_raw_response(poll_id: str, filename: str):
     )
 
 
+def build_security_info(request: Request) -> dict:
+    """Login wall state and the signed-in account's permissions, as reported to the dashboard UI."""
+    allow_unsecure = auth_manager.allow_unsecure
+    user = getattr(request.state, "user", None)
+    role = user["role"] if user else None
+    can_edit = allow_unsecure or role == ROLE_ADMIN
+    configured_on_disk = (config_manager.settings.get("remote_control") or {}).get("enabled") is True
+    if allow_unsecure:
+        blocked_reason = "allow_unsecure"
+    else:
+        blocked_reason = "viewer_role" if role == ROLE_VIEWER else None
+    return {
+        "allow_unsecure": allow_unsecure,
+        "auth_required": not allow_unsecure,
+        "authenticated": allow_unsecure or user is not None,
+        "username": user["username"] if user else None,
+        "role": role,
+        "can_edit": can_edit,
+        "can_remote_control": (not allow_unsecure) and role == ROLE_ADMIN,
+        "remote_control_blocked_reason": blocked_reason,
+        "remote_control_configured_on_disk": configured_on_disk if can_edit else False,
+    }
+
+
 @router.get("/config")
-def get_config():
-    """Returns the active application configuration with secrets redacted."""
-    return ConfigManager.sanitize(config_manager.settings)
+def get_config(request: Request):
+    """Returns the active configuration (secrets redacted) plus the login wall / permission state.
+
+    Remote control is reported as disabled unless a Full Access account is signed in behind the login
+    wall, and view-only accounts only receive display preferences.
+    """
+    security_info = build_security_info(request)
+    sanitized = ConfigManager.sanitize(config_manager.settings)
+    if not security_info["can_remote_control"]:
+        sanitized.setdefault("remote_control", {})["enabled"] = False
+    if security_info["role"] == ROLE_VIEWER:
+        sanitized = {key: sanitized[key] for key in VIEWER_CONFIG_KEYS if key in sanitized}
+        sanitized["remote_control"] = {"enabled": False}
+    sanitized["security"] = security_info
+    return sanitized
 
 
 @router.post("/config")
 def update_config(new_settings: dict = Body(...)):
     """Merges updated user settings into user_config.yaml and triggers live listeners."""
+    if auth_manager.allow_unsecure and (new_settings.get("remote_control") or {}).get("enabled") is True:
+        _LOGGER.warning("Refused enabling remote vehicle control: ALLOW_UNSECURE=true disables the login wall.")
+        raise HTTPException(status_code=403, detail=REMOTE_CONTROL_UNSECURE_DETAIL)
     try:
         config_manager.merge_and_save(new_settings)
         return {"message": "Settings saved successfully."}

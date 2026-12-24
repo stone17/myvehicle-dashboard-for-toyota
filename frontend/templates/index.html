@@ -25,7 +25,7 @@
                 <select class="vehicle-select hidden"></select>
             </div>
             <div class="vehicle-controls">
-                <button class="small-btn force-poll" data-i18n="dashboard.refresh_data">Refresh Data</button>
+                <button class="small-btn force-poll admin-only" data-i18n="dashboard.refresh_data">Refresh Data</button>
                 <p class="last-updated"><span data-i18n="dashboard.last_updated">Last updated:</span> <span class="last-updated-time">Never</span></p>
             </div>
         </div>
@@ -34,7 +34,7 @@
             <div class="panel stats-panel">
                 <div class="panel-header">
                     <h3 data-i18n="dashboard.current_statistics">Current Statistics</h3>
-                    <button class="edit-stats-btn" data-i18n="dashboard.edit">Edit</button>
+                    <button class="edit-stats-btn admin-only" data-i18n="dashboard.edit">Edit</button>
                 </div>
                 <div class="vehicle-stats"></div>
                 <h3 class="map-title" data-i18n="dashboard.location">Current Location of Car</h3>
@@ -116,9 +116,17 @@
                 <div class="chart-summary"></div>
             </div>
 
+            <div class="side-panels-column">
             <div class="panel status-panel">
                 <div class="panel-header">
                     <h3><span data-i18n="dashboard.vehicle_status">Vehicle Status</span> <span class="lock-status-text"></span></h3>
+                </div>
+                <div class="vehicle-actions lock-actions hidden">
+                    <button type="button" class="small-btn" data-lock-action="lock" data-lock-target="doors" data-i18n="dashboard.controls.lock">Lock</button>
+                    <button type="button" class="small-btn" data-lock-action="unlock" data-lock-target="doors" data-i18n="dashboard.controls.unlock">Unlock</button>
+                    <button type="button" class="small-btn trunk-action hidden" data-lock-action="lock" data-lock-target="trunk" data-i18n="dashboard.controls.lock_trunk">Lock Trunk</button>
+                    <button type="button" class="small-btn trunk-action hidden" data-lock-action="unlock" data-lock-target="trunk" data-i18n="dashboard.controls.unlock_trunk">Unlock Trunk</button>
+                    <button type="button" class="small-btn subtle-btn" data-refresh-target="status" data-i18n="dashboard.controls.wake_refresh">Wake / Refresh</button>
                 </div>
                 <p class="status-timestamp"><span data-i18n="dashboard.status_as_of">Status as of:</span> <span>N/A</span></p>
                 <p class="lock-status-error"></p>
@@ -136,6 +144,56 @@
                     <li data-status-key="hood"><span data-i18n="dashboard.status.hood">Hood</span><span class="status-icon">N/A</span></li>
                 </ul>
             </div>
+
+            <div class="panel climate-panel">
+                <div class="panel-header">
+                    <h3 data-i18n="dashboard.climate.title">Climate &amp; Heaters</h3>
+                    <span class="climate-badge"></span>
+                </div>
+                <p class="remote-lockout-note hidden" role="note">
+                    <span data-i18n="dashboard.controls.remote_locked_unsecure">Remote controls are refused while the dashboard runs without a login wall (ALLOW_UNSECURE=true).</span>
+                    <a href="/settings#remote-control-settings-section" data-i18n="dashboard.controls.remote_locked_link">How to enable</a>
+                </p>
+                <p class="climate-unsupported hidden" data-i18n="dashboard.climate.unsupported">Remote climate is not supported by this vehicle.</p>
+                <div class="climate-content">
+                    <p class="status-timestamp climate-timestamp"><span data-i18n="dashboard.status_as_of">Status as of:</span> <span class="climate-updated">N/A</span></p>
+                    <p class="lock-status-error climate-error" data-i18n="dashboard.climate.error">Failed to retrieve climate data.</p>
+                    <div class="climate-metrics">
+                        <div class="climate-metric climate-cabin-metric">
+                            <span class="climate-metric-label" data-i18n="dashboard.climate.cabin_temp">Cabin</span>
+                            <span class="climate-metric-value climate-cabin">–</span>
+                        </div>
+                        <div class="climate-metric">
+                            <span class="climate-metric-label climate-target-label" data-i18n="dashboard.climate.target_temp">Target</span>
+                            <span class="climate-metric-value climate-target">–</span>
+                        </div>
+                        <div class="climate-metric">
+                            <span class="climate-metric-label" data-i18n="dashboard.climate.duration">Duration</span>
+                            <span class="climate-metric-value climate-duration">–</span>
+                        </div>
+                    </div>
+                    <ul class="status-list climate-options"></ul>
+                    <form class="climate-form hidden">
+                        <div class="climate-form-row">
+                            <span data-i18n="dashboard.climate.target_temp">Target</span>
+                            <div class="temp-stepper">
+                                <button type="button" class="small-btn temp-step" data-step="-1" aria-label="-">&minus;</button>
+                                <span class="temp-value">–</span>
+                                <button type="button" class="small-btn temp-step" data-step="1" aria-label="+">+</button>
+                            </div>
+                        </div>
+                        <div class="climate-toggles"></div>
+                        <div class="climate-seats"></div>
+                        <label class="climate-save"><input type="checkbox" class="climate-save-settings"> <span data-i18n="dashboard.climate.save_default">Save as vehicle default</span></label>
+                        <div class="vehicle-actions">
+                            <button type="button" class="small-btn btn-success climate-start" data-i18n="dashboard.climate.start">Start Climate</button>
+                            <button type="button" class="small-btn btn-danger climate-stop" data-i18n="dashboard.climate.stop">Stop Climate</button>
+                            <button type="button" class="small-btn subtle-btn" data-refresh-target="climate" data-i18n="dashboard.controls.refresh">Refresh</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            </div>
         </div>
 
         <p class="vin"><span data-i18n="dashboard.status.vin">VIN:</span> <span class="vin-value">N/A</span></p>
@@ -147,5 +205,6 @@
 <script src="/static/js/mapUtils.js?v={{ cache_buster }}"></script>
 <script src="/static/js/dashboardStats.js?v={{ cache_buster }}"></script>
 <script src="/static/js/dashboardCharts.js?v={{ cache_buster }}"></script>
+<script src="/static/js/vehicleControls.js?v={{ cache_buster }}"></script>
 <script src="/static/js/dashboard.js?v={{ cache_buster }}"></script>
 {% endblock %}

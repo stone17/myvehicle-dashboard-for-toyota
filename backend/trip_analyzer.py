@@ -3,6 +3,7 @@ import asyncio
 import datetime
 import logging
 import math
+from typing import Optional
 from . import database
 from . import time_utils
 from .config import config_manager
@@ -223,7 +224,12 @@ class TripAnalyzer:
         scores = trip._trip.scores if hasattr(trip, "_trip") and hasattr(trip._trip, "scores") else None
         hdc = trip._trip.hdc if hasattr(trip, "_trip") and hasattr(trip._trip, "hdc") else None
 
-        api_id = getattr(trip, "id", None) or (trip.get("id") if isinstance(trip, dict) else None)
+        raw_api_id = (
+            getattr(trip, "id", None)
+            or (getattr(trip._trip, "id", None) if hasattr(trip, "_trip") else None)
+            or (trip.get("id") if isinstance(trip, dict) else None)
+        )
+        api_id = str(raw_api_id) if raw_api_id is not None else None
 
         # 1. Safely extract timestamps 
         start_ts_raw = getattr(trip, "start_time", None) or (summary.start_ts if summary else None)
@@ -268,12 +274,24 @@ class TripAnalyzer:
                 else:
                     point_dict = vars(point)
                 
-                # Standardize keys for the calculator
+                # Standardize keys for the calculator; preserve None on is_ev when Toyota did not report EV state.
+                os_raw = (
+                    point_dict.get("overspeed")
+                    if point_dict.get("overspeed") is not None
+                    else point_dict.get("overSpeed")
+                )
+                ev_raw = (
+                    point_dict.get("isEv")
+                    if point_dict.get("isEv") is not None
+                    else point_dict.get("is_ev")
+                )
                 route_data.append({
                     "lat": point_dict.get("lat"),
                     "lon": point_dict.get("lon"),
-                    "overspeed": point_dict.get("overspeed") or point_dict.get("overSpeed") or False,
-                    "highway": point_dict.get("highway", False)
+                    "overspeed": self._to_bool(os_raw),
+                    "highway": self._to_bool(point_dict.get("highway")),
+                    "is_ev": None if ev_raw is None else self._to_bool(ev_raw),
+                    "mode": point_dict.get("mode"),
                 })
             
             route_metrics = RouteMetricsCalculator.calculate(
@@ -318,7 +336,131 @@ class TripAnalyzer:
             "average_speed_mph": UnitConverter.km_to_mi(average_speed_kmh),
             "ev_distance_mi": UnitConverter.km_to_mi(ev_distance_km or 0.0),
             "route": route_data,
+            "behaviours": self._extract_behaviours(trip),
         }
+
+    @staticmethod
+    def _to_bool(value) -> bool:
+        return value is True or str(value).lower() == "true"
+
+    @staticmethod
+    def _to_optional_float(value) -> Optional[float]:
+        if value is None or isinstance(value, bool):
+            return None
+        try:
+            num = float(value)
+            return num if math.isfinite(num) else None
+        except (TypeError, ValueError):
+            return None
+
+    @staticmethod
+    def _to_optional_int(value) -> Optional[int]:
+        if value is None or isinstance(value, bool):
+            return None
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return None
+
+    @classmethod
+    def _extract_behaviours(cls, trip):
+        """Normalizes Toyota's driving-behaviour events (GPS tags, evaluation, timestamp, coaching params)."""
+        raw_behaviours = (
+            trip._trip.behaviours
+            if hasattr(trip, "_trip") and hasattr(trip._trip, "behaviours")
+            else getattr(trip, "behaviours", None)
+        )
+        if raw_behaviours is None:
+            return None
+        behaviours = []
+        for behaviour in raw_behaviours:
+            if hasattr(behaviour, "model_dump"):
+                b_dict = behaviour.model_dump(by_alias=False)
+            elif isinstance(behaviour, dict):
+                b_dict = behaviour
+            else:
+                b_dict = vars(behaviour)
+
+            raw_ts = b_dict.get("ts")
+            if isinstance(raw_ts, datetime.datetime):
+                ts = time_utils.convert_to_naive_utc(raw_ts)
+            elif isinstance(raw_ts, str):
+                ts = time_utils.parse_iso_to_naive_utc(raw_ts)
+            else:
+                ts = None
+
+            raw_params = (
+                b_dict.get("coaching_msg_params")
+                if b_dict.get("coaching_msg_params") is not None
+                else (
+                    b_dict.get("coachingMsgParams")
+                    if b_dict.get("coachingMsgParams") is not None
+                    else b_dict.get("params")
+                )
+            ) or []
+            params = []
+            for p in raw_params:
+                p_dict = (
+                    p
+                    if isinstance(p, dict)
+                    else (p.model_dump() if hasattr(p, "model_dump") else vars(p))
+                )
+                params.append({
+                    "name": p_dict.get("name"),
+                    "unit": p_dict.get("unit"),
+                    "value": p_dict.get("value"),
+                })
+
+            lat = cls._to_optional_float(b_dict.get("lat"))
+            lon = cls._to_optional_float(b_dict.get("lon"))
+            idx_raw = (
+                b_dict.get("index_in_points")
+                if b_dict.get("index_in_points") is not None
+                else b_dict.get("indexInPoints")
+            )
+            index_in_points = cls._to_optional_int(idx_raw)
+            good_raw = b_dict.get("good")
+            good = good_raw if isinstance(good_raw, bool) else None
+            priority_raw = b_dict.get("priority")
+            priority = priority_raw if isinstance(priority_raw, bool) else None
+            severity = cls._to_optional_float(b_dict.get("severity"))
+            context_raw = b_dict.get("context")
+            context = context_raw if isinstance(context_raw, dict) and context_raw else None
+            coaching_msg = cls._to_optional_int(
+                b_dict.get("coaching_msg")
+                if b_dict.get("coaching_msg") is not None
+                else b_dict.get("coachingMsg")
+            )
+            diagnostic_msg = cls._to_optional_int(
+                b_dict.get("diagnostic_msg")
+                if b_dict.get("diagnostic_msg") is not None
+                else b_dict.get("diagnosticMsg")
+            )
+
+            entry = {
+                "ts": ts.isoformat() if ts else None,
+                "type": b_dict.get("type"),
+                "params": params,
+            }
+            if lat is not None and lon is not None:
+                entry["lat"] = lat
+                entry["lon"] = lon
+            if index_in_points is not None:
+                entry["index_in_points"] = index_in_points
+            if good is not None:
+                entry["good"] = good
+            if priority is not None:
+                entry["priority"] = priority
+            if severity is not None:
+                entry["severity"] = severity
+            if context is not None:
+                entry["context"] = context
+            if coaching_msg is not None:
+                entry["coaching_msg"] = coaching_msg
+            if diagnostic_msg is not None:
+                entry["diagnostic_msg"] = diagnostic_msg
+            behaviours.append(entry)
+        return behaviours
 
     def _upsert_trip(self, new_data, counts):
         """Inserts or updates the trip in the database and triggers geocoding."""
@@ -336,8 +478,8 @@ class TripAnalyzer:
                     existing_val = getattr(existing_trip, key)
                     if existing_val != value:
                         # 2. Prevent overwriting valid data with empty/zero values from historical fetches
-                        existing_is_empty = existing_val in (None, "", "N/A", 0, 0.0)
-                        new_is_empty = value in (None, "", "N/A", 0, 0.0)
+                        existing_is_empty = existing_val in (None, "", "N/A", 0, 0.0, [])
+                        new_is_empty = value in (None, "", "N/A", 0, 0.0, [])
                         
                         if existing_is_empty or not new_is_empty:
                             setattr(existing_trip, key, value)

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign In - MyVehicle Dashboard</title>
+    <link rel="stylesheet" href="/static/css/variables.css?v={{ cache_buster }}">
+    <link rel="stylesheet" href="/static/css/components.css?v={{ cache_buster }}">
+    <link rel="stylesheet" href="/static/css/login.css?v={{ cache_buster }}">
+    <script src="/static/js/utils.js?v={{ cache_buster }}"></script>
+    <script src="/static/js/i18n.js?v={{ cache_buster }}"></script>
+    <script src="/static/js/apiClient.js?v={{ cache_buster }}"></script>
+</head>
+<body class="login-body">
+    <main class="login-main">
+        <section class="panel login-panel" aria-labelledby="login-heading">
+            <div class="login-toolbar">
+                <select id="login-language-select" class="login-language-select" aria-label="Language">
+                    <option value="en">English</option>
+                    <option value="de">Deutsch</option>
+                    <option value="es">Español</option>
+                    <option value="nl">Nederlands</option>
+                    <option value="fr">Français</option>
+                </select>
+                <button id="theme-toggle" class="login-theme-btn" type="button" aria-label="Toggle Dark Mode">
+                    <svg class="login-icon hidden" id="theme-icon-light" viewBox="0 0 24 24"><path d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1z"></path></svg>
+                    <svg class="login-icon" id="theme-icon-dark" viewBox="0 0 24 24"><path d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9c0-.46-.04-.92-.1-1.36-.98 1.37-2.58 2.26-4.4 2.26-2.98 0-5.4-2.42-5.4-5.4 0-1.81.89-3.42 2.26-4.4-.44-.06-.9-.1-1.36-.1z"></path></svg>
+                </button>
+            </div>
+            <div class="login-brand">
+                <svg class="login-icon login-brand-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11C5.84 5 5.28 5.42 5.08 6.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"></path></svg>
+                <div>
+                    <span class="login-brand-title" data-i18n="dashboard.title_main">MyVehicle Dashboard</span>
+                    <span class="login-brand-sub" data-i18n="dashboard.title_sub">for Toyota</span>
+                </div>
+            </div>
+
+            <h1 id="login-heading" class="login-heading" data-i18n="login.sign_in_title">Sign In</h1>
+            <p id="login-setup-intro" class="login-intro hidden" data-i18n="login.setup_intro">The login wall is active and no account exists yet. Create the first account: it gets Full Access (admin).</p>
+
+            <form id="login-form" class="login-form" novalidate>
+                <div class="login-field">
+                    <label for="login-username" data-i18n="login.username">Username</label>
+                    <input type="text" id="login-username" name="username" autocomplete="username" maxlength="64" required>
+                </div>
+                <div class="login-field">
+                    <label for="login-password" data-i18n="login.password">Password</label>
+                    <input type="password" id="login-password" name="password" autocomplete="current-password" required>
+                </div>
+                <div id="login-confirm-group" class="login-field hidden">
+                    <label for="login-password-confirm" data-i18n="login.confirm_password">Confirm Password</label>
+                    <input type="password" id="login-password-confirm" name="password_confirm" autocomplete="new-password">
+                    <p class="login-hint" data-i18n="login.password_hint">At least 8 characters.</p>
+                </div>
+                <button type="submit" id="login-submit" class="login-submit" data-i18n="login.sign_in">Sign In</button>
+            </form>
+        </section>
+    </main>
+    <div id="toast-notification-container" class="toast-container"></div>
+    <script src="/static/js/login.js?v={{ cache_buster }}"></script>
+</body>
+</html>

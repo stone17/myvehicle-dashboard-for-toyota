@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% from "_time_range_picker.html" import time_range_picker %}
+{% set active_page = 'routes' %}
+
+{% block title %}Compare Trips - MyVehicle Dashboard{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="/static/css/analytics.css?v={{ cache_buster }}">
+<link rel="stylesheet" href="/static/css/routes.css?v={{ cache_buster }}">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="page-layout analytics-layout">
+    <div class="analytics-top-bar">
+        <h1 class="analytics-page-title" data-i18n="routes.title">Compare Trips</h1>
+        <div class="page-toolbar analytics-toolbar">
+            <div class="toolbar-field hidden" id="routes-vehicle-group">
+                <label for="routes-vehicle-select" data-i18n="routes.vehicle">Vehicle:</label>
+                <select id="routes-vehicle-select" class="vehicle-select"></select>
+            </div>
+            {{ time_range_picker('routes-time-range') }}
+        </div>
+    </div>
+
+    <div class="routes-grid">
+        <section class="panel analytics-chart-panel">
+            <div class="panel-header analytics-panel-header">
+                <h3 data-i18n="routes.list_title">Repeated Trips</h3>
+                <span id="routes-scope" class="correlations-scope"></span>
+            </div>
+            <div class="routes-place-row">
+                <label for="routes-start" data-i18n="routes.start">Start:</label>
+                <select id="routes-start"></select>
+                <button type="button" id="routes-swap-btn" class="small-btn secondary-btn swap-btn" data-i18n-title="routes.swap" title="Swap start and stop">&#8645;</button>
+                <label for="routes-stop" data-i18n="routes.stop">Stop:</label>
+                <select id="routes-stop"></select>
+            </div>
+            <div class="chart-controls-row">
+                <label class="inline-control-label" data-i18n-title="routes.radius_hint" title="Starts and stops within this distance of a place count as the same place.">
+                    <span data-i18n="routes.radius">Radius:</span>
+                    <select id="routes-radius"></select>
+                </label>
+                <label class="series-toggle" data-i18n-title="routes.both_hint" title="Count the way back as the same trip.">
+                    <input type="checkbox" id="routes-both-directions" checked>
+                    <span data-i18n="routes.both">Both directions</span>
+                </label>
+            </div>
+            <p id="routes-message" class="correlations-hint hidden"></p>
+            <div id="routes-list" class="correlations-table-wrap routes-list-wrap hidden"></div>
+        </section>
+
+        <section class="panel analytics-chart-panel routes-detail hidden">
+            <div class="panel-header analytics-panel-header">
+                <h3 data-i18n="routes.map_title">Map</h3>
+                <span id="routes-map-legend" class="routes-map-legend">
+                    <span class="routes-legend-item"><span class="swatch swatch-there"></span><span data-i18n="routes.there">There</span></span>
+                    <span class="routes-legend-item" id="routes-legend-back"><span class="swatch swatch-back"></span><span data-i18n="routes.back">Back</span></span>
+                    <span class="routes-legend-item"><span class="swatch swatch-selected"></span><span data-i18n="routes.selected_trip">Selected trip</span></span>
+                </span>
+            </div>
+            <div id="routes-map" class="routes-map"></div>
+            <p id="routes-map-note" class="chart-stats-footer"></p>
+        </section>
+    </div>
+
+    <section class="panel analytics-chart-panel routes-detail routes-heading hidden">
+        <div>
+            <h2 id="routes-detail-title" class="routes-detail-title"></h2>
+            <p id="routes-detail-sub" class="correlations-hint"></p>
+        </div>
+        <label class="inline-control-label">
+            <span data-i18n="analytics.metric">Metric:</span>
+            <select id="routes-metric"></select>
+        </label>
+    </section>
+
+    <div class="routes-grid routes-detail hidden">
+        <section class="panel analytics-chart-panel">
+            <div class="panel-header analytics-panel-header">
+                <h3 data-i18n="routes.stats_title">Statistics</h3>
+            </div>
+            <div id="routes-stats" class="correlations-table-wrap"></div>
+            <p class="mileage-hint" data-i18n="routes.stats_hint">Click a row to compare the trips by that metric.</p>
+        </section>
+
+        <section class="panel analytics-chart-panel">
+            <div class="panel-header analytics-panel-header">
+                <h3 data-i18n="routes.distribution_title">Distribution</h3>
+                <label class="inline-control-label">
+                    <span data-i18n="analytics.view_mode">View:</span>
+                    <select id="routes-view">
+                        <option value="histogram" selected data-i18n="analytics.view_histogram">Histogram (Trip Count)</option>
+                        <option value="direction" data-i18n="routes.group_direction">There vs Back</option>
+                        <option value="weekday" data-i18n="analytics.group_weekday">By Day of Week</option>
+                        <option value="hour" data-i18n="analytics.group_hour">By Hour of Day</option>
+                        <option value="month" data-i18n="analytics.group_month">By Month</option>
+                        <option value="day_night" data-i18n="analytics.group_day_night">By Day vs Night</option>
+                    </select>
+                </label>
+            </div>
+            <div class="analytics-canvas-wrap breakdown-canvas-wrap">
+                <canvas id="routes-distribution-chart"></canvas>
+            </div>
+        </section>
+
+        <section class="panel analytics-chart-panel">
+            <div class="panel-header analytics-panel-header">
+                <h3 data-i18n="routes.influence_title">Influence of Other Parameters</h3>
+                <label class="inline-control-label">
+                    <span data-i18n="analytics.compare_with">Compare with:</span>
+                    <select id="routes-compare"></select>
+                </label>
+            </div>
+            <div class="analytics-canvas-wrap breakdown-canvas-wrap">
+                <canvas id="routes-compare-chart"></canvas>
+            </div>
+            <p class="chart-stats-footer" id="routes-compare-summary"></p>
+        </section>
+
+        <section class="panel analytics-chart-panel">
+            <div class="panel-header analytics-panel-header">
+                <h3 data-i18n="routes.trips_title">Single Trips</h3>
+            </div>
+            <div id="routes-trips" class="correlations-table-wrap routes-trips-wrap"></div>
+            <p class="mileage-hint" data-i18n="routes.trips_hint">Click a trip to highlight it on the map.</p>
+        </section>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/timeRangePicker.js?v={{ cache_buster }}"></script>
+<script src="/static/js/mapUtils.js?v={{ cache_buster }}"></script>
+<script src="/static/js/analyticsMetrics.js?v={{ cache_buster }}"></script>
+<script src="/static/js/analyticsCharts.js?v={{ cache_buster }}"></script>
+<script src="/static/js/sortableTable.js?v={{ cache_buster }}"></script>
+<script src="/static/js/routeFilter.js?v={{ cache_buster }}"></script>
+<script src="/static/js/routeMap.js?v={{ cache_buster }}"></script>
+<script src="/static/js/routes.js?v={{ cache_buster }}"></script>
+{% endblock %}

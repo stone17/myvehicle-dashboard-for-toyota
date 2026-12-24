@@ -38,6 +38,16 @@
         }
     };
 
+    /** Translates a key, falling back to the given text (with {placeholders}) while locales are loading. */
+    window.translateText = (key, fallback, placeholders = {}) => {
+        const text = window.i18n ? window.i18n.t(key, placeholders) : key;
+        if (text !== key) return text;
+        return Object.entries(placeholders).reduce((acc, [name, value]) => acc.replace(`{${name}}`, value), fallback);
+    };
+
+    /** True when a view-only account is signed in (the server renders body.view-only). */
+    window.isViewOnly = () => document.body.classList.contains('view-only');
+
     window.hasCoordinates = (lat, lon) => {
         const isValid = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
         return isValid(lat) && isValid(lon);
@@ -246,6 +256,23 @@
         }
     }
 
+    /** Sidebar sign-out button (only rendered while signed in behind the login wall). */
+    function initLogoutButton() {
+        const logoutBtn = document.getElementById('logout-btn');
+        if (!logoutBtn) return;
+        logoutBtn.addEventListener('click', async () => {
+            logoutBtn.disabled = true;
+            try {
+                await window.apiClient.postJson('/api/auth/logout');
+                window.location.href = '/login';
+            } catch (err) {
+                console.error('Sign-out failed:', err);
+                window.showErrorToast(`${window.translateText('nav.logout', 'Sign out')}: ${err.message}`);
+                logoutBtn.disabled = false;
+            }
+        });
+    }
+
     function initCollapsiblePanels() {
         const collapsibleHeaders = document.querySelectorAll('.collapsible-header');
         collapsibleHeaders.forEach((header) => {
@@ -265,5 +292,6 @@
         initThemeToggle();
         new SidebarNavigation().init();
         initCollapsiblePanels();
+        initLogoutButton();
     });
 })();

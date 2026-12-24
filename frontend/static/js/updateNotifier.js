@@ -228,7 +228,10 @@
             if (status.update_url) {
                 actions.push({ label: UpdateStatusText.linkLabel(status), href: status.update_url });
             }
-            actions.push({ label: t('update.dismiss', 'Dismiss'), onClick: () => this.dismiss() });
+            // Dismissing is a server-side change, so view-only accounts only get the close button.
+            if (!window.isViewOnly()) {
+                actions.push({ label: t('update.dismiss', 'Dismiss'), onClick: () => this.dismiss() });
+            }
 
             this.closeToast();
             const message = `${UpdateStatusText.updateSentence(status)} ${UpdateStatusText.howTo(status)}`;

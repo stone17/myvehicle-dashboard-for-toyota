@@ -157,6 +157,11 @@
                     <span data-i18n="analytics.mileage_actual">Driven</span>
                 </label>
                 <label class="series-toggle">
+                    <input type="checkbox" id="mileage-show-7">
+                    <span class="swatch swatch-week"></span>
+                    <span data-i18n="analytics.mileage_avg_7">7-day avg</span>
+                </label>
+                <label class="series-toggle">
                     <input type="checkbox" id="mileage-show-30">
                     <span class="swatch swatch-short"></span>
                     <span data-i18n="analytics.mileage_avg_30">30-day avg</span>
@@ -171,6 +176,10 @@
                     <span class="swatch swatch-mean"></span>
                     <span data-i18n="analytics.mileage_avg_365">365-day avg</span>
                 </label>
+                <label class="series-toggle series-toggle-option" data-i18n-title="analytics.mileage_allow_incomplete_hint" title="Draw averages before a full window of data exists, averaging over the days available so far. Early values are noisy and shown faded.">
+                    <input type="checkbox" id="mileage-allow-incomplete">
+                    <span data-i18n="analytics.mileage_allow_incomplete">Allow incomplete</span>
+                </label>
             </div>
             <div class="analytics-canvas-wrap mileage-canvas-wrap">
                 <canvas id="mileage-chart"></canvas>
@@ -183,7 +192,7 @@
             <div class="panel-header analytics-panel-header">
                 <h3 data-i18n="analytics.service_title">Next Service</h3>
                 <span id="service-status-badge" class="service-status-badge hidden"></span>
-                <button type="button" id="service-edit-btn" class="small-btn secondary-btn service-edit-btn hidden" aria-expanded="false" aria-controls="service-plan-form" data-i18n-title="analytics.service_configure" title="Configure service interval">
+                <button type="button" id="service-edit-btn" class="small-btn secondary-btn service-edit-btn admin-only hidden" aria-expanded="false" aria-controls="service-plan-form" data-i18n-title="analytics.service_configure" title="Configure service interval">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94a7.07 7.07 0 0 0 .06-.94 7.07 7.07 0 0 0-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.03 7.03 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 13.9 2h-3.8a.5.5 0 0 0-.49.42l-.36 2.54c-.59.24-1.13.56-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 8.48a.5.5 0 0 0 .12.64l2.03 1.58a7.07 7.07 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.3.6.22l2.39-.96c.5.38 1.04.7 1.63.94l.36 2.54c.04.24.25.42.49.42h3.8c.24 0 .45-.18.49-.42l.36-2.54c.59-.24 1.13-.56 1.63-.94l2.39.96c.22.08.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"></path></svg>
                 </button>
             </div>

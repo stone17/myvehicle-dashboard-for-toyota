@@ -1,0 +1,133 @@
+/* --- Sign-in / first admin setup page (login.html) --- */
+.login-body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--bg-color);
+    color: var(--text-color);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
+.login-main {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 16px;
+    box-sizing: border-box;
+}
+
+.panel.login-panel {
+    flex: 0 1 380px;
+    width: 100%;
+    max-width: 380px;
+    padding: 20px 24px 24px;
+    gap: 4px;
+}
+
+.login-toolbar {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 6px;
+}
+
+.login-language-select {
+    padding: 4px 6px;
+    font-size: 0.85em;
+}
+
+.login-theme-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px;
+    border-radius: 50%;
+    background: none;
+    color: var(--text-color);
+}
+
+.login-theme-btn:hover {
+    background-color: var(--border-color);
+}
+
+.login-icon {
+    width: 20px;
+    height: 20px;
+    fill: currentColor;
+}
+
+.login-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 4px;
+    color: var(--accent-color);
+}
+
+.login-brand-icon {
+    width: 32px;
+    height: 32px;
+}
+
+.login-brand-title {
+    display: block;
+    font-weight: bold;
+}
+
+.login-brand-sub {
+    display: block;
+    font-size: 0.8em;
+    color: var(--text-muted);
+}
+
+.login-heading {
+    margin: 14px 0 4px;
+    font-size: 1.3em;
+}
+
+.login-intro {
+    margin: 0 0 6px;
+    font-size: 0.9em;
+    color: var(--text-muted);
+}
+
+.login-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 8px;
+}
+
+.login-field label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 0.9em;
+    font-weight: bold;
+}
+
+.login-field input {
+    width: 100%;
+    padding: 8px;
+    box-sizing: border-box;
+}
+
+.login-hint {
+    margin: 4px 0 0;
+    font-size: 0.8em;
+    color: var(--text-very-subtle);
+}
+
+.login-submit {
+    margin-top: 4px;
+}
+
+.login-submit:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+@media (max-width: 480px) {
+    .panel.login-panel {
+        padding: 16px;
+    }
+}

@@ -404,6 +404,11 @@ def test_js_mileage_rolling_and_trailing_totals():
     const rolling = M.rollingPerDay(daily, 3);
     assert(rolling[0] === null && rolling[1] === null, 'incomplete windows must be null');
     assert(near(rolling[2], 20) && near(rolling[4], 40), `rolling ${JSON.stringify(rolling)}`);
+    const partial = M.rollingPerDay(daily, 3, undefined, { allowIncomplete: true });
+    assert(near(partial[0], 10) && near(partial[1], 15), `incomplete windows average the days so far ${JSON.stringify(partial)}`);
+    assert(near(partial[2], 20) && near(partial[4], 40), 'full windows are unchanged by allowIncomplete');
+    const long = M.rollingPerDay(daily, 365, undefined, { allowIncomplete: true });
+    assert(near(long[4], 30), 'window longer than the series averages all of it');
     assert(M.trailingTotal(daily, 2) === 90, 'trailing total of the last two days');
     assert(M.trailingTotal(daily, 6) === null, 'window longer than the series');
     const clip = M.clipIndices(daily, '2026-01-02', '2026-01-04');
@@ -461,8 +466,9 @@ def test_js_service_reminder_uses_imperial_units():
 def test_mileage_and_service_markup_wiring():
     template = (ROOT / "frontend" / "templates" / "analytics.html").read_text(encoding="utf-8")
     for element_id in (
-        "mileage-chart", "mileage-unit", "mileage-show-bars", "mileage-show-30", "mileage-show-90",
-        "mileage-show-365", "mileage-footer", "service-forecast-panel", "service-status-badge",
+        "mileage-chart", "mileage-unit", "mileage-show-bars", "mileage-show-7", "mileage-show-30", "mileage-show-90",
+        "mileage-show-365", "mileage-allow-incomplete", "mileage-footer", "service-forecast-panel",
+        "service-status-badge",
         "service-edit-btn", "service-plan-form", "service-seasonal-chart", "service-notify",
     ):
         assert f'id="{element_id}"' in template, element_id

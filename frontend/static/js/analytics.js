@@ -51,9 +51,11 @@ document.addEventListener('DOMContentLoaded', () => {
         corrExcludeOutliers: true,
         mileageUnit: 'month',
         mileageShowBars: true,
+        mileageShow7: false,
         mileageShow30: false,
         mileageShow90: true,
         mileageShow365: true,
+        mileageAllowIncomplete: false,
     };
 
     const t = (key, fallback, placeholders = {}) => {
@@ -120,9 +122,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 corrExcludeOutliers: document.getElementById('correlation-exclude-outliers'),
                 mileageUnit: document.getElementById('mileage-unit'),
                 mileageShowBars: document.getElementById('mileage-show-bars'),
+                mileageShow7: document.getElementById('mileage-show-7'),
                 mileageShow30: document.getElementById('mileage-show-30'),
                 mileageShow90: document.getElementById('mileage-show-90'),
                 mileageShow365: document.getElementById('mileage-show-365'),
+                mileageAllowIncomplete: document.getElementById('mileage-allow-incomplete'),
             };
             // Persisted value controls: state key -> [element, property]
             this.boundControls = {
@@ -146,15 +150,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 corrExcludeOutliers: [this.el.corrExcludeOutliers, 'checked'],
                 mileageUnit: [this.el.mileageUnit, 'value'],
                 mileageShowBars: [this.el.mileageShowBars, 'checked'],
+                mileageShow7: [this.el.mileageShow7, 'checked'],
                 mileageShow30: [this.el.mileageShow30, 'checked'],
                 mileageShow90: [this.el.mileageShow90, 'checked'],
                 mileageShow365: [this.el.mileageShow365, 'checked'],
+                mileageAllowIncomplete: [this.el.mileageAllowIncomplete, 'checked'],
             };
             this.mileagePanel = new window.MileagePanel({
                 canvas: document.getElementById('mileage-chart'),
                 unitSelect: this.el.mileageUnit,
                 showBars: this.el.mileageShowBars,
-                rollingToggles: { 30: this.el.mileageShow30, 90: this.el.mileageShow90, 365: this.el.mileageShow365 },
+                rollingToggles: {
+                    7: this.el.mileageShow7, 30: this.el.mileageShow30, 90: this.el.mileageShow90, 365: this.el.mileageShow365,
+                },
+                allowIncomplete: this.el.mileageAllowIncomplete,
                 footer: document.getElementById('mileage-footer'),
             });
             this.serviceCard = new window.ServiceForecastCard(document.getElementById('service-forecast-panel'), {
@@ -239,35 +248,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // --- Controls ------------------------------------------------------------
 
-        populateMetricSelect(selectEl, defs, includeNone = false) {
-            if (!selectEl) return;
-            const prev = selectEl.value;
-            selectEl.replaceChildren();
-            if (includeNone) selectEl.appendChild(new Option(t('analytics.none', 'None'), 'none'));
-
-            const groups = {};
-            Object.values(defs).forEach((spec) => {
-                if (!groups[spec.category]) {
-                    groups[spec.category] = document.createElement('optgroup');
-                    groups[spec.category].label = this.engine.getCategoryLabel(spec.category);
-                    selectEl.appendChild(groups[spec.category]);
-                }
-                groups[spec.category].appendChild(new Option(`${spec.label} (${spec.unit})`, spec.key));
-            });
-            if (prev && Array.from(selectEl.options).some((o) => o.value === prev)) selectEl.value = prev;
-        }
-
         refreshMetricDropdowns() {
             const flags = this.engine.getUnitFlags();
             const defs = this.engine.getDefinitions(flags);
             this.el.minDistUnit.textContent = `(${flags.isImperial ? 'mi' : 'km'})`;
-            this.populateMetricSelect(this.el.trendMetric, defs);
-            this.populateMetricSelect(this.el.trendCompare, defs, true);
-            this.populateMetricSelect(this.el.breakdownMetric, defs);
-            this.populateMetricSelect(this.el.scatterX, defs);
-            this.populateMetricSelect(this.el.scatterY, defs);
+            this.engine.populateMetricSelect(this.el.trendMetric, defs);
+            this.engine.populateMetricSelect(this.el.trendCompare, defs, true);
+            this.engine.populateMetricSelect(this.el.breakdownMetric, defs);
+            this.engine.populateMetricSelect(this.el.scatterX, defs);
+            this.engine.populateMetricSelect(this.el.scatterY, defs);
             const prevTarget = this.el.corrTarget?.value || DEFAULT_STATE.corrTarget;
-            this.populateMetricSelect(this.el.corrTarget, defs);
+            this.engine.populateMetricSelect(this.el.corrTarget, defs);
             this.correlations.addAllPairsOption();
             if (this.el.corrTarget && Array.from(this.el.corrTarget.options).some((o) => o.value === prevTarget)) {
                 this.el.corrTarget.value = prevTarget;
@@ -672,8 +663,8 @@ document.addEventListener('DOMContentLoaded', () => {
             this.correlations.bind(() => this.saveState());
 
             [
-                this.el.mileageUnit, this.el.mileageShowBars, this.el.mileageShow30,
-                this.el.mileageShow90, this.el.mileageShow365,
+                this.el.mileageUnit, this.el.mileageShowBars, this.el.mileageShow7, this.el.mileageShow30,
+                this.el.mileageShow90, this.el.mileageShow365, this.el.mileageAllowIncomplete,
             ].forEach((ctrl) => {
                 ctrl.addEventListener('change', () => {
                     this.saveState();

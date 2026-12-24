@@ -76,6 +76,25 @@
             return defs;
         }
 
+        /** Fills a select with all metrics grouped by category, keeping the current choice. */
+        populateMetricSelect(selectEl, defs, includeNone = false) {
+            if (!selectEl) return;
+            const prev = selectEl.value;
+            selectEl.replaceChildren();
+            if (includeNone) selectEl.appendChild(new Option(this.t('analytics.none', 'None'), 'none'));
+
+            const groups = {};
+            Object.values(defs).forEach((spec) => {
+                if (!groups[spec.category]) {
+                    groups[spec.category] = document.createElement('optgroup');
+                    groups[spec.category].label = this.getCategoryLabel(spec.category);
+                    selectEl.appendChild(groups[spec.category]);
+                }
+                groups[spec.category].appendChild(new Option(`${spec.label} (${spec.unit})`, spec.key));
+            });
+            if (prev && Array.from(selectEl.options).some((o) => o.value === prev)) selectEl.value = prev;
+        }
+
         convertCanonicalValue(rawVal, spec, unitFlags = null) {
             if (!isNum(rawVal) || !spec) return null;
             const flags = unitFlags || this.getUnitFlags();
@@ -566,9 +585,33 @@
                         { label: this.t('analytics.daytime', 'Daytime'), match: (t) => !t.night_trip },
                         { label: this.t('analytics.night', 'Night'), match: (t) => Boolean(t.night_trip) },
                     ];
+                case 'direction':
+                    // Only set on the trips of a route (see routes.js).
+                    return [
+                        { label: this.t('routes.there', 'There'), match: (t) => !t.reversed },
+                        { label: this.t('routes.back', 'Back'), match: (t) => Boolean(t.reversed) },
+                    ];
                 default:
                     return [];
             }
+        }
+
+        /** Spread of a metric over trips in display units; mean is the weighted rate. Null without values. */
+        computeSpread(trips, metricKey, defs, flags) {
+            const values = (trips || [])
+                .map((trip) => this.extractDisplayValue(trip, metricKey, defs, flags))
+                .filter(isNum)
+                .sort((a, b) => a - b);
+            if (values.length === 0) return null;
+            return {
+                count: values.length,
+                mean: this.weightedMean(trips, metricKey, defs, flags),
+                median: this.computeQuantile(values, 0.5),
+                p25: this.computeQuantile(values, 0.25),
+                p75: this.computeQuantile(values, 0.75),
+                min: values[0],
+                max: values[values.length - 1],
+            };
         }
 
         computeFactorBreakdown(trips, groupBy, targetKey, defs, flags) {

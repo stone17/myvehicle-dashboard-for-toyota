@@ -204,7 +204,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/data"
-          docker run -d --name smoke -p 8000:8000 -v "$RUNNER_TEMP/data:/app/data" dashboard:smoke
+          # Without ALLOW_UNSECURE=true the login wall answers the API checks below with 401.
+          docker run -d --name smoke -p 8000:8000 -e ALLOW_UNSECURE=true \
+            -v "$RUNNER_TEMP/data:/app/data" dashboard:smoke
           trap 'docker logs smoke; docker rm -f smoke' EXIT
           curl -fsS --retry 30 --retry-delay 2 --retry-all-errors -o version.json http://localhost:8000/api/version
           jq .current version.json

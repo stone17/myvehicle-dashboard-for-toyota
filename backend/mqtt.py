@@ -7,6 +7,9 @@ from typing import Any, Callable, Dict, List, Optional
 
 from paho.mqtt import client as mqtt_client
 
+from .command_models import MQTT_REMOTE_COMMANDS, build_mqtt_command
+from .auth import auth_manager
+from .command_service import RemoteCommandError, command_service
 from .config import config_manager
 from .mileage import MileageService
 from .mqtt_insights import InsightBuilder, InsightFormatter, NewTripTracker
@@ -54,7 +57,55 @@ class MqttHandler:
             return "MPG" if unit_system.startswith("imperial") else "L/100km"
         if unit_type == "percent":
             return "%"
+        if unit_type == "temperature":
+            return "°F" if unit_system == "imperial_us" else "°C"
         return None
+
+    @staticmethod
+    def _mqtt_commands_allowed() -> bool:
+        if auth_manager.allow_unsecure:
+            return False
+        remote = config_manager.settings.get("remote_control") or {}
+        return remote.get("enabled") is True and remote.get("allow_mqtt_commands") is True
+
+    def _dispatch_remote_command(self, payload: dict) -> None:
+        """Validates and schedules a vehicle actuation command; refused unless explicitly allowed for MQTT."""
+        command_name = payload.get("command")
+        if auth_manager.allow_unsecure:
+            _LOGGER.warning(
+                f"Refused MQTT remote command '{command_name}': ALLOW_UNSECURE=true (login wall disabled) blocks "
+                "remote vehicle commands. Set ALLOW_UNSECURE=false in your compose file to allow them."
+            )
+            return
+        if not self._mqtt_commands_allowed():
+            _LOGGER.warning(
+                f"Refused MQTT remote command '{command_name}': remote control via MQTT is disabled "
+                "(enable 'Remote Vehicle Control' and 'Allow Remote Commands via MQTT' in Settings)."
+            )
+            return
+        vin = payload.get("vin")
+        if not vin:
+            _LOGGER.error(f"MQTT remote command '{command_name}' is missing the 'vin' field.")
+            return
+        try:
+            command = build_mqtt_command(payload)
+        except Exception as e:
+            _LOGGER.error(f"Invalid MQTT remote command payload for '{command_name}': {e}")
+            return
+        if not self.loop:
+            _LOGGER.error(f"Cannot run MQTT remote command '{command_name}': event loop not available.")
+            return
+        _LOGGER.info(f"Scheduling MQTT remote command '{command_name}' for VIN {vin}.")
+        asyncio.run_coroutine_threadsafe(self._run_remote_command(vin, command), self.loop)
+
+    async def _run_remote_command(self, vin: str, command) -> None:
+        try:
+            result = await command_service.execute(vin, command, mqtt_handler=self)
+            _LOGGER.info(f"MQTT remote command '{command.name}' for VIN {vin}: {result['message']}")
+        except RemoteCommandError as e:
+            _LOGGER.error(f"MQTT remote command '{command.name}' for VIN {vin} failed: {e}")
+        except Exception as e:
+            _LOGGER.error(f"Unexpected error in MQTT remote command '{command.name}' for VIN {vin}: {e}", exc_info=True)
 
     def _on_message(self, client, userdata, msg) -> None:
         """Callback for handling incoming MQTT command messages."""
@@ -77,6 +128,9 @@ class MqttHandler:
                     asyncio.run_coroutine_threadsafe(self._run_poll_and_publish(), self.loop)
                 else:
                     _LOGGER.error("Cannot trigger force_poll via MQTT: event loop not available.")
+                return
+            if command in MQTT_REMOTE_COMMANDS:
+                self._dispatch_remote_command(payload)
                 return
 
             setting = payload.get("setting")

@@ -240,7 +240,7 @@ def get_trip_data(
     db: Session = Depends(database.get_db),
 ):
     """Returns raw metric values across individual trips in a period."""
-    valid_metrics = {c.name for c in database.Trip.__table__.columns}
+    valid_metrics = {c.name for c in database.Trip.__table__.columns} - {"route", "behaviours"}
     if metric not in valid_metrics:
         raise HTTPException(
             status_code=400, detail=f"Invalid metric specified: {metric}"
