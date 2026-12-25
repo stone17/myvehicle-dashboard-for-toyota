@@ -8,7 +8,7 @@ Use at most three numbers; ``X.Y.Z.N`` tags are image rebuilds with a newer pyto
 import re
 from typing import Optional
 
-__version__ = "0.7.1"
+__version__ = "0.8.0"
 
 # Accepts "1.2.3", "v1.2", "0.2", "1.2.3-beta.1", "1.2.3rc1" and "1.2.3+build5" (build metadata ignored).
 _VERSION_PATTERN = re.compile(
