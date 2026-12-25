@@ -2,9 +2,27 @@
 
 # Installation
 
-## Docker Image (Recommended)
+## Home Assistant App
 
-The ready-made image is the easiest way to run the application. It is available for `amd64` and `arm64` (e.g. a Raspberry Pi 4 or 5 with a 64-bit system). You only need Docker with Docker Compose.
+The easiest way if you use Home Assistant OS. The app (formerly called add-on) runs the same Docker image as described below, and Home Assistant starts it, offers updates and can include it in backups. If you run Home Assistant itself as a plain Docker container, it has no app store; use the [Docker image](#docker-image) instead.
+
+1.  **Add the app repository** to Home Assistant:
+
+    [![Add this repository to your Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fstone17%2Fmyvehicle-dashboard-ha-app)
+
+    Or open the app store, choose **Repositories** in the menu at the top right and enter `https://github.com/stone17/myvehicle-dashboard-ha-app`.
+
+2.  **Install** *Dashboard for Toyota Vehicles* and start it.
+
+3.  **Click** **Open Web UI**, create your admin account right away, and follow the [First-Time Setup](#first-time-setup).
+
+The app's **Configuration** tab has switches to turn the login off and to [reset the dashboard accounts](access-control.md#changing-or-resetting-a-password), and you can change the port there. Everything is explained on its **Documentation** tab. To see the car in Home Assistant itself, [connect the dashboard to your MQTT broker](home-assistant.md#requirements).
+
+**Switching from Docker:** the app starts with an empty database. Fetch your past trips again during the first-time setup, and stop the old container, because two dashboards would overwrite each other's MQTT messages.
+
+## Docker Image
+
+The ready-made image is the easiest way to run the application without Home Assistant OS. It is available for `amd64` and `arm64` (e.g. a Raspberry Pi 4 or 5 with a 64-bit system). You only need Docker with Docker Compose.
 
 1.  **Create a folder** for the dashboard with this `compose.yaml` in it:
     ```yaml
