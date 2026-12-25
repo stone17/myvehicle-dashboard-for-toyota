@@ -120,9 +120,9 @@
 
         <section class="settings-section" id="update-settings-section">
             <h2 data-i18n="settings.updates">Updates</h2>
-            <p data-i18n="settings.updates_desc">Checks GitHub for a newer version of this dashboard and PyPI for a newer pytoyoda library. Only public repository and package data is queried; no personal or vehicle data is sent.</p>
+            <p data-self-check data-i18n="settings.updates_desc">Checks GitHub for a newer version of this dashboard and PyPI for a newer pytoyoda library. Only public repository and package data is queried; no personal or vehicle data is sent.</p>
             <form id="update-settings-form">
-                <div class="form-group">
+                <div class="form-group" data-self-check>
                     <label><input type="checkbox" id="update-check-enabled" name="enabled"> <span data-i18n="settings.update_check_enabled">Check for dashboard and pytoyoda updates</span></label>
                 </div>
                 <div class="form-group" id="update-notify-group">
@@ -137,16 +137,16 @@
                     <dd id="update-installed">-</dd>
                     <dt data-i18n="settings.update_pytoyoda">pytoyoda</dt>
                     <dd id="update-pytoyoda">-</dd>
-                    <dt data-i18n="settings.update_latest">Latest</dt>
-                    <dd id="update-latest">-</dd>
+                    <dt data-self-check data-i18n="settings.update_latest">Latest</dt>
+                    <dd data-self-check id="update-latest">-</dd>
                     <dt data-i18n="settings.update_status">Status</dt>
                     <dd id="update-status-text">-</dd>
-                    <dt data-i18n="settings.update_last_checked">Last checked</dt>
-                    <dd id="update-last-checked">-</dd>
+                    <dt data-self-check data-i18n="settings.update_last_checked">Last checked</dt>
+                    <dd data-self-check id="update-last-checked">-</dd>
                 </dl>
                 <div class="form-buttons">
-                    <button type="submit" data-i18n="settings.save_updates">Save Update Settings</button>
-                    <button id="update-check-now-btn" type="button" class="secondary-btn"><span data-i18n="settings.update_check_now">Check Now</span></button>
+                    <button type="submit" data-self-check data-i18n="settings.save_updates">Save Update Settings</button>
+                    <button id="update-check-now-btn" type="button" data-self-check class="secondary-btn"><span data-i18n="settings.update_check_now">Check Now</span></button>
                     <a id="update-link" class="btn secondary-btn hidden" href="#" target="_blank" rel="noopener noreferrer"></a>
                     <button id="update-dismiss-btn" type="button" class="secondary-btn hidden"><span data-i18n="settings.update_dismiss">Dismiss Notification</span></button>
                 </div>

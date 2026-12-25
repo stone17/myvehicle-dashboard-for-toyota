@@ -3,6 +3,12 @@ name: Docker image
 # Publishes ghcr.io/<owner>/<repo> for releases (called by release.yml before creating the GitHub
 # release) and rebuilds the latest release's image when a new pytoyoda is out, so image users get
 # it without a new dashboard release. Pull requests only build and test the image.
+#
+# Tags: X.Y.Z and latest move to every rebuild. Each rebuild also gets its own tag X.Y.Z.N (N = 1, 2,
+# ...), because a Home Assistant add-on only offers an update when its version number changes. The
+# exact version is recorded in the org.opencontainers.image.version and io.hass.version labels (plus
+# the multi-arch index annotation), so reading it from the latest image is enough to know what to put
+# in the add-on's config.yaml.
 on:
   workflow_call:
     inputs:
@@ -54,6 +60,7 @@ jobs:
       ref: ${{ steps.plan.outputs.ref }}
       concurrency_key: ${{ steps.plan.outputs.concurrency_key }}
       image: ${{ steps.plan.outputs.image }}
+      version: ${{ steps.plan.outputs.version }}
       tags: ${{ steps.plan.outputs.tags }}
       pytoyoda: ${{ steps.plan.outputs.pytoyoda }}
     steps:
@@ -146,6 +153,7 @@ jobs:
             echo "publish=true"
             echo "ref=$ref"
             echo "concurrency_key=publish-$tag"
+            echo "version=${tag#v}"
             echo "tags=$tags"
           } >> "$GITHUB_OUTPUT"
 
@@ -226,6 +234,22 @@ jobs:
             exit 1
           fi
 
+      - name: Test the image as a Home Assistant add-on
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/addon-data"
+          # The environment comes from the add-on's config.yaml. The login wall stays on.
+          docker run -d --name addon -p 8001:8000 -e APP_DATA_DIR=/data -e APP_INSTALL_CHANNEL=addon \
+            -v "$RUNNER_TEMP/addon-data:/data" dashboard:smoke
+          trap 'docker logs addon; docker rm -f addon' EXIT
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors -o /dev/null http://localhost:8001/login
+          docker exec addon python -c 'from backend.build_info import BuildInfoProvider; assert BuildInfoProvider().get()["channel"] == "addon"'
+          test -e "$RUNNER_TEMP/addon-data/mytoyota.db"
+          if [ -n "$(docker exec addon ls -A /app/data 2>/dev/null)" ]; then
+            echo "::error::The add-on must store everything in /data, but /app/data is not empty."
+            exit 1
+          fi
+
       - name: Verify arm64 build
         if: needs.plan.outputs.publish != 'true'
         uses: docker/build-push-action@v6
@@ -266,13 +290,50 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
+      # Read here, not in the plan job, so that queued runs for the same release count each other.
+      - name: Choose the exact version
+        id: version
+        env:
+          IMAGE: ${{ needs.plan.outputs.image }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          TAGS: ${{ needs.plan.outputs.tags }}
+        run: |
+          set -euo pipefail
+          published() {
+            local err
+            if err=$(docker manifest inspect "$IMAGE:$1" 2>&1 >/dev/null); then
+              return 0
+            fi
+            if printf '%s' "$err" | grep -Eiq 'manifest unknown|not found|name unknown'; then
+              return 1
+            fi
+            echo "::error::Could not check $IMAGE:$1: $err"
+            exit 1
+          }
+
+          exact="$VERSION"
+          tags="$TAGS"
+          if published "$VERSION"; then
+            rebuild=1
+            while published "$VERSION.$rebuild"; do
+              rebuild=$((rebuild + 1))
+            done
+            exact="$VERSION.$rebuild"
+            tags="$tags,$IMAGE:$exact"
+          fi
+          echo "Publishing version $exact as $tags"
+          {
+            echo "exact=$exact"
+            echo "tags=$tags"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Build for all platforms and publish
         uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ${{ needs.plan.outputs.tags }}
+          tags: ${{ steps.version.outputs.tags }}
           cache-from: |
             type=gha,scope=amd64
             type=gha,scope=arm64
@@ -284,6 +345,11 @@ jobs:
             PYTOYODA_VERSION=${{ needs.plan.outputs.pytoyoda }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.version.outputs.exact }}
             org.opencontainers.image.revision=${{ needs.test.outputs.sha }}
             org.opencontainers.image.description=Self-hosted dashboard for Toyota vehicles with Home Assistant integration via MQTT
             org.opencontainers.image.licenses=MIT
+            io.hass.type=addon
+            io.hass.version=${{ steps.version.outputs.exact }}
+          annotations: |
+            index:org.opencontainers.image.version=${{ steps.version.outputs.exact }}

@@ -2,6 +2,7 @@
 
 Release process: bump ``__version__`` and push to ``main``. The ``Release`` GitHub
 workflow then creates the matching ``vX.Y.Z`` tag and GitHub release automatically.
+Use at most three numbers; ``X.Y.Z.N`` tags are image rebuilds with a newer pytoyoda.
 """
 
 import re

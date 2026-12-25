@@ -1,14 +1,30 @@
 import copy
 import logging
+import os
 from pathlib import Path
-from typing import Callable, List
+from typing import Callable, List, Mapping, Optional
 import yaml
 
 _LOGGER = logging.getLogger(__name__)
 
-# Centralize the data directory definition and ensure it exists.
-DATA_DIR = (Path(__file__).parent.parent / "data").resolve()
-DATA_DIR.mkdir(exist_ok=True)
+DATA_DIR_ENV = "APP_DATA_DIR"
+DEFAULT_DATA_DIR = Path(__file__).parent.parent / "data"
+
+
+def prepare_data_dir(environ: Optional[Mapping[str, str]] = None) -> Path:
+    """Returns the data directory (APP_DATA_DIR, or data/ next to the code) and ensures it exists."""
+    configured = ((os.environ if environ is None else environ).get(DATA_DIR_ENV) or "").strip()
+    data_dir = (Path(configured).expanduser() if configured else DEFAULT_DATA_DIR).resolve()
+    try:
+        data_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        _LOGGER.critical(f"Cannot use the data directory {data_dir} (set by {DATA_DIR_ENV} or the default): {e}")
+        raise
+    return data_dir
+
+
+# The one place that defines where all application data is stored.
+DATA_DIR = prepare_data_dir()
 
 # Shipped with the code, not in DATA_DIR: a volume mounted there would hide it in the Docker image.
 DEFAULT_CONFIG_PATH = Path(__file__).parent.resolve() / "default_config.yaml"

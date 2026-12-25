@@ -106,7 +106,15 @@ def test_provider_without_any_commit(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "value, channel", [("image", "image"), (" IMAGE ", "image"), ("source", "source"), ("", "source"), ("snap", "source")]
+    "value, channel",
+    [
+        ("image", "image"),
+        (" IMAGE ", "image"),
+        ("addon", "addon"),
+        ("source", "source"),
+        ("", "source"),
+        ("snap", "source"),
+    ],
 )
 def test_provider_install_channel(tmp_path, caplog, value, channel):
     assert BuildInfoProvider(tmp_path, environ={"APP_INSTALL_CHANNEL": value}).get()["channel"] == channel

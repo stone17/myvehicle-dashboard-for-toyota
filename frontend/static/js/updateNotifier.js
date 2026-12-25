@@ -1,6 +1,8 @@
 (function () {
     const TOAST_SESSION_KEY = 'updateToastShownFor';
     const I18N_WAIT_MS = 3000;
+    // Shown instead of the git branch, which only builds from a clone know.
+    const CHANNEL_ORIGINS = { image: 'image', addon: 'Home Assistant' };
 
     /** sessionStorage can throw when storage is blocked by the browser; treat that as "not stored". */
     const sessionStore = {
@@ -33,13 +35,18 @@
             const current = status?.current || {};
             const version = `v${current.version || '?'}`;
             if (!current.short_commit) return version;
-            const origin = current.branch || (UpdateStatusText.isImage(status) ? 'image' : 'HEAD');
+            const origin = current.branch || CHANNEL_ORIGINS[current.channel] || 'HEAD';
             return `${version} · ${origin} @ ${current.short_commit}`;
         }
 
         /** True for the prebuilt Docker image, which is updated with a pull instead of a rebuild. */
         static isImage(status) {
             return status?.current?.channel === 'image';
+        }
+
+        /** True for the Home Assistant add-on, whose updates Home Assistant announces and installs. */
+        static isAddon(status) {
+            return status?.current?.channel === 'addon';
         }
 
         /** Installed pytoyoda version, plus the latest one from PyPI when that is newer. */
@@ -109,6 +116,9 @@
         /** Status line for the settings page. */
         static summary(status) {
             if (!status) return '';
+            if (UpdateStatusText.isAddon(status)) {
+                return t('update.status_addon', 'Home Assistant tells you about updates and installs them, including new pytoyoda versions.');
+            }
             if (status.checking) return t('update.status_checking', 'Checking…');
             const errors = status.errors || [];
             const comparison = status.comparison;

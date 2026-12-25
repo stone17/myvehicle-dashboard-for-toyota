@@ -26,7 +26,7 @@ from urllib.parse import quote, urlencode
 import httpx
 
 from . import config as config_module
-from .build_info import CHANNEL_IMAGE, PYTOYODA_PACKAGE, SHORT_SHA_LENGTH, BuildInfoProvider
+from .build_info import CHANNEL_ADDON, CHANNEL_IMAGE, PYTOYODA_PACKAGE, SHORT_SHA_LENGTH, BuildInfoProvider
 from .config import config_manager
 from .version import __version__, is_newer_version, is_prerelease, parse_version
 
@@ -287,6 +287,16 @@ class UpdateChecker:
         merged["dismissed"] = str(merged["dismissed"] or "").strip()
         return merged
 
+    def _effective_settings(self, build: dict) -> dict:
+        """The saved settings, limited to what makes sense for the way this build was installed."""
+        settings = self.settings()
+        channel = build.get("channel")
+        if channel in (CHANNEL_IMAGE, CHANNEL_ADDON):
+            settings["notify_on"] = "releases"  # A commit cannot be installed until an image contains it.
+        if channel == CHANNEL_ADDON:
+            settings["enabled"] = False  # Home Assistant checks for updates, announces and installs them.
+        return settings
+
     def _network_signature(self) -> str:
         settings = self.settings()
         return json.dumps({key: settings[key] for key in NETWORK_SETTING_KEYS}, sort_keys=True)
@@ -520,11 +530,9 @@ class UpdateChecker:
 
     def get_status(self) -> dict:
         """Returns the current build, the last check's findings and the notification decision."""
-        settings = self.settings()
         build = self.build_info.get()
+        settings = self._effective_settings(build)
         result = self._current_result(settings, build)
-        if build.get("channel") == CHANNEL_IMAGE:
-            settings["notify_on"] = "releases"  # A commit cannot be installed until an image contains it.
 
         status = {
             "enabled": settings["enabled"],
@@ -585,10 +593,11 @@ class UpdateChecker:
 
     def seconds_until_due(self) -> Optional[float]:
         """Seconds until the next automatic check, 0 if due now, or None while disabled."""
-        settings = self.settings()
+        build = self.build_info.get()
+        settings = self._effective_settings(build)
         if not settings["enabled"]:
             return None
-        result = self._current_result(settings, self.build_info.get())
+        result = self._current_result(settings, build)
         if not result:
             return 0.0
         try:

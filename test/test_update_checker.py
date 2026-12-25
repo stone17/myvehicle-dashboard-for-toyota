@@ -310,6 +310,21 @@ async def test_image_install_is_notified_about_releases_and_pytoyoda(make_checke
     assert (await checker.check_now())["update_kind"] == "pytoyoda"
 
 
+async def test_addon_leaves_updates_to_home_assistant(make_checker, github, update_settings):
+    github.commit(REMOTE_SHA)
+    github.compare(LOCAL_SHA, REMOTE_SHA, ahead_by=3)
+    github.release("v9.0.0")
+    github.pypi("7.1.0")
+    checker = make_checker(FakeBuildInfo(channel="addon"))
+    assert checker.seconds_until_due() is None  # No automatic check, so no requests to GitHub or PyPI.
+
+    # Even a stored result, e.g. from a data folder moved into the add-on, must not notify.
+    status = await checker.check_now()
+    assert status["update_available"] is True
+    assert status["enabled"] is False and status["notify"] is False
+    assert update_settings["enabled"] is True  # The saved setting stays untouched.
+
+
 async def test_releases_mode_ignores_plain_commits(make_checker, github, update_settings):
     update_settings["notify_on"] = "releases"
     github.commit(REMOTE_SHA)

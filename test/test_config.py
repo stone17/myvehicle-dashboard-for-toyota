@@ -1,7 +1,14 @@
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 import yaml
 
-from backend.config import ConfigManager, REDACTED_VALUE, config_manager
+from backend.config import DEFAULT_DATA_DIR, ConfigManager, REDACTED_VALUE, config_manager, prepare_data_dir
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_strip_redacted_preserves_existing_secrets(test_data_dir):
@@ -144,3 +151,40 @@ async def test_remote_control_settings_round_trip_via_api(client, test_data_dir)
     assert remote["enabled"] is True and remote["allow_mqtt_commands"] is True
     assert remote["refresh_delay_seconds"] == 30
     assert remote["allow_locks"] is True
+
+
+@pytest.mark.parametrize("environ", [{}, {"APP_DATA_DIR": ""}, {"APP_DATA_DIR": "  "}])
+def test_data_dir_defaults_to_the_folder_next_to_the_code(environ):
+    assert prepare_data_dir(environ) == DEFAULT_DATA_DIR.resolve()
+
+
+def test_data_dir_from_environment_is_created(tmp_path):
+    target = tmp_path / "nested" / "data"
+    assert prepare_data_dir({"APP_DATA_DIR": f" {target} "}) == target.resolve()
+    assert target.is_dir()
+
+
+def test_unusable_data_dir_is_reported(tmp_path, caplog):
+    blocker = tmp_path / "file"
+    blocker.write_text("not a folder")
+    with pytest.raises(OSError):
+        prepare_data_dir({"APP_DATA_DIR": str(blocker / "data")})
+    assert "Cannot use the data directory" in caplog.text and str(blocker) in caplog.text
+
+
+def test_all_application_data_follows_the_environment(tmp_path):
+    """A fresh process must keep every file it writes in APP_DATA_DIR."""
+    code = (
+        "from backend import auth, cache_manager, config, credentials_manager, database, security;"
+        "print(config.DATA_DIR, database.DB_FILE.parent, security.KEY_FILE.parent,"
+        " config.config_manager.user_config_path.parent, sep='|')"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=REPO_ROOT,
+        env={**os.environ, "APP_DATA_DIR": str(tmp_path / "data")},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert set(result.stdout.strip().splitlines()[-1].split("|")) == {str((tmp_path / "data").resolve())}
