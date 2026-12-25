@@ -13,6 +13,7 @@ uvicorn.log
 .github/
 docs/
 test/
+tools/
 
 # The update check only reads these three; everything else stays out, above all .git/config,
 # which can contain access tokens.

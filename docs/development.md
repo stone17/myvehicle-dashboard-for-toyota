@@ -1,0 +1,48 @@
+[← Back to the README](../README.md)
+
+# How It Works & Development
+
+## How It Works
+
+The application is built with a Python backend and a vanilla JavaScript frontend.
+
+*   **Backend:** A `FastAPI` server that handles API requests, fetches data from Toyota's servers using the `pytoyoda` library, enriches trips with addresses (reverse geocoding) and outdoor temperatures (weather history) in the background, publishes data to an MQTT broker, and serves the web interface.
+*   **Frontend:** A clean HTML, CSS, and JavaScript interface that uses Chart.js for graphing and Leaflet/OpenStreetMap for maps, and communicates with the backend via a REST API.
+*   **Data Storage:**
+    *   **`data/mytoyota.db`**: An SQLite database that stores all historical trip and vehicle reading data.
+    *   **`data/vehicle_data.json`**: A cache file holding the latest live data polled from the vehicle to ensure the dashboard loads quickly.
+    *   **`data/credentials.json`**: An encrypted file containing your connected services credentials.
+    *   **`data/secrets.key`**: The encryption key for `credentials.json` (and domain-separated key material for signing dashboard session cookies).
+    *   **`data/dashboard_users.json`**: Salted PBKDF2 password hashes and roles (`admin` / `viewer`) for dashboard user accounts when the login wall is enabled.
+    *   **`data/user_config.yaml`**: Your settings. They override the defaults shipped in `backend/default_config.yaml`.
+
+All persistent application data is stored within the `data/` directory, making backups and Docker volume management simple.
+
+## Running the Tests
+
+Set up the project [without Docker](installation.md#without-docker-manualdevelopment), then:
+
+```bash
+pip install pytest pytest-asyncio
+python -m pytest
+```
+
+The `Tests` workflow runs them for every pull request and every push to `main`. The badge in the README shows the latest result for `main`.
+
+## Demo Data & Screenshots
+
+`tools/demo/create_demo.py` creates a separate copy of the dashboard with a made-up Corolla and more than a year of generated trips between landmarks in and around Munich. Use it to try things out without a car, or to retake the screenshots in `docs/screenshots`:
+
+```bash
+python tools/demo/create_demo.py /tmp/demo
+cd /tmp/demo
+ALLOW_UNSECURE=true uvicorn backend.main:app
+```
+
+The script only writes to a new or empty folder, or replaces a demo it created earlier, so your own data is safe. The routes in `tools/demo/roads.json` come from [OSRM](https://project-osrm.org/) and are based on data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+
+## Publishing a Release
+
+For maintainers: bump `__version__` in `backend/version.py` and push it to `main`. The `Release` workflow first runs the `Docker image` workflow — which runs the tests, starts the image once to check it, and publishes it to `ghcr.io` with the version tag (plus `latest` for full releases) — and then creates the `vX.Y.Z` tag and a GitHub release with generated notes. Versions with a suffix such as `1.0.0-beta1` are published as pre-releases.
+
+The `Docker image` workflow also runs daily and rebuilds the latest release's image when PyPI has a newer pytoyoda. If the tests fail with that pytoyoda, nothing is published and the previous image stays. Pull requests build and test the image without publishing.
