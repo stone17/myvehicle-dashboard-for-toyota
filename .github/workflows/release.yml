@@ -46,8 +46,9 @@ jobs:
         run: |
           set -euo pipefail
           version=$(sed -nE 's/^__version__ = "([^"]+)"$/\1/p' backend/version.py)
-          if ! printf '%s' "$version" | grep -Eq '^[0-9]+(\.[0-9]+)*([-.]?[A-Za-z][0-9A-Za-z.-]*)?$'; then
-            echo "::error::Could not read a valid __version__ from backend/version.py (got '$version')."
+          # At most three numbers: X.Y.Z.N is used for rebuilds of the image (see docker-image.yml).
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+(\.[0-9]+){0,2}([-.]?[A-Za-z][0-9A-Za-z.-]*)?$'; then
+            echo "::error::backend/version.py needs a __version__ like 1.2.3 or 1.2.3-beta1 (got '$version')."
             exit 1
           fi
           tag="v$version"

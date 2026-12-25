@@ -33,7 +33,8 @@ RUN if [ -n "$PYTOYODA_VERSION" ]; then \
 ARG GIT_SHA=""
 ENV APP_GIT_SHA=${GIT_SHA}
 
-# "image" for the published image, so the dashboard explains the right way to update.
+# "image" for the published image, so the dashboard explains the right way to update. A Home Assistant
+# add-on runs the published image and overrides this with "addon", and APP_DATA_DIR with /data.
 ARG INSTALL_CHANNEL="source"
 ENV APP_INSTALL_CHANNEL=${INSTALL_CHANNEL}
 

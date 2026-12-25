@@ -764,6 +764,7 @@
         "pytoyoda_unknown": "Desconocida",
         "status_checking": "Comprobando…",
         "status_never": "Aún no comprobado.",
+        "status_addon": "Home Assistant avisa de las actualizaciones y las instala, incluidas las nuevas versiones de pytoyoda.",
         "status_disabled": "La comprobación automática de actualizaciones está desactivada.",
         "status_up_to_date": "Estás usando la última versión.",
         "status_ahead": "Tu compilación va por delante de GitHub (compilación de desarrollo).",

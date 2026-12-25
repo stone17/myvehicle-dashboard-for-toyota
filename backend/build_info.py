@@ -23,6 +23,8 @@ SHORT_SHA_LENGTH = 7
 PYTOYODA_PACKAGE = "pytoyoda"
 CHANNEL_SOURCE = "source"  # Built from a git clone, or run without Docker.
 CHANNEL_IMAGE = "image"  # Prebuilt image from the container registry (set by the Docker image workflow).
+CHANNEL_ADDON = "addon"  # The same image run by Home Assistant as an add-on (set in the add-on's config.yaml).
+CHANNELS = (CHANNEL_SOURCE, CHANNEL_IMAGE, CHANNEL_ADDON)
 
 
 def installed_package_version(package: str) -> Optional[str]:
@@ -123,9 +125,11 @@ class BuildInfoProvider:
     def _channel(self) -> str:
         """How this build was installed, which decides how it is updated."""
         channel = (self.environ.get("APP_INSTALL_CHANNEL", "") or "").strip().lower()
-        if channel and channel not in (CHANNEL_SOURCE, CHANNEL_IMAGE):
+        if channel in CHANNELS:
+            return channel
+        if channel:
             _LOGGER.warning(f"Ignoring unknown APP_INSTALL_CHANNEL '{channel}'.")
-        return CHANNEL_IMAGE if channel == CHANNEL_IMAGE else CHANNEL_SOURCE
+        return CHANNEL_SOURCE
 
     def _resolve(self) -> dict:
         env_sha = GitMetadataReader._valid_sha(self.environ.get("APP_GIT_SHA", "") or "")

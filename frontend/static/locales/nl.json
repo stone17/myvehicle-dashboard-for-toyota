@@ -764,6 +764,7 @@
         "pytoyoda_unknown": "Onbekend",
         "status_checking": "Bezig met controleren…",
         "status_never": "Nog niet gecontroleerd.",
+        "status_addon": "Home Assistant meldt en installeert updates, ook nieuwe versies van pytoyoda.",
         "status_disabled": "Automatische updatecontrole is uitgeschakeld.",
         "status_up_to_date": "U gebruikt de nieuwste versie.",
         "status_ahead": "Uw build loopt voor op GitHub (ontwikkelbuild).",

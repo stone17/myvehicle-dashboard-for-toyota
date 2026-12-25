@@ -2,7 +2,7 @@
 
 # Configuration
 
-Most settings can be changed on the **Settings** page. They are stored in `data/user_config.yaml`, which you can also edit by hand. A dot in the names below means nesting, e.g. `web_server.polling` is `polling` inside `web_server`.
+Most settings can be changed on the **Settings** page. They are stored in `data/user_config.yaml`, which you can also edit by hand. To keep the whole `data` folder somewhere else, set the environment variable `APP_DATA_DIR` to its path. A dot in the names below means nesting, e.g. `web_server.polling` is `polling` inside `web_server`.
 
 The defaults are in `backend/default_config.yaml` and should not be changed. Versions up to 0.6.0 kept them in `data/mytoyota_config.yaml`; if you changed that file, move your changes to `data/user_config.yaml`.
  

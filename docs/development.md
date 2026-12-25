@@ -41,8 +41,17 @@ ALLOW_UNSECURE=true uvicorn backend.main:app
 
 The script only writes to a new or empty folder, or replaces a demo it created earlier, so your own data is safe. The routes in `tools/demo/roads.json` come from [OSRM](https://project-osrm.org/) and are based on data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 
+## Running in Home Assistant as an Add-on
+
+The published image can run as a Home Assistant add-on. The add-on's `config.yaml` has to set two environment variables:
+
+*   `APP_DATA_DIR: /data`: the folder Home Assistant keeps for the add-on and includes in its backups.
+*   `APP_INSTALL_CHANNEL: addon`: turns off the dashboard's own update check, because Home Assistant announces and installs updates.
+
+Home Assistant only offers an update when `version` in `config.yaml` changes, and pulls the image tag with that name. The right value is in the `org.opencontainers.image.version` label of the `latest` image.
+
 ## Publishing a Release
 
 For maintainers: bump `__version__` in `backend/version.py` and push it to `main`. The `Release` workflow first runs the `Docker image` workflow — which runs the tests, starts the image once to check it, and publishes it to `ghcr.io` with the version tag (plus `latest` for full releases) — and then creates the `vX.Y.Z` tag and a GitHub release with generated notes. Versions with a suffix such as `1.0.0-beta1` are published as pre-releases.
 
-The `Docker image` workflow also runs daily and rebuilds the latest release's image when PyPI has a newer pytoyoda. If the tests fail with that pytoyoda, nothing is published and the previous image stays. Pull requests build and test the image without publishing.
+The `Docker image` workflow also runs daily and rebuilds the latest release's image when PyPI has a newer pytoyoda. If the tests fail with that pytoyoda, nothing is published and the previous image stays. A rebuild moves the `X.Y.Z` and `latest` tags and is also published as `X.Y.Z.N`, so use at most three numbers in `__version__`. Pull requests build and test the image without publishing.

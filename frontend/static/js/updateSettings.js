@@ -10,6 +10,7 @@
             this.enabledInput = document.getElementById('update-check-enabled');
             this.notifySelect = document.getElementById('update-notify-on');
             this.notifyGroup = document.getElementById('update-notify-group');
+            this.selfCheckEls = document.querySelectorAll('[data-self-check]');
             this.installedEl = document.getElementById('update-installed');
             this.pytoyodaEl = document.getElementById('update-pytoyoda');
             this.latestEl = document.getElementById('update-latest');
@@ -46,8 +47,11 @@
             const text = window.UpdateStatusText;
             if (!status || !text) return;
 
+            // Home Assistant looks for updates of the add-on, so everything about the own check is hidden.
+            const isAddon = text.isAddon(status);
+            this.selfCheckEls.forEach((el) => el.classList.toggle('hidden', isAddon));
             // Images are only published for releases, so there is nothing to choose.
-            this.notifyGroup?.classList.toggle('hidden', text.isImage(status));
+            this.notifyGroup?.classList.toggle('hidden', isAddon || text.isImage(status));
             this.installedEl.textContent = text.installed(status);
             this.pytoyodaEl.textContent = text.pytoyoda(status);
             this.latestEl.textContent = status.last_checked ? text.latest(status) : '-';
@@ -56,7 +60,7 @@
                 ? window.safeLocaleString(status.last_checked, undefined, { timeZone: window.appConfig?.timezone || 'UTC' })
                 : '-';
 
-            const hasLink = Boolean(status.update_available && status.update_url);
+            const hasLink = Boolean(!isAddon && status.update_available && status.update_url);
             this.linkEl.classList.toggle('hidden', !hasLink);
             if (hasLink) {
                 this.linkEl.href = status.update_url;
