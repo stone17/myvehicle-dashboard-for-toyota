@@ -1,0 +1,89 @@
+[← Back to the README](../README.md)
+
+# Home Assistant via MQTT
+
+Basic readings like odometer and fuel level don't tell you much about how the car is used. This dashboard records every trip and passes what it learns on to Home Assistant:
+
+*   **No YAML needed for the entities:** They appear through MQTT auto-discovery, grouped under one device per car. You choose which ones to publish.
+*   **Trip insights as sensors:** The last trip with addresses, consumption, EV share and score, plus distance, consumption and EV share over the last 30 days.
+*   **An event for every new trip:** Use it to trigger automations, for example a notification after a trip with high fuel consumption.
+*   **Your car on the map:** A location tracker that also works with Home Assistant zones.
+*   **Control from Home Assistant:** A button to fetch fresh data, and MQTT commands to change the polling schedule.
+*   **Long-term statistics:** Turn on *Home Assistant extras* in the MQTT settings for statistics, unit conversion and an online/offline status.
+
+## Requirements
+
+You need an MQTT broker and the MQTT integration in Home Assistant. Enter the broker under **Settings → MQTT Settings** and enable MQTT.
+
+## Entities
+
+The dashboard announces its entities through MQTT auto-discovery, so they appear in Home Assistant (and Domoticz) automatically. Pick them under **Settings → MQTT Settings → Sensors to Publish**. Besides the basic readings, these show what the car is actually doing, based on the dashboard's trip database:
+
+| Entity | Type | What it shows |
+|---|---|---|
+| Last Trip | sensor | Distance of the most recent trip; attributes: start/end time and address, duration, average and max speed, fuel consumption, EV distance and share, highway share, score, outside temperature |
+| Distance (30 days) | sensor | Distance driven in the last 30 days; attributes: trip count, active days, consumption, EV share, highway share, average speed, score, temperature |
+| Fuel Consumption (30 days) | sensor | Distance-weighted consumption over the last 30 days |
+| EV Share (30 days) | sensor | Share of the distance driven electrically in the last 30 days |
+| Location on Map | device_tracker | The car's last known position on the Home Assistant map and for zone automations (Home Assistant only) |
+| New Trip Event | event | Fires once for every newly recorded trip, with the same details as *Last Trip* (Home Assistant only) |
+| Poll Now Button | button | Fetches fresh data from Toyota immediately |
+| Climate Status | sensor | Current HVAC state (`stopped`, `starting`, `running`, `stopping`); attributes: `is_on`, `using_preset`, `duration_minutes`, `front_defroster`, `rear_defogger`, `steering_heater`, `seat_heaters` |
+| Cabin Temperature | sensor | Live measured cabin temperature while climate is active (°C or °F) |
+| Climate Target Temperature | sensor | Active target temperature, or saved preset target temperature when stopped (°C or °F) |
+| Last Notification | sensor | Text of the newest notification Toyota sent for the car, e.g. that a door is not locked; attributes: full `message`, `date`, `category`, `type` |
+
+Units follow the dashboard's unit system; the attributes also list the units used. New trips are only known after a poll, so the event fires when the trip is fetched, not the moment the car stops. Each event is retried on later polls until the broker confirms it, so it is not lost if the broker drops out; in rare cases the same trip can be announced twice (the `trip_id` attribute stays the same). After an outage, at most 10 trips are announced per poll, oldest first. Trips recorded while the event is switched off are not announced later.
+
+*Last Notification* keeps showing the newest message until another one arrives, so it does not tell you whether the problem still exists; use *Lock Status* for that. New notifications are picked up at the next poll. Messages over 255 characters are shortened in the state, the `message` attribute has the full text.
+
+## Home Assistant Extras
+
+**Home Assistant extras** (MQTT settings, off by default) add state and device classes to the sensors, which gives you long-term statistics and unit conversion in Home Assistant, and an online/offline status (`<base_prefix>/status`, using an MQTT last will) so the entities show as unavailable while the dashboard is down. Leave it off if you use Domoticz: Domoticz may give existing devices a different type when these fields appear. Without the extras, the existing entities are published exactly as before.
+
+## Example Automations
+
+React to the trip event:
+
+```yaml
+automation:
+  - alias: "Notify about thirsty trips"
+    triggers:
+      - trigger: state
+        entity_id: event.my_car_trip
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.to_state.attributes.fuel_consumption | float(0) > 7 }}"
+    actions:
+      - action: notify.mobile_app_phone
+        data:
+          message: >
+            {{ trigger.to_state.attributes.distance }} {{ trigger.to_state.attributes.distance_unit }} at
+            {{ trigger.to_state.attributes.fuel_consumption }} {{ trigger.to_state.attributes.consumption_unit }}
+            ({{ trigger.to_state.attributes.end_address }})
+```
+
+Forward Toyota's notifications. This triggers on the `date` attribute, so the same message sent twice is forwarded twice; the condition avoids a repeat after a Home Assistant restart:
+
+```yaml
+automation:
+  - alias: "Forward car notifications"
+    triggers:
+      - trigger: state
+        entity_id: sensor.my_car_last_notification
+        attribute: date
+    conditions:
+      - condition: template
+        value_template: >
+          {{ trigger.from_state is not none and trigger.to_state is not none
+             and trigger.from_state.state not in ['unknown', 'unavailable']
+             and trigger.to_state.state not in ['unknown', 'unavailable'] }}
+    actions:
+      - action: notify.mobile_app_phone
+        data:
+          message: "{{ trigger.to_state.attributes.message }}"
+```
+
+## Control from Home Assistant
+
+The *Poll Now* button fetches fresh data. To change the polling schedule or, if you opted in, lock the car or start the climate, publish to the command topic: see [Control via MQTT](mqtt-commands.md).

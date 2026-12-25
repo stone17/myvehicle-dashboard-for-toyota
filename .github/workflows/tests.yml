@@ -1,0 +1,35 @@
+name: Tests
+
+# Provides the "Tests" badge in README.md, which shows the latest result for main. There is no path
+# filter on purpose, so the badge always belongs to the newest commit.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # pytoyoda is not pinned, so this tests against the newest release, like a fresh install.
+      - name: Install dependencies
+        run: pip install --quiet -r requirements.txt pytest pytest-asyncio
+
+      - name: Run the tests
+        run: python -m pytest -q
