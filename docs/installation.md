@@ -35,7 +35,7 @@ docker compose pull
 docker compose up -d
 ```
 
-The image is published with every release. It is also rebuilt, usually within a day, when a new [pytoyoda](https://pypi.org/project/pytoyoda/) comes out, because Toyota changes its API often and pytoyoda follows quickly. The tag of the latest version (e.g. `:0.7.0`) gets the new pytoyoda as well. Each of these rebuilds also has its own tag with a fourth number (e.g. `:0.7.0.1`), in case you need to return to a specific one.
+The image is published with every release. It is also rebuilt, usually within a day, when a new [pytoyoda](https://pypi.org/project/pytoyoda/) comes out, because Toyota changes its API often and pytoyoda follows quickly. The tag of the latest version (e.g. `:0.7.1`) gets the new pytoyoda as well. Each of these rebuilds also has its own tag with a fourth number (e.g. `:0.7.1.1`), in case you need to return to a specific one.
 
 **Switching from a self-built container:** replace `build: .` in your compose file with the `image:` line above and run the two update commands. Your `data` folder stays as it is.
 

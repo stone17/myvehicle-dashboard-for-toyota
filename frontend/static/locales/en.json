@@ -130,6 +130,7 @@
             "confirm_refresh": "Wake the vehicle to refresh its status? This uses a little 12V battery.",
             "command_sent": "Command sent.",
             "remote_locked_unsecure": "Remote controls are refused while the dashboard runs without a login wall (ALLOW_UNSECURE=true).",
+            "remote_locked_unsecure_addon": "Remote controls are refused while “Require login” is off in Home Assistant.",
             "remote_locked_link": "How to enable"
         },
         "climate": {
@@ -301,7 +302,9 @@
         "save_remote_control": "Save Remote Control Settings",
         "security_title": "Dashboard Access & Security",
         "security_unsecure_title": "Login wall disabled (ALLOW_UNSECURE=true)",
+        "security_unsecure_title_addon": "Login disabled in Home Assistant",
         "security_unsecure_desc": "Anyone who can reach this dashboard can use it without signing in. User accounts are inactive and remote vehicle control is refused for safety. Set ALLOW_UNSECURE=false in compose.yaml and restart the container to enable sign-in, user accounts and remote control.",
+        "security_unsecure_desc_addon": "Anyone who can reach this dashboard can use it without signing in. User accounts are inactive and remote vehicle control is refused for safety. To change this, turn on “Require login” on the app's Configuration tab in Home Assistant and restart the app.",
         "security_signed_in_as": "Signed in as",
         "security_viewer_note": "This account is view-only. Changing the system configuration requires a Full Access account.",
         "security_change_password": "Change My Password",
@@ -333,7 +336,8 @@
         "security_add_failed": "Adding the account failed",
         "security_user_added": "Account added.",
         "remote_control_locked_title": "Remote control is refused",
-        "remote_control_locked_unsecure": "Remote vehicle control is refused because the dashboard is running without a login wall (ALLOW_UNSECURE=true). Set ALLOW_UNSECURE=false in your compose file, restart the container, and sign in with a Full Access account to enable remote commands."
+        "remote_control_locked_unsecure": "Remote vehicle control is refused because the dashboard is running without a login wall (ALLOW_UNSECURE=true). Set ALLOW_UNSECURE=false in your compose file, restart the container, and sign in with a Full Access account to enable remote commands.",
+        "remote_control_locked_unsecure_addon": "Remote vehicle control is refused because the dashboard is running without a login. Turn on “Require login” on the app's Configuration tab in Home Assistant, restart the app, and sign in with a Full Access account to enable remote commands."
     },
     "trips": {
         "title": "Trip History",

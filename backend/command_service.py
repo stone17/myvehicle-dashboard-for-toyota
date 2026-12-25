@@ -349,9 +349,9 @@ class ToyotaCommandService:
     @classmethod
     def check_permissions(cls, command: BaseRemoteCommand) -> None:
         if auth_manager.allow_unsecure:
+            text = auth_manager.login_off_text
             raise RemoteControlDisabledError(
-                "Remote vehicle control is refused while ALLOW_UNSECURE=true (login wall disabled). "
-                "Set ALLOW_UNSECURE=false in your compose file."
+                f"Remote vehicle control is refused while {text['reason']} (login wall disabled). {text['hint']}."
             )
         settings = cls.remote_settings()
         if settings.get("enabled") is not True:

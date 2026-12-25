@@ -130,6 +130,7 @@
             "confirm_refresh": "¿Despertar el vehículo para actualizar su estado? Esto consume un poco de la batería de 12 V.",
             "command_sent": "Orden enviada.",
             "remote_locked_unsecure": "El control remoto está bloqueado mientras el panel funcione sin inicio de sesión (ALLOW_UNSECURE=true).",
+            "remote_locked_unsecure_addon": "El control remoto está bloqueado mientras «Exigir inicio de sesión» esté desactivado en Home Assistant.",
             "remote_locked_link": "Cómo activarlo"
         },
         "climate": {
@@ -301,7 +302,9 @@
         "save_remote_control": "Guardar ajustes de control remoto",
         "security_title": "Acceso y seguridad del panel",
         "security_unsecure_title": "Inicio de sesión desactivado (ALLOW_UNSECURE=true)",
+        "security_unsecure_title_addon": "Inicio de sesión desactivado en Home Assistant",
         "security_unsecure_desc": "Cualquiera que acceda a este panel puede usarlo sin iniciar sesión. Las cuentas de usuario están inactivas y el control remoto del vehículo se bloquea por seguridad. Establezca ALLOW_UNSECURE=false en compose.yaml y reinicie el contenedor para activar el inicio de sesión, las cuentas y el control remoto.",
+        "security_unsecure_desc_addon": "Cualquiera que acceda a este panel puede usarlo sin iniciar sesión. Las cuentas de usuario están inactivas y el control remoto del vehículo se bloquea por seguridad. Para cambiarlo, active «Exigir inicio de sesión» en la pestaña Configuración de la aplicación en Home Assistant y reinicie la aplicación.",
         "security_signed_in_as": "Sesión iniciada como",
         "security_viewer_note": "Esta cuenta es de solo lectura. Para cambiar la configuración se necesita una cuenta con acceso completo.",
         "security_change_password": "Cambiar mi contraseña",
@@ -333,7 +336,8 @@
         "security_add_failed": "Error al añadir la cuenta",
         "security_user_added": "Cuenta añadida.",
         "remote_control_locked_title": "Control remoto bloqueado",
-        "remote_control_locked_unsecure": "El control remoto del vehículo está bloqueado porque el panel funciona sin inicio de sesión (ALLOW_UNSECURE=true). Establezca ALLOW_UNSECURE=false en su archivo compose, reinicie el contenedor e inicie sesión con una cuenta de acceso completo para activar los comandos remotos."
+        "remote_control_locked_unsecure": "El control remoto del vehículo está bloqueado porque el panel funciona sin inicio de sesión (ALLOW_UNSECURE=true). Establezca ALLOW_UNSECURE=false en su archivo compose, reinicie el contenedor e inicie sesión con una cuenta de acceso completo para activar los comandos remotos.",
+        "remote_control_locked_unsecure_addon": "El control remoto del vehículo está bloqueado porque el panel funciona sin inicio de sesión. Active «Exigir inicio de sesión» en la pestaña Configuración de la aplicación en Home Assistant, reinicie la aplicación e inicie sesión con una cuenta de acceso completo para activar los comandos remotos."
     },
     "trips": {
         "title": "Historial de Viajes",

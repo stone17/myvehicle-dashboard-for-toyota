@@ -33,8 +33,13 @@
         <section class="settings-section" id="auth-settings-section">
             <h2 data-i18n="settings.security_title">Dashboard Access &amp; Security</h2>
             <div id="auth-unsecure-callout" class="security-lockout-banner hidden" role="status">
+                {% if is_addon %}
+                <strong data-i18n="settings.security_unsecure_title_addon">Login disabled in Home Assistant</strong>
+                <p data-i18n="settings.security_unsecure_desc_addon">Anyone who can reach this dashboard can use it without signing in. User accounts are inactive and remote vehicle control is refused for safety. To change this, turn on “Require login” on the app's Configuration tab in Home Assistant and restart the app.</p>
+                {% else %}
                 <strong data-i18n="settings.security_unsecure_title">Login wall disabled (ALLOW_UNSECURE=true)</strong>
                 <p data-i18n="settings.security_unsecure_desc">Anyone who can reach this dashboard can use it without signing in. User accounts are inactive and remote vehicle control is refused for safety. Set ALLOW_UNSECURE=false in compose.yaml and restart the container to enable sign-in, user accounts and remote control.</p>
+                {% endif %}
             </div>
             <div id="auth-account-panel" class="hidden">
                 <p class="auth-identity">
@@ -211,7 +216,11 @@
             <form id="remote-control-settings-form">
                 <div id="remote-control-unsecure-banner" class="security-lockout-banner hidden" role="alert">
                     <strong data-i18n="settings.remote_control_locked_title">Remote control is refused</strong>
+                    {% if is_addon %}
+                    <p data-i18n="settings.remote_control_locked_unsecure_addon">Remote vehicle control is refused because the dashboard is running without a login. Turn on “Require login” on the app's Configuration tab in Home Assistant, restart the app, and sign in with a Full Access account to enable remote commands.</p>
+                    {% else %}
                     <p data-i18n="settings.remote_control_locked_unsecure">Remote vehicle control is refused because the dashboard is running without a login wall (ALLOW_UNSECURE=true). Set ALLOW_UNSECURE=false in your compose file, restart the container, and sign in with a Full Access account to enable remote commands.</p>
+                    {% endif %}
                 </div>
                 <div class="form-group">
                     <label id="remote-control-enabled-label"><input type="checkbox" id="remote-control-enabled" name="enabled"> <span data-i18n="settings.remote_control_enabled">Enable Remote Vehicle Control (Write-Back)</span></label>

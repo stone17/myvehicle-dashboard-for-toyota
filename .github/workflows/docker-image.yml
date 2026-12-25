@@ -238,12 +238,21 @@ jobs:
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/addon-data"
-          # The environment comes from the add-on's config.yaml. The login wall stays on.
+          # Home Assistant sets the environment from the add-on's config.yaml and writes options.json.
+          options="$RUNNER_TEMP/addon-data/options.json"
+          echo '{"require_login": true, "reset_accounts": false}' > "$options"
           docker run -d --name addon -p 8001:8000 -e APP_DATA_DIR=/data -e APP_INSTALL_CHANNEL=addon \
             -v "$RUNNER_TEMP/addon-data:/data" dashboard:smoke
           trap 'docker logs addon; docker rm -f addon' EXIT
           curl -fsS --retry 30 --retry-delay 2 --retry-all-errors -o /dev/null http://localhost:8001/login
-          docker exec addon python -c 'from backend.build_info import BuildInfoProvider; assert BuildInfoProvider().get()["channel"] == "addon"'
+          status=$(curl -sS -o /dev/null -w '%{http_code}' http://localhost:8001/api/version)
+          if [ "$status" != "401" ]; then
+            echo "::error::The API must ask for a login, but answered $status."
+            exit 1
+          fi
+          echo '{"require_login": false, "reset_accounts": false}' > "$options"
+          docker restart addon
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8001/api/version | jq -e '.current.channel == "addon"'
           test -e "$RUNNER_TEMP/addon-data/mytoyota.db"
           if [ -n "$(docker exec addon ls -A /app/data 2>/dev/null)" ]; then
             echo "::error::The add-on must store everything in /data, but /app/data is not empty."

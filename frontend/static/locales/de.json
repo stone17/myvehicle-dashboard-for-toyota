@@ -130,6 +130,7 @@
             "confirm_refresh": "Fahrzeug aufwecken, um den Status zu aktualisieren? Dies belastet die 12-V-Batterie leicht.",
             "command_sent": "Befehl gesendet.",
             "remote_locked_unsecure": "Fernsteuerung ist gesperrt, solange das Dashboard ohne Anmeldung läuft (ALLOW_UNSECURE=true).",
+            "remote_locked_unsecure_addon": "Fernsteuerung ist gesperrt, solange „Anmeldung verlangen“ in Home Assistant ausgeschaltet ist.",
             "remote_locked_link": "So aktivieren"
         },
         "climate": {
@@ -301,7 +302,9 @@
         "save_remote_control": "Fernsteuerungseinstellungen speichern",
         "security_title": "Dashboard-Zugriff & Sicherheit",
         "security_unsecure_title": "Anmeldung deaktiviert (ALLOW_UNSECURE=true)",
+        "security_unsecure_title_addon": "Anmeldung in Home Assistant deaktiviert",
         "security_unsecure_desc": "Jeder, der dieses Dashboard erreicht, kann es ohne Anmeldung nutzen. Benutzerkonten sind inaktiv und die Fernsteuerung des Fahrzeugs ist aus Sicherheitsgründen gesperrt. Setzen Sie ALLOW_UNSECURE=false in compose.yaml und starten Sie den Container neu, um Anmeldung, Benutzerkonten und Fernsteuerung zu aktivieren.",
+        "security_unsecure_desc_addon": "Jeder, der dieses Dashboard erreicht, kann es ohne Anmeldung nutzen. Benutzerkonten sind inaktiv und die Fernsteuerung des Fahrzeugs ist aus Sicherheitsgründen gesperrt. Um das zu ändern, schalten Sie in Home Assistant im Tab „Konfiguration“ der App „Anmeldung verlangen“ ein und starten Sie die App neu.",
         "security_signed_in_as": "Angemeldet als",
         "security_viewer_note": "Dieses Konto hat nur Lesezugriff. Für Änderungen an der Konfiguration ist ein Konto mit Vollzugriff nötig.",
         "security_change_password": "Mein Passwort ändern",
@@ -333,7 +336,8 @@
         "security_add_failed": "Hinzufügen des Kontos fehlgeschlagen",
         "security_user_added": "Konto hinzugefügt.",
         "remote_control_locked_title": "Fernsteuerung ist gesperrt",
-        "remote_control_locked_unsecure": "Die Fernsteuerung des Fahrzeugs ist gesperrt, weil das Dashboard ohne Anmeldung läuft (ALLOW_UNSECURE=true). Setzen Sie ALLOW_UNSECURE=false in Ihrer Compose-Datei, starten Sie den Container neu und melden Sie sich mit einem Konto mit Vollzugriff an, um Fernbefehle zu aktivieren."
+        "remote_control_locked_unsecure": "Die Fernsteuerung des Fahrzeugs ist gesperrt, weil das Dashboard ohne Anmeldung läuft (ALLOW_UNSECURE=true). Setzen Sie ALLOW_UNSECURE=false in Ihrer Compose-Datei, starten Sie den Container neu und melden Sie sich mit einem Konto mit Vollzugriff an, um Fernbefehle zu aktivieren.",
+        "remote_control_locked_unsecure_addon": "Die Fernsteuerung des Fahrzeugs ist gesperrt, weil das Dashboard ohne Anmeldung läuft. Schalten Sie in Home Assistant im Tab „Konfiguration“ der App „Anmeldung verlangen“ ein, starten Sie die App neu und melden Sie sich mit einem Konto mit Vollzugriff an, um Fernbefehle zu aktivieren."
     },
     "trips": {
         "title": "Fahrten",

@@ -72,9 +72,10 @@ class MqttHandler:
         """Validates and schedules a vehicle actuation command; refused unless explicitly allowed for MQTT."""
         command_name = payload.get("command")
         if auth_manager.allow_unsecure:
+            text = auth_manager.login_off_text
             _LOGGER.warning(
-                f"Refused MQTT remote command '{command_name}': ALLOW_UNSECURE=true (login wall disabled) blocks "
-                "remote vehicle commands. Set ALLOW_UNSECURE=false in your compose file to allow them."
+                f"Refused MQTT remote command '{command_name}': {text['reason']} (login wall disabled) blocks "
+                f"remote vehicle commands. {text['hint']} to allow them."
             )
             return
         if not self._mqtt_commands_allowed():
