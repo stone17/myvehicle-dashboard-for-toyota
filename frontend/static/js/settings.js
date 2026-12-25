@@ -67,6 +67,7 @@ class SettingsPage {
         this.updateSettings = new window.UpdateSettingsPanel();
         this.serviceSettings = new window.ServiceSettingsPanel();
         this.authSettings = new window.AuthSettingsPanel();
+        this.databaseSettings = new window.DatabaseSettingsPanel();
     }
 
     async init() {
@@ -78,6 +79,7 @@ class SettingsPage {
         this.updateSettings.bind();
         this.serviceSettings.bind();
         this.authSettings.bind();
+        this.databaseSettings.bind();
         if (!window.isViewOnly()) {
             try {
                 this.geocoderTester.init();

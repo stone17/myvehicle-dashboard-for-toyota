@@ -127,3 +127,16 @@ For a manual installation, run `pip install --upgrade pytoyoda` and restart the 
 5.  Optionally, set your timezone, unit system and language, and review the **Location & GPS Settings** and **Weather & Outdoor Temperature** sections.
 6.  Go to the **Trip History** page and click *Fetch All* under *Backfill Trip History* to retrieve your full trip history.
 7.  Once the trips are imported, click *Fetch Missing Temperatures* in the **Weather & Outdoor Temperature** settings to add outdoor temperatures to existing trips. New trips get them automatically.
+
+## Backup & Moving to Another Installation
+
+Trips can only be fetched again as long as Toyota still has them, and the daily readings (odometer, fuel level, range) exist only in the dashboard's database. So keep a copy of it.
+
+**Export and import the database:** Go to **Settings → Database**. *Export Database* downloads all trips, readings and service records as one SQLite file, also while the dashboard is in use. *Import Database* replaces the stored data with such a file. This is also the way to move between Docker and the Home Assistant app. Files from older versions work too.
+
+*   The file contains no settings, passwords or accounts, so set these up again in a new installation.
+*   It shows where and when you drove. Keep it in a safe place.
+*   The database from before the last import is kept as `before_import.db` in the `data` folder.
+*   With the login wall active, only Full Access accounts can export and import.
+
+**Back up everything:** Stop the container and copy the whole `data` folder. It includes your settings and your Toyota login together with the key to decrypt it. Don't copy the folder while the dashboard is running, because the copy of the database can be damaged. In Home Assistant, include the app in your Home Assistant backups instead.
