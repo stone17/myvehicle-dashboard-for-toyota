@@ -6,8 +6,9 @@ name: Docker image
 #
 # Tags: X.Y.Z and latest move to every rebuild. Each rebuild also gets its own tag X.Y.Z.N (N = 1, 2,
 # ...), because a Home Assistant add-on only offers an update when its version number changes. The
-# exact version is in the org.opencontainers.image.version label, so reading it from the latest image
-# is enough to know what to put in the add-on's config.yaml.
+# exact version is recorded in the org.opencontainers.image.version and io.hass.version labels (plus
+# the multi-arch index annotation), so reading it from the latest image is enough to know what to put
+# in the add-on's config.yaml.
 on:
   workflow_call:
     inputs:
@@ -303,7 +304,7 @@ jobs:
             if err=$(docker manifest inspect "$IMAGE:$1" 2>&1 >/dev/null); then
               return 0
             fi
-            if printf '%s' "$err" | grep -Eiq 'manifest unknown|not found|name unknown|denied'; then
+            if printf '%s' "$err" | grep -Eiq 'manifest unknown|not found|name unknown'; then
               return 1
             fi
             echo "::error::Could not check $IMAGE:$1: $err"
@@ -348,3 +349,7 @@ jobs:
             org.opencontainers.image.revision=${{ needs.test.outputs.sha }}
             org.opencontainers.image.description=Self-hosted dashboard for Toyota vehicles with Home Assistant integration via MQTT
             org.opencontainers.image.licenses=MIT
+            io.hass.type=addon
+            io.hass.version=${{ steps.version.outputs.exact }}
+          annotations: |
+            index:org.opencontainers.image.version=${{ steps.version.outputs.exact }}

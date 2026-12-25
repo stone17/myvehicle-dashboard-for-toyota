@@ -72,8 +72,27 @@ def test_every_rebuild_gets_its_own_version(choose_version, published, exact):
     assert outputs == {"exact": exact, "tags": ",".join(tags)}
 
 
-def test_registry_problems_stop_the_publish(choose_version):
+@pytest.mark.parametrize(
+    "registry_error",
+    [
+        "received unexpected HTTP status: 503",
+        "errors:\ndenied: requested access to the resource is denied",
+    ],
+)
+def test_registry_problems_stop_the_publish(choose_version, registry_error):
     """Guessing would overwrite a published version, and add-on users would never see the update."""
-    result, outputs = choose_version(registry_error="received unexpected HTTP status: 503")
+    result, outputs = choose_version(published="0.7.0", registry_error=registry_error)
     assert result.returncode == 1
-    assert "503" in result.stdout and outputs == {}
+    assert outputs == {}
+
+
+def test_publish_sets_oci_and_home_assistant_version_metadata():
+    """Both Home Assistant Supervisor (io.hass.*) and multi-arch index readers need the exact version."""
+    steps = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["publish"]["steps"]
+    build_step = next(step for step in steps if step.get("uses", "").startswith("docker/build-push-action@"))
+    labels = build_step["with"]["labels"]
+    annotations = build_step["with"]["annotations"]
+    assert "org.opencontainers.image.version=${{ steps.version.outputs.exact }}" in labels
+    assert "io.hass.type=addon" in labels
+    assert "io.hass.version=${{ steps.version.outputs.exact }}" in labels
+    assert "index:org.opencontainers.image.version=${{ steps.version.outputs.exact }}" in annotations

@@ -48,7 +48,7 @@ The published image can run as a Home Assistant add-on. The add-on's `config.yam
 *   `APP_DATA_DIR: /data`: the folder Home Assistant keeps for the add-on and includes in its backups.
 *   `APP_INSTALL_CHANNEL: addon`: turns off the dashboard's own update check, because Home Assistant announces and installs updates.
 
-Home Assistant only offers an update when `version` in `config.yaml` changes, and pulls the image tag with that name. The right value is in the `org.opencontainers.image.version` label of the `latest` image.
+Home Assistant only offers an update when `version` in `config.yaml` changes, and pulls the image tag with that name. The right value is in the `org.opencontainers.image.version` annotation and label (and `io.hass.version` label) of the `latest` image.
 
 ## Publishing a Release
 

@@ -80,7 +80,16 @@ def test_release_workflow_can_read_version():
     )
 
 
-@pytest.mark.parametrize("value, accepted", [("0.4.0", True), ("1.0.0-beta1", True), ("v0.4.0", False), ("0.4.0+b1", False)])
+@pytest.mark.parametrize(
+    "value, accepted",
+    [
+        ("0.4.0", True),
+        ("1.0.0-beta1", True),
+        ("0.7.0.1", False),
+        ("v0.4.0", False),
+        ("0.4.0+b1", False),
+    ],
+)
 def test_release_workflow_version_rule(value, accepted):
     assert bool(_workflow_version_pattern().match(value)) is accepted
 
