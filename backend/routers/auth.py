@@ -14,11 +14,6 @@ _LOGGER = logging.getLogger(__name__)
 
 router = APIRouter(tags=["auth"])
 
-UNSECURE_ACCOUNTS_DETAIL = (
-    "User accounts are inactive because ALLOW_UNSECURE=true (no login wall). "
-    "Set ALLOW_UNSECURE=false in your compose file to enable them."
-)
-
 
 class CredentialsRequest(BaseModel):
     username: str
@@ -52,7 +47,11 @@ def _current_user(request: Request) -> Optional[dict]:
 
 def _require_secure_mode() -> None:
     if auth_manager.allow_unsecure:
-        raise HTTPException(status_code=403, detail=UNSECURE_ACCOUNTS_DETAIL)
+        text = auth_manager.login_off_text
+        raise HTTPException(
+            status_code=403,
+            detail=f"User accounts are inactive because {text['reason']} (no login wall). {text['hint']} to enable them.",
+        )
 
 
 def _require_user(request: Request) -> dict:
@@ -119,8 +118,7 @@ def setup_first_admin(body: CredentialsRequest, request: Request, response: Resp
 @router.post("/api/auth/login")
 def login(body: CredentialsRequest, request: Request, response: Response):
     """Verifies credentials (rate limited per client) and issues the session cookie."""
-    if auth_manager.allow_unsecure:
-        raise HTTPException(status_code=403, detail=UNSECURE_ACCOUNTS_DETAIL)
+    _require_secure_mode()
     if not auth_manager.configured:
         raise HTTPException(status_code=400, detail="No account exists yet. Create the first admin account.")
     client_id = auth_manager.client_id(request)

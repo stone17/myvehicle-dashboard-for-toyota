@@ -39,6 +39,16 @@ def installed_package_version(package: str) -> Optional[str]:
         return None
 
 
+def install_channel(environ: Optional[Mapping[str, str]] = None) -> str:
+    """How this build was installed (APP_INSTALL_CHANNEL), which decides how it is updated and configured."""
+    channel = ((os.environ if environ is None else environ).get("APP_INSTALL_CHANNEL") or "").strip().lower()
+    if channel in CHANNELS:
+        return channel
+    if channel:
+        _LOGGER.warning(f"Ignoring unknown APP_INSTALL_CHANNEL '{channel}'.")
+    return CHANNEL_SOURCE
+
+
 class GitMetadataReader:
     """Reads HEAD's commit and branch straight from a repository's .git files."""
 
@@ -122,15 +132,6 @@ class BuildInfoProvider:
         self.package_version = package_version
         self._cached: Optional[dict] = None
 
-    def _channel(self) -> str:
-        """How this build was installed, which decides how it is updated."""
-        channel = (self.environ.get("APP_INSTALL_CHANNEL", "") or "").strip().lower()
-        if channel in CHANNELS:
-            return channel
-        if channel:
-            _LOGGER.warning(f"Ignoring unknown APP_INSTALL_CHANNEL '{channel}'.")
-        return CHANNEL_SOURCE
-
     def _resolve(self) -> dict:
         env_sha = GitMetadataReader._valid_sha(self.environ.get("APP_GIT_SHA", "") or "")
         env_branch = (self.environ.get("APP_GIT_BRANCH", "") or "").strip() or None
@@ -149,7 +150,7 @@ class BuildInfoProvider:
             "short_commit": commit[:SHORT_SHA_LENGTH] if commit else None,
             "branch": branch,
             "source": source,
-            "channel": self._channel(),
+            "channel": install_channel(self.environ),
             # Read once: an upgrade only takes effect after a restart, so this is the version in use.
             "pytoyoda_version": self.package_version(PYTOYODA_PACKAGE),
         }

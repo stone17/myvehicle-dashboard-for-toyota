@@ -48,6 +48,11 @@ The published image can run as a Home Assistant add-on. The add-on's `config.yam
 *   `APP_DATA_DIR: /data`: the folder Home Assistant keeps for the add-on and includes in its backups.
 *   `APP_INSTALL_CHANNEL: addon`: turns off the dashboard's own update check, because Home Assistant announces and installs updates.
 
+With `APP_INSTALL_CHANNEL: addon`, the dashboard also reads two switches from `/data/options.json`, which Home Assistant writes from the add-on's Configuration tab before every start:
+
+*   `require_login` (default `true`): `false` disables the login wall, like `ALLOW_UNSECURE=true`.
+*   `reset_accounts` (default `false`): deletes all dashboard accounts at the next start, once each time it is turned on.
+
 Home Assistant only offers an update when `version` in `config.yaml` changes, and pulls the image tag with that name. The right value is in the `org.opencontainers.image.version` annotation and label (and `io.hass.version` label) of the `latest` image.
 
 ## Publishing a Release

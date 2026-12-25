@@ -7,6 +7,8 @@ The login wall is controlled by the `ALLOW_UNSECURE` environment variable (`ALLO
 *   `ALLOW_UNSECURE=true` (the default in `compose.yaml` / `docker-compose.yml`): no login prompt, so only use it on a trusted network. **Remote vehicle control (write-back) is refused** in this mode: the Settings page explains why, the API answers `403`, and MQTT vehicle commands are ignored.
 *   `ALLOW_UNSECURE=false` (also the default when the variable is unset): the login wall is active. There is **no hardcoded default username or password**—on your first visit, `/login` opens a one-time **Create Admin Account** screen where you choose your initial **Full Access** (`admin`) username and password (at least 8 characters). Once that account exists, the setup screen closes permanently.
 
+In the [Home Assistant app](development.md#running-in-home-assistant-as-an-add-on) (add-on) there is no compose file. Use the **Require login** switch on the app's **Configuration** tab instead and restart the app. It is on by default; off works like `ALLOW_UNSECURE=true`.
+
 ## Account Roles
 
 Roles are managed under **Settings → Dashboard Access & Security**:
@@ -26,3 +28,4 @@ Accounts are stored in `data/dashboard_users.json` with salted PBKDF2-HMAC-SHA25
 1.  **While signed in (any user):** Go to **Settings → Dashboard Access & Security → Change My Password** (also signs out any other open sessions for your account).
 2.  **Reset by another admin:** A Full Access user can go to **Settings → Dashboard Access & Security → User Accounts**, click **Reset Password** next to the account, enter a new password, and click **Save**.
 3.  **Locked out of the only admin account (host recovery):** Delete `./data/dashboard_users.json` from the mounted `data` folder on the host and reload `/login` (no container restart required). `/login` will re-open the **Create Admin Account** setup screen while keeping your trip database, `user_config.yaml`, and encrypted Toyota `credentials.json` untouched.
+4.  **Locked out in the Home Assistant app:** Turn on **Reset accounts** on the app's **Configuration** tab and restart the app. This deletes all dashboard accounts but keeps your trips and settings. Open the dashboard and create a new admin account right away, then turn the switch off again. It only acts once each time you turn it on.

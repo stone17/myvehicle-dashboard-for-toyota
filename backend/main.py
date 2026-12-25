@@ -31,6 +31,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from . import database, mqtt
+from .addon_options import AccountReset, addon_options
 from .auth import auth_manager
 from .auth_middleware import AuthMiddleware
 from .config import config_manager
@@ -51,10 +52,12 @@ async def lifespan(app_instance: FastAPI):
     _LOGGER.info("Initializing database...")
     database.init_db()
     _LOGGER.info("Application startup...")
+    AccountReset(addon_options, auth_manager.users).run()
     if auth_manager.allow_unsecure:
+        text = auth_manager.login_off_text
         _LOGGER.warning(
-            "ALLOW_UNSECURE=true: the dashboard login wall is disabled and remote vehicle control is refused. "
-            "Set ALLOW_UNSECURE=false to enable user accounts and remote control."
+            f"{text['reason']}: the dashboard login wall is disabled and remote vehicle control is refused. "
+            f"{text['hint']} to enable user accounts and remote control."
         )
     elif not auth_manager.configured:
         _LOGGER.warning("Login wall active but no dashboard account exists yet: open /login to create the admin.")

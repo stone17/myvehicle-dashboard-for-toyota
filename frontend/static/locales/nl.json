@@ -130,6 +130,7 @@
             "confirm_refresh": "Het voertuig wekken om de status te vernieuwen? Dit kost een beetje van de 12V-accu.",
             "command_sent": "Opdracht verzonden.",
             "remote_locked_unsecure": "Bediening op afstand is geweigerd zolang het dashboard zonder aanmelding draait (ALLOW_UNSECURE=true).",
+            "remote_locked_unsecure_addon": "Bediening op afstand is geweigerd zolang ‘Aanmelden verplicht’ in Home Assistant uit staat.",
             "remote_locked_link": "Zo schakel je het in"
         },
         "climate": {
@@ -301,7 +302,9 @@
         "save_remote_control": "Instellingen voor bediening op afstand opslaan",
         "security_title": "Dashboardtoegang & beveiliging",
         "security_unsecure_title": "Aanmelden uitgeschakeld (ALLOW_UNSECURE=true)",
+        "security_unsecure_title_addon": "Aanmelden uitgeschakeld in Home Assistant",
         "security_unsecure_desc": "Iedereen die dit dashboard kan bereiken, kan het zonder aanmelden gebruiken. Gebruikersaccounts zijn inactief en bediening van het voertuig op afstand is om veiligheidsredenen geweigerd. Stel ALLOW_UNSECURE=false in compose.yaml in en herstart de container om aanmelden, accounts en bediening op afstand in te schakelen.",
+        "security_unsecure_desc_addon": "Iedereen die dit dashboard kan bereiken, kan het zonder aanmelden gebruiken. Gebruikersaccounts zijn inactief en bediening van het voertuig op afstand is om veiligheidsredenen geweigerd. Zet om dit te wijzigen ‘Aanmelden verplicht’ aan op het tabblad Configuratie van de app in Home Assistant en herstart de app.",
         "security_signed_in_as": "Aangemeld als",
         "security_viewer_note": "Dit account kan alleen lezen. Voor het wijzigen van de configuratie is een account met volledige toegang nodig.",
         "security_change_password": "Mijn wachtwoord wijzigen",
@@ -333,7 +336,8 @@
         "security_add_failed": "Account toevoegen mislukt",
         "security_user_added": "Account toegevoegd.",
         "remote_control_locked_title": "Bediening op afstand geweigerd",
-        "remote_control_locked_unsecure": "Bediening van het voertuig op afstand is geweigerd omdat het dashboard zonder aanmelding draait (ALLOW_UNSECURE=true). Stel ALLOW_UNSECURE=false in je compose-bestand in, herstart de container en meld je aan met een account met volledige toegang om opdrachten op afstand in te schakelen."
+        "remote_control_locked_unsecure": "Bediening van het voertuig op afstand is geweigerd omdat het dashboard zonder aanmelding draait (ALLOW_UNSECURE=true). Stel ALLOW_UNSECURE=false in je compose-bestand in, herstart de container en meld je aan met een account met volledige toegang om opdrachten op afstand in te schakelen.",
+        "remote_control_locked_unsecure_addon": "Bediening van het voertuig op afstand is geweigerd omdat het dashboard zonder aanmelding draait. Zet ‘Aanmelden verplicht’ aan op het tabblad Configuratie van de app in Home Assistant, herstart de app en meld je aan met een account met volledige toegang om opdrachten op afstand in te schakelen."
     },
     "trips": {
         "title": "Ritten historie",

@@ -1,6 +1,7 @@
 """Optional dashboard login wall: multi-user accounts, password hashing, signed sessions and rate limiting.
 
-The login wall is active unless ``ALLOW_UNSECURE`` (alias ``ALLOW_INSECURE``) is truthy. Accounts live in
+The login wall is active unless ``ALLOW_UNSECURE`` (alias ``ALLOW_INSECURE``) is truthy, or "Require login"
+is switched off in the Home Assistant app (see ``addon_options``). Accounts live in
 ``data/dashboard_users.json`` with PBKDF2-SHA256 password hashes; ``admin`` accounts have full access and
 ``viewer`` accounts are view-only. Sessions are stateless HMAC-signed cookies that become invalid as soon as
 the account's ``session_generation`` changes (password or role change) or the account is deleted.
@@ -22,6 +23,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from . import config, security
+from .addon_options import addon_options
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -38,6 +40,15 @@ AUTH_ENV = {
     "admin_user": "DASHBOARD_ADMIN_USER",
     "admin_password": "DASHBOARD_ADMIN_PASSWORD",
     "session_ttl_hours": "SESSION_TTL_HOURS",
+}
+# Why the login wall is off and how to turn it on, for messages; the Home Assistant app has no compose file.
+LOGIN_OFF_TEXT = {
+    "reason": "ALLOW_UNSECURE=true",
+    "hint": "Set ALLOW_UNSECURE=false in your compose file",
+}
+LOGIN_OFF_TEXT_ADDON = {
+    "reason": "'Require login' is off in Home Assistant",
+    "hint": "Turn on 'Require login' on the app's Configuration tab in Home Assistant and restart the app",
 }
 SESSION_TTL_HOURS = {"default": 168, "min": 1, "max": 8760}
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9._@-]{1,64}$")
@@ -273,6 +284,11 @@ class UserRepository:
             self._write(users)
         _LOGGER.info(f"Dashboard account '{user['username']}' deleted.")
 
+    def delete_all(self) -> None:
+        """Removes every account, also from an unreadable file; the next visitor creates a new admin."""
+        with self._lock:
+            self.users_file.unlink(missing_ok=True)
+
     def bootstrap_from_env(self) -> bool:
         """Seeds the initial admin from DASHBOARD_ADMIN_USER/PASSWORD when no account exists yet."""
         username = (os.environ.get(AUTH_ENV["admin_user"]) or "").strip()
@@ -408,10 +424,15 @@ class AuthManager:
 
     @property
     def allow_unsecure(self) -> bool:
-        """True when ALLOW_UNSECURE/ALLOW_INSECURE disables the login wall (remote control is then refused)."""
-        return any(
+        """True when the login wall is disabled (remote control is then refused)."""
+        return not addon_options.require_login or any(
             (os.environ.get(name) or "").strip().lower() in TRUTHY_ENV_VALUES for name in AUTH_ENV["allow_unsecure"]
         )
+
+    @property
+    def login_off_text(self) -> dict:
+        """The 'reason' the login wall is off and the 'hint' how to turn it on, for user-facing messages."""
+        return LOGIN_OFF_TEXT_ADDON if addon_options.active else LOGIN_OFF_TEXT
 
     @property
     def configured(self) -> bool:

@@ -130,6 +130,7 @@
             "confirm_refresh": "Réveiller le véhicule pour actualiser son état ? Cela consomme un peu la batterie 12 V.",
             "command_sent": "Commande envoyée.",
             "remote_locked_unsecure": "Les commandes à distance sont refusées tant que le tableau de bord fonctionne sans connexion (ALLOW_UNSECURE=true).",
+            "remote_locked_unsecure_addon": "Les commandes à distance sont refusées tant que « Exiger une connexion » est désactivé dans Home Assistant.",
             "remote_locked_link": "Comment l'activer"
         },
         "climate": {
@@ -301,7 +302,9 @@
         "save_remote_control": "Enregistrer les paramètres de commande à distance",
         "security_title": "Accès et sécurité du tableau de bord",
         "security_unsecure_title": "Connexion désactivée (ALLOW_UNSECURE=true)",
+        "security_unsecure_title_addon": "Connexion désactivée dans Home Assistant",
         "security_unsecure_desc": "Toute personne pouvant accéder à ce tableau de bord peut l'utiliser sans se connecter. Les comptes utilisateur sont inactifs et le contrôle à distance du véhicule est refusé par sécurité. Définissez ALLOW_UNSECURE=false dans compose.yaml et redémarrez le conteneur pour activer la connexion, les comptes et le contrôle à distance.",
+        "security_unsecure_desc_addon": "Toute personne pouvant accéder à ce tableau de bord peut l'utiliser sans se connecter. Les comptes utilisateur sont inactifs et le contrôle à distance du véhicule est refusé par sécurité. Pour changer cela, activez « Exiger une connexion » dans l'onglet Configuration de l'application dans Home Assistant et redémarrez l'application.",
         "security_signed_in_as": "Connecté en tant que",
         "security_viewer_note": "Ce compte est en lecture seule. Modifier la configuration nécessite un compte avec accès complet.",
         "security_change_password": "Modifier mon mot de passe",
@@ -333,7 +336,8 @@
         "security_add_failed": "Échec de l'ajout du compte",
         "security_user_added": "Compte ajouté.",
         "remote_control_locked_title": "Contrôle à distance refusé",
-        "remote_control_locked_unsecure": "Le contrôle à distance du véhicule est refusé car le tableau de bord fonctionne sans connexion (ALLOW_UNSECURE=true). Définissez ALLOW_UNSECURE=false dans votre fichier compose, redémarrez le conteneur et connectez-vous avec un compte à accès complet pour activer les commandes à distance."
+        "remote_control_locked_unsecure": "Le contrôle à distance du véhicule est refusé car le tableau de bord fonctionne sans connexion (ALLOW_UNSECURE=true). Définissez ALLOW_UNSECURE=false dans votre fichier compose, redémarrez le conteneur et connectez-vous avec un compte à accès complet pour activer les commandes à distance.",
+        "remote_control_locked_unsecure_addon": "Le contrôle à distance du véhicule est refusé car le tableau de bord fonctionne sans connexion. Activez « Exiger une connexion » dans l'onglet Configuration de l'application dans Home Assistant, redémarrez l'application et connectez-vous avec un compte à accès complet pour activer les commandes à distance."
     },
     "trips": {
         "title": "Historique des trajets",

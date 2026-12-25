@@ -5,6 +5,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
+from ..addon_options import addon_options
 from ..auth import auth_manager
 
 router = APIRouter(tags=["pages"])
@@ -25,6 +26,7 @@ def render_page(request: Request, name: str):
             "cache_buster": get_cache_buster(),
             "current_user": getattr(request.state, "user", None),
             "allow_unsecure": auth_manager.allow_unsecure,
+            "is_addon": addon_options.active,
         },
     )
 

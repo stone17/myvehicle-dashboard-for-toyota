@@ -23,10 +23,6 @@ _LOGGER = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api", tags=["system"])
 
-REMOTE_CONTROL_UNSECURE_DETAIL = (
-    "Remote vehicle control cannot be enabled because ALLOW_UNSECURE=true (no login wall). "
-    "Set ALLOW_UNSECURE=false in your compose file and sign in with a Full Access account."
-)
 # Configuration keys a view-only account may read (display preferences only, no integrations or secrets).
 VIEWER_CONFIG_KEYS = ("unit_system", "timezone", "dashboard_sensors", "service_reminder")
 
@@ -253,8 +249,13 @@ def get_config(request: Request):
 def update_config(new_settings: dict = Body(...)):
     """Merges updated user settings into user_config.yaml and triggers live listeners."""
     if auth_manager.allow_unsecure and (new_settings.get("remote_control") or {}).get("enabled") is True:
-        _LOGGER.warning("Refused enabling remote vehicle control: ALLOW_UNSECURE=true disables the login wall.")
-        raise HTTPException(status_code=403, detail=REMOTE_CONTROL_UNSECURE_DETAIL)
+        text = auth_manager.login_off_text
+        _LOGGER.warning(f"Refused enabling remote vehicle control: no login wall ({text['reason']}).")
+        raise HTTPException(
+            status_code=403,
+            detail=f"Remote vehicle control cannot be enabled because {text['reason']} (no login wall). "
+            f"{text['hint']} and sign in with a Full Access account.",
+        )
     try:
         config_manager.merge_and_save(new_settings)
         return {"message": "Settings saved successfully."}

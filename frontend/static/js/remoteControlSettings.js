@@ -10,12 +10,6 @@
         { inputId: 'remote-allow-mqtt-commands', configKey: 'allow_mqtt_commands', defaultValue: false },
     ];
 
-    const UNSECURE_LOCK_MESSAGE = {
-        key: 'settings.remote_control_locked_unsecure',
-        fallback: 'Remote vehicle control is refused because the dashboard is running without a login wall (ALLOW_UNSECURE=true). '
-            + 'Set ALLOW_UNSECURE=false in your compose file, restart the container, and sign in with a Full Access account to enable remote commands.',
-    };
-
     /** Settings page section for the opt-in vehicle write-back (remote control) permissions. */
     class RemoteControlSettingsPanel {
         constructor() {
@@ -54,10 +48,15 @@
             if (this.submitBtn) this.submitBtn.disabled = locked;
         }
 
+        /** Repeats the banner's (translated) explanation, which differs between Docker and Home Assistant. */
+        showLockReason() {
+            window.showErrorToast(this.unsecureBanner.querySelector('p').textContent);
+        }
+
         explainLock(event) {
             if (!this.lockedUnsecure) return;
             event.preventDefault();
-            window.showErrorToast(window.translateText(UNSECURE_LOCK_MESSAGE.key, UNSECURE_LOCK_MESSAGE.fallback));
+            this.showLockReason();
         }
 
         clampDelay(value) {
@@ -89,7 +88,7 @@
 
         async save() {
             if (this.lockedUnsecure) {
-                window.showErrorToast(window.translateText(UNSECURE_LOCK_MESSAGE.key, UNSECURE_LOCK_MESSAGE.fallback));
+                this.showLockReason();
                 return;
             }
             const submitBtn = this.submitBtn;
