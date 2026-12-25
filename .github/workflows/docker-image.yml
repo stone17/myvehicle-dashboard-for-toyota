@@ -1,0 +1,289 @@
+name: Docker image
+
+# Publishes ghcr.io/<owner>/<repo> for releases (called by release.yml before creating the GitHub
+# release) and rebuilds the latest release's image when a new pytoyoda is out, so image users get
+# it without a new dashboard release. Pull requests only build and test the image.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag to publish
+        type: string
+        required: true
+      ref:
+        description: Git ref or commit SHA to build (defaults to refs/tags/<tag>)
+        type: string
+        required: false
+        default: ""
+      is_latest:
+        description: Also tag as latest ("true", "false", or "" to match the latest GitHub release)
+        type: string
+        required: false
+        default: ""
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish (empty for the latest release)
+        type: string
+        default: ""
+  schedule:
+    - cron: "17 5 * * *"
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - requirements.txt
+      - backend/**
+      - frontend/**
+      - test/**
+      - .github/workflows/docker-image.yml
+      - .github/workflows/release.yml
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      publish: ${{ steps.plan.outputs.publish }}
+      ref: ${{ steps.plan.outputs.ref }}
+      concurrency_key: ${{ steps.plan.outputs.concurrency_key }}
+      image: ${{ steps.plan.outputs.image }}
+      tags: ${{ steps.plan.outputs.tags }}
+      pytoyoda: ${{ steps.plan.outputs.pytoyoda }}
+    steps:
+      - name: Decide what to build
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_REF: ${{ inputs.ref }}
+          INPUT_IS_LATEST: ${{ inputs.is_latest }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          pytoyoda=$(curl -fsS --retry 3 https://pypi.org/pypi/pytoyoda/json | jq -er .info.version)
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "pytoyoda=$pytoyoda" >> "$GITHUB_OUTPUT"
+
+          if [ "$EVENT" = "pull_request" ]; then
+            {
+              echo "build=true"
+              echo "publish=false"
+              echo "ref="
+              echo "concurrency_key=pr-${GITHUB_REF}"
+              echo "tags=$image:test"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if latest_json=$(gh api "repos/$GH_REPO/releases/latest" 2>/dev/null); then
+            latest=$(printf '%s' "$latest_json" | jq -r '.tag_name // empty')
+          else
+            latest=""
+          fi
+
+          if [ "$EVENT" = "schedule" ] && [ -z "$latest" ]; then
+            echo "::notice::No GitHub release published yet; nothing to refresh."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          tag="${INPUT_TAG:-$latest}"
+          if ! printf '%s' "$tag" | grep -Eq '^v?[0-9][0-9A-Za-z.-]*$'; then
+            echo "::error::No valid release tag to build (got '$tag')."
+            exit 1
+          fi
+
+          if [ "$EVENT" = "schedule" ]; then
+            api_err=$(mktemp)
+            if ! gh api "repos/$GH_REPO/contents/backend/default_config.yaml?ref=$tag" >/dev/null 2>"$api_err"; then
+              if grep -Eiq 'HTTP 404|Not Found' "$api_err"; then
+                echo "::notice::Release $tag predates the Docker image; nothing to refresh."
+                echo "build=false" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              cat "$api_err" >&2
+              exit 1
+            fi
+
+            echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+            pull_err=$(mktemp)
+            if docker pull --quiet "$image:${tag#v}" >/dev/null 2>"$pull_err"; then
+              current=$(docker run --rm "$image:${tag#v}" \
+                python -c 'from importlib.metadata import version; print(version("pytoyoda"))')
+              echo "Image has pytoyoda $current, PyPI has $pytoyoda."
+              if [ "$current" = "$pytoyoda" ]; then
+                echo "build=false" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            else
+              err_msg=$(cat "$pull_err")
+              if printf '%s' "$err_msg" | grep -Eiq 'manifest unknown|not found|name unknown'; then
+                echo "::notice::No image published for $tag yet; building it now."
+              else
+                echo "::error::Failed to pull $image:${tag#v}: $err_msg"
+                exit 1
+              fi
+            fi
+          fi
+
+          # Only the latest full release may move "latest"; pre-releases and older tags never do.
+          tags="$image:${tag#v}"
+          if [ "$INPUT_IS_LATEST" = "true" ] || { [ -z "$INPUT_IS_LATEST" ] && [ "$tag" = "$latest" ]; }; then
+            tags="$tags,$image:latest"
+          fi
+          ref="${INPUT_REF:-refs/tags/$tag}"
+          {
+            echo "build=true"
+            echo "publish=true"
+            echo "ref=$ref"
+            echo "concurrency_key=publish-$tag"
+            echo "tags=$tags"
+          } >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    concurrency:
+      group: docker-image-test-${{ needs.plan.outputs.concurrency_key }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          persist-credentials: false  # Nothing in the build context may contain a token.
+
+      - name: Read commit
+        id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run the tests with the target pytoyoda
+        env:
+          PYTOYODA: ${{ needs.plan.outputs.pytoyoda }}
+        run: |
+          pip install --quiet -r requirements.txt "pytoyoda==$PYTOYODA" pytest pytest-asyncio
+          python -m pytest -q
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build for testing
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: dashboard:smoke
+          cache-from: type=gha,scope=amd64
+          cache-to: type=gha,mode=max,scope=amd64
+          build-args: |
+            GIT_SHA=${{ steps.commit.outputs.sha }}
+            INSTALL_CHANNEL=image
+            PYTOYODA_VERSION=${{ needs.plan.outputs.pytoyoda }}
+
+      - name: Test the image with an empty data folder
+        env:
+          COMMIT: ${{ steps.commit.outputs.sha }}
+          PYTOYODA: ${{ needs.plan.outputs.pytoyoda }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/data"
+          # Without ALLOW_UNSECURE=true the login wall answers the API checks below with 401.
+          docker run -d --name smoke -p 8000:8000 -e ALLOW_UNSECURE=true \
+            -v "$RUNNER_TEMP/data:/app/data" dashboard:smoke
+          trap 'docker logs smoke; docker rm -f smoke' EXIT
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors -o version.json http://localhost:8000/api/version
+          jq .current version.json
+          jq -e --arg commit "$COMMIT" '.current.channel == "image" and .current.commit == $commit' version.json
+          installed=$(jq -r .pytoyoda.installed version.json)
+          if [ "$installed" != "$PYTOYODA" ]; then
+            echo "::error::The image contains pytoyoda $installed, but $PYTOYODA was requested."
+            exit 1
+          fi
+          # The shipped defaults must load although the mounted data folder is empty.
+          curl -fsS http://localhost:8000/api/config | jq -e '.mqtt.discovery_prefix == "homeassistant"'
+          for page in / /settings /trips /analytics; do
+            curl -fsS -o /dev/null "http://localhost:8000$page"
+          done
+          if docker exec smoke test -e /app/.git/config; then
+            echo "::error::.git/config must not be part of the image."
+            exit 1
+          fi
+
+      - name: Verify arm64 build
+        if: needs.plan.outputs.publish != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/arm64
+          push: false
+          cache-from: type=gha,scope=arm64
+          cache-to: type=gha,mode=max,scope=arm64
+          build-args: |
+            GIT_SHA=${{ steps.commit.outputs.sha }}
+            INSTALL_CHANNEL=image
+            PYTOYODA_VERSION=${{ needs.plan.outputs.pytoyoda }}
+
+  publish:
+    needs: [plan, test]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: docker-image-publish-${{ needs.plan.outputs.concurrency_key }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.test.outputs.sha }}
+          persist-credentials: false
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to the registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build for all platforms and publish
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ needs.plan.outputs.tags }}
+          cache-from: |
+            type=gha,scope=amd64
+            type=gha,scope=arm64
+            type=gha,scope=multiarch
+          cache-to: type=gha,mode=max,scope=multiarch
+          build-args: |
+            GIT_SHA=${{ needs.test.outputs.sha }}
+            INSTALL_CHANNEL=image
+            PYTOYODA_VERSION=${{ needs.plan.outputs.pytoyoda }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ needs.test.outputs.sha }}
+            org.opencontainers.image.description=Self-hosted dashboard for Toyota vehicles with Home Assistant integration via MQTT
+            org.opencontainers.image.licenses=MIT

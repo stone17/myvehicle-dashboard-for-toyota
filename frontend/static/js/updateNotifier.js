@@ -33,7 +33,13 @@
             const current = status?.current || {};
             const version = `v${current.version || '?'}`;
             if (!current.short_commit) return version;
-            return `${version} · ${current.branch || 'HEAD'} @ ${current.short_commit}`;
+            const origin = current.branch || (UpdateStatusText.isImage(status) ? 'image' : 'HEAD');
+            return `${version} · ${origin} @ ${current.short_commit}`;
+        }
+
+        /** True for the prebuilt Docker image, which is updated with a pull instead of a rebuild. */
+        static isImage(status) {
+            return status?.current?.channel === 'image';
         }
 
         /** Installed pytoyoda version, plus the latest one from PyPI when that is newer. */
@@ -89,7 +95,13 @@
 
         /** How to install the available update: a pytoyoda-only update needs a rebuild without cache. */
         static howTo(status) {
-            return status.update_kind === 'pytoyoda'
+            const isPytoyoda = status.update_kind === 'pytoyoda';
+            if (UpdateStatusText.isImage(status)) {
+                const pull = t('update.how_to_image', 'To update, run: docker compose pull && docker compose up -d');
+                if (!isPytoyoda) return pull;
+                return `${t('update.image_pytoyoda_delay', 'The new image is usually available within a day.')} ${pull}`;
+            }
+            return isPytoyoda
                 ? t('update.how_to_pytoyoda', 'To install it, rebuild the container without cache: docker compose build --pull --no-cache && docker compose up -d')
                 : t('update.how_to', 'To update, run git pull and rebuild the container.');
         }

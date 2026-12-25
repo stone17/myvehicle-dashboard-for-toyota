@@ -18,13 +18,14 @@ PYPI_PATH = "/pypi/pytoyoda/json"
 
 
 class FakeBuildInfo:
-    def __init__(self, commit=LOCAL_SHA, version=__version__, branch="main", pytoyoda=PYTOYODA_INSTALLED):
+    def __init__(self, commit=LOCAL_SHA, version=__version__, branch="main", pytoyoda=PYTOYODA_INSTALLED, channel="source"):
         self.info = {
             "version": version,
             "commit": commit,
             "short_commit": commit[:7] if commit else None,
             "branch": branch,
             "source": "git" if commit else None,
+            "channel": channel,
             "pytoyoda_version": pytoyoda,
         }
 
@@ -281,6 +282,32 @@ async def test_commits_mode_with_newer_release_keys_on_commit(make_checker, gith
     assert status["update_kind"] == "release"
     assert status["update_key"] == REMOTE_SHA
     assert status["update_url"].endswith("/releases/tag/v9.0.0")
+
+
+async def test_image_install_is_not_notified_about_commits(make_checker, github, update_settings):
+    github.commit(REMOTE_SHA)
+    github.compare(LOCAL_SHA, REMOTE_SHA, ahead_by=3)
+    github.no_release()
+
+    status = await make_checker(FakeBuildInfo(channel="image")).check_now()
+
+    assert update_settings["notify_on"] == "commits"  # The saved setting stays untouched.
+    assert status["notify_on"] == "releases"
+    assert status["update_available"] is False and status["behind_by"] == 3
+
+
+async def test_image_install_is_notified_about_releases_and_pytoyoda(make_checker, github):
+    github.commit(REMOTE_SHA)
+    github.compare(LOCAL_SHA, REMOTE_SHA, ahead_by=3)
+    github.release("v9.0.0")
+    github.pypi("7.1.0")
+    checker = make_checker(FakeBuildInfo(channel="image"))
+
+    status = await checker.check_now()
+    assert (status["update_kind"], status["update_key"]) == ("release", "v9.0.0")
+
+    github.no_release()
+    assert (await checker.check_now())["update_kind"] == "pytoyoda"
 
 
 async def test_releases_mode_ignores_plain_commits(make_checker, github, update_settings):

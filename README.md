@@ -62,7 +62,7 @@ Not using Home Assistant? The dashboard also runs fully on its own, and [Domotic
 *   **Optional Login Wall & Role-Based Accounts:** Enable sign-in via `ALLOW_UNSECURE=false` in Docker Compose with **Full Access** (`admin`) and **View-Only** (`viewer`) accounts; remote vehicle control is refused whenever `ALLOW_UNSECURE=true`.
 *   **Localization & Units:** UI in English, German, Spanish, French, and Dutch. Metric, imperial (US) or imperial (UK) units (including °C/°F), and a configurable timezone.
 *   **Responsive UI:** Collapsible sidebar on desktop; on phones, a slide-in menu opened from the top-left button. Light and dark themes.
-*   **Docker Support:** Easy to deploy and update using Docker and Docker Compose.
+*   **Docker Support:** Ready-made image for `amd64` and `arm64`, or build it yourself with Docker Compose.
 *   **Update Notifications:** Optionally checks GitHub once a day and shows a notification in the sidebar when new commits or a new release are available.
 
 ## Screenshots
@@ -103,8 +103,7 @@ The application is built with a Python backend and a vanilla JavaScript frontend
     *   **`data/credentials.json`**: An encrypted file containing your connected services credentials.
     *   **`data/secrets.key`**: The encryption key for `credentials.json` (and domain-separated key material for signing dashboard session cookies).
     *   **`data/dashboard_users.json`**: Salted PBKDF2 password hashes and roles (`admin` / `viewer`) for dashboard user accounts when the login wall is enabled.
-    *   **`data/mytoyota_config.yaml`**: The base configuration file for the application, including polling schedules and MQTT broker settings.
-    *   **`data/user_config.yaml`**: The user-specific configuration file for the application.
+    *   **`data/user_config.yaml`**: Your settings. They override the defaults shipped in `backend/default_config.yaml`.
 
 All persistent application data is stored within the `data/` directory, making backups and Docker volume management simple.
 
@@ -112,9 +111,46 @@ All persistent application data is stored within the `data/` directory, making b
 
 ## Installation and Usage
 
-### Docker (Recommended)
+### Docker Image (Recommended)
 
-Using Docker is the easiest and most reliable way to run the application.
+The ready-made image is the easiest way to run the application. It is available for `amd64` and `arm64` (e.g. a Raspberry Pi 4 or 5 with a 64-bit system). You only need Docker with Docker Compose.
+
+1.  **Create a folder** for the dashboard with this `compose.yaml` in it:
+    ```yaml
+    services:
+      mytoyota_dashboard:
+        image: ghcr.io/stone17/myvehicle-dashboard-for-toyota:latest
+        container_name: mytoyota_dashboard
+        ports:
+          - "8000:8000"
+        volumes:
+          - ./data:/app/data
+        environment:
+          # Set to false to enable the login wall & user accounts (required for remote vehicle control)
+          - ALLOW_UNSECURE=true
+        restart: unless-stopped
+    ```
+
+2.  **Start it:**
+    ```bash
+    docker compose up -d
+    ```
+
+3.  **Open** `http://localhost:8000` and follow the [First-Time Setup](#first-time-setup).
+
+**Updating the image:**
+```bash
+docker compose pull
+docker compose up -d
+```
+
+The image is published with every release. It is also rebuilt, usually within a day, when a new [pytoyoda](https://pypi.org/project/pytoyoda/) comes out, because Toyota changes its API often and pytoyoda follows quickly. The tag of the latest version (e.g. `:0.7.0`) gets the new pytoyoda as well.
+
+**Switching from a self-built container:** replace `build: .` in your compose file with the `image:` line above and run the two update commands. Your `data` folder stays as it is.
+
+### Build the Docker Image Yourself
+
+Use this to run the newest commit instead of the latest release, or to change the code.
 
 **Prerequisites:**
 *   Docker
@@ -138,18 +174,7 @@ Using Docker is the easiest and most reliable way to run the application.
     docker compose up -d --build
     ```
 
-3.  **Access the Dashboard:**
-    Open your web browser and navigate to `http://localhost:8000`. 
-
-4.  **First-Time Setup:**
-    * Go to the **Settings** page. 
-    * Enter your connected services credentials in the "Credentials Management" section and click "Save Credentials". 
-    * The application will now be able to fetch your vehicle data. 
-    * Configure the polling interval. 
-    * Optionally, configure the MQTT integration on the Settings page to connect to your home automation system.
-    * Optionally, set your timezone, unit system and language, and review the **Geocoding** and **Weather & Outdoor Temperature** sections.
-    * Go to the **Trip History** page and click *Fetch all* to retrieve your full trip history.
-    * Once the trips are imported, click *Fetch Missing Temperatures* in the **Weather & Outdoor Temperature** settings to add outdoor temperatures to existing trips. New trips get them automatically.
+3.  **Open** `http://localhost:8000` and follow the [First-Time Setup](#first-time-setup).
 
 **Updating the Application:**
 
@@ -200,12 +225,22 @@ For a manual installation, run `pip install --upgrade pytoyoda` and restart the 
     uvicorn backend.main:app --reload
     ```
 
-5.  **Access the Dashboard** at `http://localhost:8000` and complete the first-time setup as described in the Docker instructions.
+5.  **Open** `http://localhost:8000` and follow the [First-Time Setup](#first-time-setup).
+
+### First-Time Setup
+
+1.  Go to the **Settings** page.
+2.  Enter your connected services credentials in the "Credentials Management" section and click "Save Credentials". The application can now fetch your vehicle data.
+3.  Configure the polling interval.
+4.  Optionally, configure the MQTT integration on the Settings page to connect to your home automation system.
+5.  Optionally, set your timezone, unit system and language, and review the **Geocoding** and **Weather & Outdoor Temperature** sections.
+6.  Go to the **Trip History** page and click *Fetch all* to retrieve your full trip history.
+7.  Once the trips are imported, click *Fetch Missing Temperatures* in the **Weather & Outdoor Temperature** settings to add outdoor temperatures to existing trips. New trips get them automatically.
 
 ## Configuration
 
 All application settings can be set in the **Settings** and are stored in the `data/user_config.yaml` file.
-The base settings are stored on the `data/mytoyota_config.yaml` file and should not be changed.
+The defaults are in `backend/default_config.yaml` and should not be changed. Versions up to 0.6.0 kept them in `data/mytoyota_config.yaml`; if you changed that file, move your changes to `data/user_config.yaml`.
  
 *   `logging_level`: Set the verbosity of the logs (e.g., `DEBUG`, `INFO`, `WARNING`).
 *   `log_history_size`: The number of recent log lines to keep in memory for the web UI.
@@ -233,7 +268,7 @@ The base settings are stored on the `data/mytoyota_config.yaml` file and should 
 *   `update_check`: GitHub update check (enabled by default, configurable in the **Updates** section of the settings).
     *   `enabled`: Check GitHub automatically.
     *   `interval_hours`: Hours between checks (1–720, default `24`). Failed checks are retried after one hour.
-    *   `notify_on`: `commits` (notify about every new commit on the branch, default) or `releases` (only new releases).
+    *   `notify_on`: `commits` (notify about every new commit on the branch, default) or `releases` (only new releases). The ready-made Docker image always uses `releases`.
     *   `repository` / `branch`: Where to look for updates (default `stone17/myvehicle-dashboard-for-toyota`, `main`).
     *   `dismissed`: Set automatically when a notification is dismissed; it reappears as soon as something newer is published.
 
@@ -245,9 +280,11 @@ The running version is identified by `__version__` in `backend/version.py` plus 
 
 Each check compares that commit with the head of the configured branch (this works without any releases) and the latest GitHub release, falling back to the highest version tag, with `__version__` (this covers installs without git metadata).
 
-It also compares the installed pytoyoda version with the latest release on PyPI. The installed version is shown in the sidebar under the app version and in the **Updates** section of the settings. When only pytoyoda is outdated, the notification says so and asks for a rebuild without cache (see *Updating the Application* above). A dashboard update takes precedence, since rebuilding for it installs the newest pytoyoda as well.
+It also compares the installed pytoyoda version with the latest release on PyPI. The installed version is shown in the sidebar under the app version and in the **Updates** section of the settings. When only pytoyoda is outdated, the notification says so and tells you how to update: pull the ready-made image, or rebuild your own without cache (see [Installation and Usage](#installation-and-usage)). A dashboard update takes precedence, since it brings the newest pytoyoda as well.
 
-**Publishing a release (maintainers):** bump `__version__` in `backend/version.py` and push it to `main`. The `Release` workflow then creates the `vX.Y.Z` tag and a GitHub release with generated notes. Versions with a suffix such as `1.0.0-beta1` are published as pre-releases.
+**Publishing a release (maintainers):** bump `__version__` in `backend/version.py` and push it to `main`. The `Release` workflow first runs the `Docker image` workflow — which runs the tests, starts the image once to check it, and publishes it to `ghcr.io` with the version tag (plus `latest` for full releases) — and then creates the `vX.Y.Z` tag and a GitHub release with generated notes. Versions with a suffix such as `1.0.0-beta1` are published as pre-releases.
+
+The `Docker image` workflow also runs daily and rebuilds the latest release's image when PyPI has a newer pytoyoda. If the tests fail with that pytoyoda, nothing is published and the previous image stays. Pull requests build and test the image without publishing.
 
 ### Dashboard Access & Login Wall
 

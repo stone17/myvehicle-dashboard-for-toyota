@@ -752,6 +752,8 @@
         "pytoyoda_available": "pytoyoda {version} está disponible (instalada: {installed}).",
         "how_to": "Para actualizar, ejecuta git pull y reconstruye el contenedor.",
         "how_to_pytoyoda": "Para instalarla, reconstruye el contenedor sin caché: docker compose build --pull --no-cache && docker compose up -d",
+        "how_to_image": "Para actualizar, ejecuta: docker compose pull && docker compose up -d",
+        "image_pytoyoda_delay": "La nueva imagen suele estar disponible en el plazo de un día.",
         "view_changes": "Ver cambios",
         "view_release": "Ver versión",
         "view_pypi": "Ver en PyPI",

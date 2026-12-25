@@ -21,6 +21,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SHA_PATTERN = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 SHORT_SHA_LENGTH = 7
 PYTOYODA_PACKAGE = "pytoyoda"
+CHANNEL_SOURCE = "source"  # Built from a git clone, or run without Docker.
+CHANNEL_IMAGE = "image"  # Prebuilt image from the container registry (set by the Docker image workflow).
 
 
 def installed_package_version(package: str) -> Optional[str]:
@@ -118,6 +120,13 @@ class BuildInfoProvider:
         self.package_version = package_version
         self._cached: Optional[dict] = None
 
+    def _channel(self) -> str:
+        """How this build was installed, which decides how it is updated."""
+        channel = (self.environ.get("APP_INSTALL_CHANNEL", "") or "").strip().lower()
+        if channel and channel not in (CHANNEL_SOURCE, CHANNEL_IMAGE):
+            _LOGGER.warning(f"Ignoring unknown APP_INSTALL_CHANNEL '{channel}'.")
+        return CHANNEL_IMAGE if channel == CHANNEL_IMAGE else CHANNEL_SOURCE
+
     def _resolve(self) -> dict:
         env_sha = GitMetadataReader._valid_sha(self.environ.get("APP_GIT_SHA", "") or "")
         env_branch = (self.environ.get("APP_GIT_BRANCH", "") or "").strip() or None
@@ -136,6 +145,7 @@ class BuildInfoProvider:
             "short_commit": commit[:SHORT_SHA_LENGTH] if commit else None,
             "branch": branch,
             "source": source,
+            "channel": self._channel(),
             # Read once: an upgrade only takes effect after a restart, so this is the version in use.
             "pytoyoda_version": self.package_version(PYTOYODA_PACKAGE),
         }

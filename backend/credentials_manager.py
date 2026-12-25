@@ -32,7 +32,7 @@ class CredentialsManager:
     def load_credentials(self) -> tuple[Optional[str], Optional[str]]:
         """
         Loads credentials securely.
-        Priority: Environment Vars > credentials.json > mytoyota_config.yaml.
+        Priority: Environment Vars > credentials.json > default_config.yaml.
         """
         _LOGGER.debug("Attempting to load credentials...")
         username_env = os.environ.get("MYT_USERNAME")
