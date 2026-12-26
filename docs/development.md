@@ -46,7 +46,7 @@ The script only writes to a new or empty folder, or replaces a demo it created e
 The published image can run as a Home Assistant add-on, see [myvehicle-dashboard-ha-app](https://github.com/stone17/myvehicle-dashboard-ha-app). The add-on's `config.yaml` has to set two environment variables:
 
 *   `APP_DATA_DIR: /data`: the folder Home Assistant keeps for the add-on and includes in its backups.
-*   `APP_INSTALL_CHANNEL: addon`: turns off the dashboard's own update check, because Home Assistant announces and installs updates.
+*   `APP_INSTALL_CHANNEL: addon`: turns off the dashboard's own update check, because Home Assistant announces and installs updates. Also applies the defaults in `backend/addon_default_config.yaml`, which turn on *Home Assistant extras* and set the MQTT host to `core-mosquitto`.
 
 With `APP_INSTALL_CHANNEL: addon`, the dashboard also reads two switches from `/data/options.json`, which Home Assistant writes from the add-on's Configuration tab before every start:
 

@@ -4,7 +4,7 @@
 
 Most settings can be changed on the **Settings** page. They are stored in `data/user_config.yaml`, which you can also edit by hand. To keep the whole `data` folder somewhere else, set the environment variable `APP_DATA_DIR` to its path. A dot in the names below means nesting, e.g. `web_server.polling` is `polling` inside `web_server`.
 
-The defaults are in `backend/default_config.yaml` and should not be changed. Versions up to 0.6.0 kept them in `data/mytoyota_config.yaml`; if you changed that file, move your changes to `data/user_config.yaml`.
+The defaults are in `backend/default_config.yaml` and should not be changed. The Home Assistant app has a few of its own in `backend/addon_default_config.yaml`. Versions up to 0.6.0 kept them in `data/mytoyota_config.yaml`; if you changed that file, move your changes to `data/user_config.yaml`.
  
 *   `logging.levels.app`: Verbosity of the logs (`DEBUG`, `INFO`, `WARNING`, ...).
 *   `log_history_size`: The number of recent log lines to keep in memory for the web UI.

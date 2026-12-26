@@ -34,6 +34,7 @@ mqtt:
   discovery_prefix: homeassistant
   # Home Assistant extras: state/device classes (long-term statistics) and availability.
   # Off by default because Domoticz may change the type of existing devices when they appear.
+  # The Home Assistant app turns them on, see addon_default_config.yaml.
   ha_extras: false
   enabled_sensors:
     odometer: true
