@@ -251,6 +251,28 @@ def test_tracker_skip_pending_ignores_unknown_vin(test_db_session, tmp_path):
     assert not (tmp_path / "state.json").exists()
 
 
+def test_tracker_stays_silent_after_restoring_an_older_backup(test_db_session, tmp_path):
+    """Announced trips that are fetched again after the import must not be announced twice."""
+    tracker = _tracker_with_new_trips(tmp_path / "state.json", 2)
+    assert _announce(tracker) == [2, 3]
+    with tracker.database_replacement():
+        with database.SessionLocal() as db:
+            db.query(database.Trip).filter(database.Trip.id > 1).delete()
+            db.commit()
+    _add_trip(2, NOW - datetime.timedelta(hours=98))
+    _add_trip(3, NOW - datetime.timedelta(hours=97))
+    _add_trip(4, NOW - datetime.timedelta(hours=1))
+    assert _announce(tracker) == [4]
+
+
+def test_tracker_keeps_pending_trips_when_the_replacement_fails(test_db_session, tmp_path):
+    tracker = _tracker_with_new_trips(tmp_path / "state.json", 2)
+    with pytest.raises(ValueError):
+        with tracker.database_replacement():
+            raise ValueError("refused file")
+    assert _announce(tracker) == [2, 3]
+
+
 def test_tracker_without_trips_and_with_corrupt_state(test_db_session, tmp_path, caplog):
     state_path = tmp_path / "state.json"
     state_path.write_text("{not json", encoding="utf-8")

@@ -613,3 +613,24 @@ async def test_run_remote_command_executes_and_logs_failures(caplog):
     with patch("backend.mqtt.command_service.execute", AsyncMock(side_effect=RuntimeError("boom"))):
         await handler._run_remote_command("V1", command)
     assert "door open" in caplog.text and "boom" in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("sent, expected", [({"ha_extras": True}, True), ({"ha_extras": False}, False), ({}, False)])
+async def test_mqtt_test_message_follows_the_ha_extras_switch(client, monkeypatch, sent, expected):
+    """The test also publishes the discovery configs, so it must not remove the extras again."""
+    from backend.main import app
+    from backend.routers.system import vehicle_cache
+
+    handler = MagicMock()
+    monkeypatch.setattr(app.state, "mqtt_handler", handler, raising=False)
+    monkeypatch.setattr(vehicle_cache, "get_vehicles", AsyncMock(return_value=[{"vin": "VIN1"}]))
+    body = {
+        "enabled": True, "host": "localhost", "port": 1883, "base_topic": "mytoyota/{vin}",
+        "discovery_prefix": "homeassistant", "enabled_sensors": {}, **sent,
+    }
+
+    response = await client.post("/api/mqtt/test", json=body)
+
+    assert response.status_code == 200
+    assert handler.publish.call_args.kwargs["override_config"]["ha_extras"] is expected

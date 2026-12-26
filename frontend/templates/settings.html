@@ -70,8 +70,8 @@
                 <div id="auth-users-panel" class="hidden">
                     <hr class="section-divider">
                     <h3 data-i18n="settings.security_users">User Accounts</h3>
-                    <div class="auth-users-table-wrap">
-                        <table class="auth-users-table">
+                    <div class="settings-table-wrap">
+                        <table class="settings-table">
                             <thead>
                                 <tr>
                                     <th data-i18n="settings.security_col_username">Username</th>
@@ -120,6 +120,46 @@
                 </div>
                 <button type="submit" data-i18n="settings.save_credentials">Save Credentials</button>
                 <p id="credentials-message" class="status-message"></p>
+            </form>
+        </section>
+
+        <section class="settings-section" id="database-settings-section">
+            <h2 data-i18n="settings.database">Database</h2>
+            <p data-i18n="settings.database_desc">Download all trips, readings and service records as one file, as a backup or to move them to another installation. Importing replaces everything stored now. Settings, passwords and accounts are not included.</p>
+            <p data-i18n="settings.database_privacy">The file shows where and when you drove, so keep it in a safe place.</p>
+            <div class="form-buttons">
+                <button id="database-export-btn" type="button"><span data-i18n="settings.database_export">Export Database</span></button>
+                <button id="database-import-btn" type="button" class="secondary-btn btn-danger"><span data-i18n="settings.database_import">Import Database</span></button>
+                <input id="database-import-file" type="file" accept=".db,.sqlite,.sqlite3" class="hidden">
+            </div>
+            <p id="database-status-message" class="status-message"></p>
+            <p id="database-size"></p>
+
+            <hr class="section-divider">
+            <h3 data-i18n="settings.database_copies">Saved Copies</h3>
+            <p data-i18n="settings.database_copies_desc">Before every import, the current database is saved here so you can go back to it. Restoring a copy swaps it with the current database, so you can undo that too.</p>
+            <p id="database-copies-none" class="hidden" data-i18n="settings.database_copies_none">No copies yet.</p>
+            <div id="database-copies-table" class="settings-table-wrap hidden">
+                <table class="settings-table">
+                    <thead>
+                        <tr>
+                            <th data-i18n="settings.database_copies_date">Saved</th>
+                            <th data-i18n="settings.database_copies_trips">Trips</th>
+                            <th data-i18n="settings.database_copies_size">Size</th>
+                            <th data-i18n="settings.security_col_actions">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="database-copies-body"></tbody>
+                </table>
+            </div>
+            <form id="database-copies-form">
+                <div class="form-group">
+                    <label for="database-copies-keep" data-i18n="settings.database_copies_keep">Copies to keep</label>
+                    <input type="number" id="database-copies-keep" min="1" max="10" step="1" required>
+                    <p data-i18n="settings.database_copies_keep_desc">Each copy needs about as much space as the database. After an import, the oldest copies beyond this number are deleted.</p>
+                </div>
+                <button type="submit" data-i18n="analytics.service_save">Save</button>
+                <p id="database-copies-status" class="status-message"></p>
             </form>
         </section>
 
@@ -476,5 +516,7 @@
 <script src="/static/js/updateSettings.js?v={{ cache_buster }}"></script>
 <script src="/static/js/serviceSettings.js?v={{ cache_buster }}"></script>
 <script src="/static/js/authSettings.js?v={{ cache_buster }}"></script>
+<script src="/static/js/databaseCopies.js?v={{ cache_buster }}"></script>
+<script src="/static/js/databaseSettings.js?v={{ cache_buster }}"></script>
 <script src="/static/js/settings.js?v={{ cache_buster }}"></script>
 {% endblock %}

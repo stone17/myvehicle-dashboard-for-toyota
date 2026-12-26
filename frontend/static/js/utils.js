@@ -147,6 +147,16 @@
         window.showToast(message, 'error', true);
     };
 
+    window.clearStatusMessage = (element) => {
+        if (!element) return;
+        if (element.timeoutId) {
+            clearTimeout(element.timeoutId);
+            element.timeoutId = null;
+        }
+        element.textContent = '';
+        element.className = 'status-message';
+    };
+
     window.showStatusMessage = (element, message, type = 'info', duration = 5000) => {
         if (type === 'error') {
             window.showErrorToast(message);
@@ -160,11 +170,7 @@
         element.className = `status-message ${type} visible`;
 
         if (type !== 'error' && duration > 0) {
-            element.timeoutId = setTimeout(() => {
-                element.textContent = '';
-                element.className = 'status-message';
-                element.timeoutId = null;
-            }, duration);
+            element.timeoutId = setTimeout(() => window.clearStatusMessage(element), duration);
         }
     };
 

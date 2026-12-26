@@ -1,0 +1,6 @@
+# Defaults that differ when running as a Home Assistant app (add-on). They override
+# default_config.yaml; the user's own settings override both.
+mqtt:
+  # Host name of the Mosquitto broker app inside Home Assistant.
+  host: core-mosquitto
+  ha_extras: true

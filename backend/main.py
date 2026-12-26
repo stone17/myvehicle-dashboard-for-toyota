@@ -38,7 +38,7 @@ from .config import config_manager
 from .geocoder import BaseGeocoder
 from .logging_config import setup_logging
 from .polling_service import PollingService
-from .routers import analytics, auth, commands, pages, system, trips, vehicles, version
+from .routers import analytics, auth, commands, database_transfer, pages, system, trips, vehicles, version
 from .update_checker import update_checker
 from .weather import BaseWeatherProvider
 
@@ -100,4 +100,5 @@ app.include_router(analytics.router)
 app.include_router(vehicles.router)
 app.include_router(commands.router)
 app.include_router(system.router)
+app.include_router(database_transfer.router)
 app.include_router(version.router)

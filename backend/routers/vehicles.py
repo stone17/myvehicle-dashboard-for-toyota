@@ -20,11 +20,30 @@ async def get_cached_vehicle_data() -> list:
     return await vehicle_cache.get_vehicles()
 
 
+def _vehicles_without_live_data(db: Session, known_vins: set) -> list:
+    """Minimal entries for vehicles that only the database knows, e.g. after importing one before the first poll."""
+    return [
+        {
+            "vin": vin,
+            "alias": vin,
+            "model_name": "",
+            "dashboard": {},
+            "statistics": {"daily": {}},
+            "status": None,
+            "capabilities": {"door_lock": False, "climate": False},  # Hides the remote controls.
+        }
+        for vin in database.db_manager.get_vins(db)
+        if vin not in known_vins
+    ]
+
+
 @router.get("")
 async def get_vehicle_data(db: Session = Depends(database.get_db)):
     """Returns cached vehicle telemetry enriched with live database statistics."""
     data = await vehicle_cache.read_cache(recover_if_corrupt=True)
     vehicles_data = data.get("vehicles", [])
+    live_vins = {vehicle.get("vin") for vehicle in vehicles_data}
+    vehicles_data = vehicles_data + _vehicles_without_live_data(db, live_vins)
     last_updated = data.get("last_updated") or "Never"
 
     if last_updated != "Never":
@@ -36,8 +55,8 @@ async def get_vehicle_data(db: Session = Depends(database.get_db)):
             _LOGGER.debug(f"Could not parse last_updated timestamp '{last_updated}': {e}")
 
     for vehicle in vehicles_data:
-        vehicle["last_updated"] = last_updated
         vin = vehicle.get("vin")
+        vehicle["last_updated"] = last_updated if vin in live_vins else "Never"
         if not vin:
             continue
 

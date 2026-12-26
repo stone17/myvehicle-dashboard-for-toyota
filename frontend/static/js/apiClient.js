@@ -5,11 +5,21 @@ class ApiClient {
         window.location.href = `/login?next=${encodeURIComponent(next)}`;
     }
 
-    async requestJson(url, options = {}) {
+    /** fetch() that sends the browser to the sign-in page when the session has ended. */
+    async request(url, options = {}) {
         const response = await fetch(url, options);
         if (response.status === 401 && !String(url).startsWith('/api/auth/') && window.location.pathname !== '/login') {
             ApiClient.redirectToLogin();
         }
+        return response;
+    }
+
+    async requestJson(url, options = {}) {
+        return ApiClient.parseJson(await this.request(url, options), url);
+    }
+
+    /** The response's JSON; throws an Error with the server's message for a failed request. */
+    static async parseJson(response, url) {
         let data = null;
         try {
             data = await response.json();
@@ -37,6 +47,30 @@ class ApiClient {
             options.body = JSON.stringify(payload);
         }
         return this.requestJson(url, options);
+    }
+
+    /** Sends a file as the request body. */
+    async postFile(url, file) {
+        return this.requestJson(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/octet-stream' },
+            body: file,
+        });
+    }
+
+    /** Saves a file from the server in the browser's downloads; unlike a link, failures throw an Error. */
+    async downloadFile(url, fallbackName) {
+        const response = await this.request(url);
+        if (!response.ok) await ApiClient.parseJson(response, url);
+        const name = /filename="?([^";]+)"?/.exec(response.headers.get('Content-Disposition') || '')?.[1];
+        const objectUrl = URL.createObjectURL(await response.blob());
+        const link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = name || fallbackName;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
     }
 
     async postJson(url, payload = undefined) {

@@ -253,6 +253,7 @@ jobs:
           echo '{"require_login": false, "reset_accounts": false}' > "$options"
           docker restart addon
           curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8001/api/version | jq -e '.current.channel == "addon"'
+          curl -fsS http://localhost:8001/api/config | jq -e '.mqtt.ha_extras == true'
           test -e "$RUNNER_TEMP/addon-data/mytoyota.db"
           if [ -n "$(docker exec addon ls -A /app/data 2>/dev/null)" ]; then
             echo "::error::The add-on must store everything in /data, but /app/data is not empty."
