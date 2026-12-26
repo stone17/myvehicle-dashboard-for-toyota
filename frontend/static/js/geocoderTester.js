@@ -10,6 +10,7 @@ class GeocoderTester {
         this.startMarker = null;
         this.endMarker = null;
         this.routeLine = null;
+        this.loadRequestId = 0;
     }
 
     init() {
@@ -22,6 +23,11 @@ class GeocoderTester {
             this.testGeocodeBtn.addEventListener('click', () => this.runGeocodeTest());
         }
 
+        if (this.testTripSelect) {
+            this.testTripSelect.addEventListener('change', (event) => this.selectTrip(event.target.value));
+        }
+
+        window.addEventListener('databaseReplaced', () => this.loadRecentTrips());
         this.loadRecentTrips();
     }
 
@@ -68,14 +74,56 @@ class GeocoderTester {
         }
     }
 
+    selectTrip(value) {
+        const startLatEl = document.getElementById('test-start-lat');
+        const startLonEl = document.getElementById('test-start-lon');
+        const endLatEl = document.getElementById('test-end-lat');
+        const endLonEl = document.getElementById('test-end-lon');
+
+        if (!value) {
+            if (startLatEl) startLatEl.value = '';
+            if (startLonEl) startLonEl.value = '';
+            if (endLatEl) endLatEl.value = '';
+            if (endLonEl) endLonEl.value = '';
+            this.clearMapLayers();
+            return;
+        }
+
+        try {
+            const coords = JSON.parse(value);
+            if (startLatEl) startLatEl.value = coords.start_lat ?? '';
+            if (startLonEl) startLonEl.value = coords.start_lon ?? '';
+            if (endLatEl) endLatEl.value = coords.end_lat ?? '';
+            if (endLonEl) endLonEl.value = coords.end_lon ?? '';
+            this.updateMapWithCoords(
+                coords.start_lat,
+                coords.start_lon,
+                coords.end_lat,
+                coords.end_lon
+            );
+        } catch (err) {
+            console.error('Failed to parse selected trip coordinates:', err);
+        }
+    }
+
     async loadRecentTrips() {
         if (!this.testTripSelect) return;
+        const requestId = ++this.loadRequestId;
+        const hadSelectedTrip = Boolean(this.testTripSelect.value);
+        // Keep only the initial manual-entry option so reloads replace previous trips cleanly.
+        while (this.testTripSelect.options.length > 1) {
+            this.testTripSelect.remove(1);
+        }
+        this.testTripSelect.value = '';
+        if (hadSelectedTrip) this.selectTrip('');
+
         try {
             const vehicles = await window.apiClient.getJson('/api/vehicles');
-            if (!vehicles || vehicles.length === 0) return;
+            if (requestId !== this.loadRequestId || !vehicles || vehicles.length === 0) return;
 
             const vin = vehicles[0].vin;
             const trips = await window.apiClient.getJson(`/api/trips?vin=${encodeURIComponent(vin)}`);
+            if (requestId !== this.loadRequestId) return;
 
             trips.slice(0, 20).forEach((trip) => {
                 const option = document.createElement('option');
@@ -90,38 +138,6 @@ class GeocoderTester {
                 const dist = typeof trip.distance_km === 'number' ? trip.distance_km.toFixed(1) : '0.0';
                 option.textContent = `${date} - ${dist} km`;
                 this.testTripSelect.appendChild(option);
-            });
-
-            this.testTripSelect.addEventListener('change', (event) => {
-                const startLatEl = document.getElementById('test-start-lat');
-                const startLonEl = document.getElementById('test-start-lon');
-                const endLatEl = document.getElementById('test-end-lat');
-                const endLonEl = document.getElementById('test-end-lon');
-
-                if (!event.target.value) {
-                    if (startLatEl) startLatEl.value = '';
-                    if (startLonEl) startLonEl.value = '';
-                    if (endLatEl) endLatEl.value = '';
-                    if (endLonEl) endLonEl.value = '';
-                    this.clearMapLayers();
-                    return;
-                }
-
-                try {
-                    const coords = JSON.parse(event.target.value);
-                    if (startLatEl) startLatEl.value = coords.start_lat ?? '';
-                    if (startLonEl) startLonEl.value = coords.start_lon ?? '';
-                    if (endLatEl) endLatEl.value = coords.end_lat ?? '';
-                    if (endLonEl) endLonEl.value = coords.end_lon ?? '';
-                    this.updateMapWithCoords(
-                        coords.start_lat,
-                        coords.start_lon,
-                        coords.end_lat,
-                        coords.end_lon
-                    );
-                } catch (err) {
-                    console.error('Failed to parse selected trip coordinates:', err);
-                }
             });
         } catch (err) {
             console.error('Failed to load trips for geocoder testing:', err);

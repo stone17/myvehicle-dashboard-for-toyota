@@ -139,7 +139,7 @@
             if (!this.form) return;
             this.providerSelect?.addEventListener('change', () => this.toggleKeyFields());
             window.addEventListener('databaseReplaced', () => {
-                this.statusEl.textContent = ''; // refreshStatus() only writes if there are pending trips.
+                window.clearStatusMessage(this.statusEl); // refreshStatus() only writes if there are pending trips.
                 this.refreshStatus();
             });
             this.form.addEventListener('submit', (event) => {
