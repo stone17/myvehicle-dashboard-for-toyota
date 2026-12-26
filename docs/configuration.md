@@ -30,6 +30,8 @@ The defaults are in `backend/default_config.yaml` and should not be changed. Ver
     *   `warn_km` / `warn_days`: How far ahead to remind you.
     *   `notify`: Show the reminder on every page.
     *   `history_categories`: Service history categories that count as a service (default `MNT`; empty accepts every record).
+*   `database`: Copies of the database, see [Backup](installation.md#backup--moving-to-another-installation).
+    *   `copies_to_keep`: How many copies saved before an import are kept (1–10, default `3`).
 *   `mqtt`: Broker connection and published sensors, see [Home Assistant](home-assistant.md) and [Domoticz](domoticz.md).
 *   `remote_control`: Opt-in vehicle write-back settings (`enabled: false` by default so the dashboard stays strictly read-only). Requires `ALLOW_UNSECURE=false` and a Full Access (`admin`) account, see [Login Wall & User Accounts](access-control.md).
     *   `allow_locks` / `allow_climate`: Independently allow door/trunk lock commands and bundled V2 climate + defroster + steering/seat heater commands.

@@ -137,7 +137,8 @@
     opacity: 0.55;
 }
 
-#remote-refresh-delay {
+#remote-refresh-delay,
+#database-copies-keep {
     max-width: 120px;
 }
 
@@ -195,6 +196,7 @@
 }
 
 .settings-table-wrap {
+    margin-bottom: 14px;
     overflow-x: auto;
 }
 

@@ -9,7 +9,6 @@ from starlette.background import BackgroundTask
 
 from .. import time_utils
 from ..config import config_manager
-from ..database_copies import database_copies
 from ..database_importer import database_importer
 from ..database_transfer import DatabaseTransferError, database_transfer
 from ..mqtt_insights import NewTripTracker
@@ -83,7 +82,7 @@ async def import_database(request: Request):
 def list_copies():
     """The size of the database and the copies saved before imports, newest first."""
     try:
-        return {"size_bytes": database_transfer.live_size_bytes(), "copies": database_copies.list()}
+        return database_transfer.overview()
     except Exception as e:
         raise _http_error("copy list", e)
 

@@ -95,6 +95,7 @@
             await this.run(t('settings.database_copies_restoring', 'Restoring the database…'), async () => {
                 const url = `/api/database/copies/${encodeURIComponent(copy.name)}/restore`;
                 const result = await window.apiClient.sendJson('PUT', url);
+                window.dispatchEvent(new Event('databaseReplaced'));
                 return t('settings.database_copies_restored', 'Restored the database with {trips} trips.', result);
             });
         }

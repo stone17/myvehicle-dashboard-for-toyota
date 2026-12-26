@@ -158,4 +158,4 @@ Trips can only be fetched again as long as Toyota still has them, and the daily 
 *   A copy needs about as much space as the database itself. If you download backups regularly, you can keep fewer.
 *   With the login wall active, only Full Access accounts can export and import.
 
-**Back up everything:** Stop the container and copy the whole `data` folder. It includes your settings and your Toyota login together with the key to decrypt it. Don't copy the folder while the dashboard is running, because the copy of the database can be damaged. In Home Assistant, include the app in your Home Assistant backups instead.
+**Back up everything:** Stop the container and copy the whole `data` folder. It includes your settings and your Toyota login together with the key to decrypt it. Don't copy the folder while the dashboard is running, because the copy of the database can be damaged. In Home Assistant, include the app in your Home Assistant backups instead. They contain everything except the *Saved Copies*, which would only make them larger.

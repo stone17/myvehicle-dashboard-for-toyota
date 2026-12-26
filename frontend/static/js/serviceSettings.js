@@ -122,6 +122,7 @@
                 this.save();
             });
             window.addEventListener('i18nUpdated', () => this.renderAvailableCategories());
+            window.addEventListener('databaseReplaced', () => this.loadAvailableCategories());
         }
     }
 

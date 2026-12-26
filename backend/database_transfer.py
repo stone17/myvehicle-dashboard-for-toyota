@@ -271,9 +271,13 @@ class DatabaseTransfer:
             self._find_copy(name).unlink()
         _LOGGER.info(f"Deleted the database copy {name}.")
 
-    @staticmethod
-    def live_size_bytes() -> int:
-        return Path(database.engine.url.database).stat().st_size
+    def overview(self) -> dict:
+        """The size of the database and the saved copies; waits for a running import, which changes both."""
+        with self._lock:
+            return {
+                "size_bytes": Path(database.engine.url.database).stat().st_size,
+                "copies": database_copies.list(),
+            }
 
 
 database_transfer = DatabaseTransfer()

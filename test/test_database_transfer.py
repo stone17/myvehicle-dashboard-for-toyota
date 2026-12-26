@@ -4,6 +4,7 @@ import datetime
 import os
 import sqlite3
 import time
+from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from contextlib import closing
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -243,6 +244,16 @@ async def test_copy_stays_if_going_back_fails(client, live_db, exports, monkeypa
     response = await upload(client, exports[0])
     assert response.status_code == 500 and "Restore the newest saved copy" in response.json()["detail"]
     assert [copy["trips"] for copy in await saved_copies(client)] == [5]
+
+
+def test_overview_waits_for_a_running_import(live_db):
+    """Otherwise it could list a copy that the import is about to delete."""
+    with ThreadPoolExecutor() as pool:
+        with database_transfer._lock:
+            overview = pool.submit(database_transfer.overview)
+            with pytest.raises(TimeoutError):
+                overview.result(timeout=0.2)
+        assert overview.result(timeout=10)["copies"] == []
 
 
 @pytest.mark.parametrize("value, expected", [(None, 3), ("x", 3), (0, 1), ("5", 5), (99, 10)])

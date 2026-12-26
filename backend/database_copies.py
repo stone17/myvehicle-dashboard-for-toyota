@@ -71,6 +71,7 @@ class DatabaseCopies:
     def _trip_count(path: Path) -> Optional[int]:
         try:
             with closing(sqlite3.connect(f"{path.resolve().as_uri()}?immutable=1", uri=True)) as connection:
+                connection.execute("PRAGMA trusted_schema=OFF")
                 return connection.execute("SELECT COUNT(*) FROM trips").fetchone()[0]
         except sqlite3.Error as e:
             _LOGGER.warning(f"Could not read the database copy {path}: {e}")
