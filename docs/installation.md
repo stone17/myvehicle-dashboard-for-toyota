@@ -18,7 +18,7 @@ The easiest way if you use Home Assistant OS. The app (formerly called add-on) r
 
 The app's **Configuration** tab has switches to turn the login off and to [reset the dashboard accounts](access-control.md#changing-or-resetting-a-password), and you can change the port there. Everything is explained on its **Documentation** tab. To see the car in Home Assistant itself, [connect the dashboard to your MQTT broker](home-assistant.md#requirements).
 
-**Switching from Docker:** the app starts with an empty database. Fetch your past trips again during the first-time setup, and stop the old container, because two dashboards would overwrite each other's MQTT messages.
+**Switching from Docker:** the app starts with an empty database. To keep your trips and readings, [export the database](#backup--moving-to-another-installation) in the old dashboard and import it in the app (both need version 0.8.0 or later). Settings, passwords and accounts are not included, so set them up again. Then stop the old container, because two dashboards would overwrite each other's MQTT messages.
 
 ## Docker Image
 
