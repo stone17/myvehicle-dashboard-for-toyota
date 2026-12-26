@@ -1,7 +1,7 @@
 """Replaces the database and brings everything that was derived from the old one in line."""
 
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from fastapi.concurrency import run_in_threadpool
 
@@ -12,19 +12,26 @@ from .mqtt_insights import NewTripTracker
 
 
 class DatabaseImporter:
-    """Import of a database file into the running dashboard."""
+    """Replaces the database of the running dashboard. The trip tracker should be the one that sends the events."""
 
     @staticmethod
-    def _replace(path: Path, trip_tracker: NewTripTracker) -> dict:
-        with trip_tracker.database_replacement():
-            return database_transfer.import_file(path)
+    async def _run(replace: Callable[[], dict], trip_tracker: Optional[NewTripTracker]) -> dict:
+        def replace_silently() -> dict:
+            with (trip_tracker or NewTripTracker()).database_replacement():
+                return replace()
 
-    async def run(self, path: Path, trip_tracker: Optional[NewTripTracker] = None) -> dict:
-        """Returns the number of imported records. The tracker should be the one that sends the events."""
-        counts = await run_in_threadpool(self._replace, path, trip_tracker or NewTripTracker())
+        counts = await run_in_threadpool(replace_silently)
         fetcher_service.forget_service_history_refresh()
         await vehicle_cache.clear_service_histories()
         return counts
+
+    async def import_file(self, path: Path, trip_tracker: Optional[NewTripTracker] = None) -> dict:
+        """Returns the number of imported records."""
+        return await self._run(lambda: database_transfer.import_file(path), trip_tracker)
+
+    async def restore_copy(self, name: str, trip_tracker: Optional[NewTripTracker] = None) -> dict:
+        """Returns the number of restored records."""
+        return await self._run(lambda: database_transfer.restore_copy(name), trip_tracker)
 
 
 database_importer = DatabaseImporter()

@@ -98,6 +98,9 @@ update_check:
   branch: main
   notify_on: commits
   dismissed: ""
+database:
+  # Before an import, the current database is saved as a copy; the oldest ones are deleted (1 to 10).
+  copies_to_keep: 3
 service_reminder:
   interval_km: 15000
   interval_months: 12

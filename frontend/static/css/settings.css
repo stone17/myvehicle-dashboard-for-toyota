@@ -194,29 +194,29 @@
     max-width: 320px;
 }
 
-.auth-users-table-wrap {
+.settings-table-wrap {
     overflow-x: auto;
 }
 
-.auth-users-table {
+.settings-table {
     width: 100%;
     border-collapse: collapse;
     font-size: 0.9em;
 }
 
-.auth-users-table th,
-.auth-users-table td {
+.settings-table th,
+.settings-table td {
     padding: 6px 8px;
     border-bottom: 1px solid var(--border-color);
     text-align: left;
     vertical-align: middle;
 }
 
-.auth-users-table select {
+.settings-table select {
     padding: 4px 6px;
 }
 
-.auth-user-actions,
+.settings-row-actions,
 .auth-inline-reset {
     display: flex;
     flex-wrap: wrap;

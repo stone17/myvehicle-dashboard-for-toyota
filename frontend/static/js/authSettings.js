@@ -135,7 +135,7 @@
 
             const actionsCell = document.createElement('td');
             const actions = document.createElement('div');
-            actions.className = 'auth-user-actions';
+            actions.className = 'settings-row-actions';
             const resetForm = this.buildInlineResetForm(user, actions);
             actions.append(
                 this.buildActionButton('settings.security_reset_password', 'Reset Password', 'small-btn', () => {

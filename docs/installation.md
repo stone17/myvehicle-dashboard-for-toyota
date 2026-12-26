@@ -154,7 +154,8 @@ Trips can only be fetched again as long as Toyota still has them, and the daily 
 
 *   The file contains no settings, passwords or accounts, so set these up again in a new installation.
 *   It shows where and when you drove. Keep it in a safe place.
-*   The database from before the last import is kept as `before_import.db` in the `data` folder.
+*   Before every import, the dashboard saves a copy of the current database. *Saved Copies* lists them with their size: *Restore* goes back to one, and *Delete* frees the space. The newest 3 are kept, which you can change to 1 to 10. They are stored in `data/database_copies`.
+*   A copy needs about as much space as the database itself. If you download backups regularly, you can keep fewer.
 *   With the login wall active, only Full Access accounts can export and import.
 
 **Back up everything:** Stop the container and copy the whole `data` folder. It includes your settings and your Toyota login together with the key to decrypt it. Don't copy the folder while the dashboard is running, because the copy of the database can be damaged. In Home Assistant, include the app in your Home Assistant backups instead.

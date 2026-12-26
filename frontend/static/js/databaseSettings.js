@@ -8,12 +8,18 @@
             this.importBtn = document.getElementById('database-import-btn');
             this.fileInput = document.getElementById('database-import-file');
             this.statusEl = document.getElementById('database-status-message');
+            this.section = document.getElementById('database-settings-section');
+            this.copies = new window.DatabaseCopiesPanel((busyText, action) => this.run(busyText, action));
+        }
+
+        load(databaseConfig) {
+            return this.copies.load(databaseConfig);
         }
 
         /** Runs an action with the buttons locked and a permanent status text; errors are shown as a toast. */
         async run(busyText, action) {
-            const buttons = [this.exportBtn, this.importBtn];
-            buttons.forEach((button) => { button.disabled = true; });
+            const setLocked = (locked) => this.section.querySelectorAll('button').forEach((button) => { button.disabled = locked; });
+            setLocked(true);
             window.showStatusMessage(this.statusEl, busyText, 'info', 0);
             try {
                 window.showStatusMessage(this.statusEl, await action(), 'success', 0);
@@ -21,7 +27,8 @@
                 console.error('Database transfer failed:', err);
                 window.showStatusMessage(this.statusEl, `Error: ${err.message}`, 'error');
             } finally {
-                buttons.forEach((button) => { button.disabled = false; });
+                await this.copies.refresh();
+                setLocked(false);
             }
         }
 
@@ -35,7 +42,7 @@
         async importDatabase(file) {
             const question = t(
                 'settings.database_import_confirm',
-                'Replace all trips and readings in this dashboard with those in {file}? What is stored now will be overwritten.',
+                'Replace all trips and readings in this dashboard with those in {file}? The current database is saved as a copy first.',
                 { file: file.name }
             );
             if (!window.confirm(question)) return;
@@ -50,6 +57,7 @@
         }
 
         bind() {
+            this.copies.bind();
             this.exportBtn?.addEventListener('click', () => this.exportDatabase());
             this.importBtn?.addEventListener('click', () => this.fileInput.click());
             this.fileInput?.addEventListener('change', async () => {

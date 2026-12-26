@@ -16,7 +16,7 @@
 *   **Trip History:** A sortable, filterable table of all your trips with configurable, reorderable columns. Click a trip to see its GPS route on the map, and step through trips with *Prev / Next*.
 *   **Map Analysis Tools:** Filter trips by drawing an area (or separate start/end areas) on the map, filter by country, and show a heatmap of the selected trips.
 *   **CSV Export:** Export the filtered trip list, including the outdoor temperature, to CSV.
-*   **Database Export & Import:** Download the whole database as a [backup or to move it](installation.md#backup--moving-to-another-installation) to another installation.
+*   **Database Export & Import:** Download the whole database as a [backup or to move it](installation.md#backup--moving-to-another-installation) to another installation. Before an import, the current database is saved so you can go back to it.
 *   **Notifications:** View the notifications the vehicle reported.
 
 ## Driving Statistics

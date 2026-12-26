@@ -9,10 +9,13 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+import pytest_asyncio
 from sqlalchemy.orm import sessionmaker
 
 from backend import database, database_transfer as transfer_module
 from backend.cache_manager import vehicle_cache
+from backend.config import config_manager
+from backend.database_copies import database_copies
 from backend.database_transfer import database_transfer
 from backend.fetcher import fetcher_service
 from backend.main import app
@@ -57,6 +60,10 @@ def leftovers(data_dir):
     return list(data_dir.glob("db_transfer_*"))
 
 
+async def saved_copies(client):
+    return (await client.get("/api/database/copies")).json()["copies"]
+
+
 async def upload(client, content, **kwargs):
     return await client.post("/api/database/import", content=content, headers=kwargs.get("headers", HEADERS))
 
@@ -85,8 +92,7 @@ async def test_export_and_import_restore_the_database(client, live_db, tmp_path)
     assert trip_days() == [1, 2, 3]
     add_trips(1, start_day=9)  # The dashboard can keep writing.
     assert trip_days() == [1, 2, 3, 9]
-    with closing(sqlite3.connect(live_db.parent / "before_import.db")) as connection:
-        assert connection.execute("SELECT COUNT(*) FROM trips").fetchone() == (1,)
+    assert [copy["trips"] for copy in await saved_copies(client)] == [1]
     assert leftovers(live_db.parent) == []
 
 
@@ -134,6 +140,115 @@ async def test_wal_file_and_statistics_tables_are_accepted(client, live_db, tmp_
 def test_connections_do_not_trust_the_schema(live_db):
     with database.engine.connect() as connection:
         assert connection.exec_driver_sql("PRAGMA trusted_schema").scalar() == 0
+
+
+# --- Saved copies ------------------------------------------------------------------------------
+
+
+@pytest_asyncio.fixture
+async def exports(client, live_db):
+    """Exports with 1, 2, 3... trips; the live database holds the last one."""
+    files = []
+    for day in range(1, 6):
+        add_trips(1, start_day=day)
+        files.append((await client.get("/api/database/export")).content)
+    return files
+
+
+@pytest.mark.asyncio
+async def test_newest_copies_are_kept(client, live_db, exports, monkeypatch):
+    monkeypatch.setitem(config_manager.settings, "database", {"copies_to_keep": 2})
+    for content in exports[:3]:
+        assert (await upload(client, content)).status_code == 200
+    status = (await client.get("/api/database/copies")).json()
+    assert [copy["trips"] for copy in status["copies"]] == [2, 1]  # The one with 5 trips was the oldest.
+    assert status["size_bytes"] == live_db.stat().st_size
+    assert all(copy["size_bytes"] > 0 and copy["saved_at"].endswith("+00:00") for copy in status["copies"])
+
+
+@pytest.mark.asyncio
+async def test_restore_swaps_and_can_be_undone(client, live_db, exports, monkeypatch):
+    monkeypatch.setitem(config_manager.settings, "database", {"copies_to_keep": 2})
+    await upload(client, exports[0])
+    await upload(client, exports[1])
+    assert [copy["trips"] for copy in await saved_copies(client)] == [1, 5]
+
+    for expected_live, expected_copies in ((5, [2, 1]), (2, [5, 1])):
+        copy = next(copy for copy in await saved_copies(client) if copy["trips"] == expected_live)
+        response = await client.put(f"/api/database/copies/{copy['name']}/restore")
+        assert response.status_code == 200 and response.json()["trips"] == expected_live
+        assert len(trip_days()) == expected_live
+        assert [copy["trips"] for copy in await saved_copies(client)] == expected_copies
+
+
+@pytest.mark.asyncio
+async def test_copy_with_an_additional_table_can_be_restored(client, live_db, exports):
+    """A file with such a table is refused, but the user's own database must always come back."""
+    make_file(live_db, "CREATE TABLE notes (id INTEGER)")
+    await upload(client, exports[0])
+    (copy,) = await saved_copies(client)
+    assert (await client.put(f"/api/database/copies/{copy['name']}/restore")).status_code == 200
+    assert len(trip_days()) == 5
+
+
+@pytest.mark.asyncio
+async def test_no_copy_of_an_empty_database(client, live_db, exports):
+    with closing(database.SessionLocal()) as db:
+        db.query(database.Trip).delete()
+        db.query(database.VehicleReading).delete()
+        db.commit()
+    assert (await upload(client, exports[0])).status_code == 200
+    assert await saved_copies(client) == []
+
+
+@pytest.mark.asyncio
+async def test_copy_can_be_deleted_but_no_other_file(client, live_db, exports):
+    await upload(client, exports[0])
+    (copy,) = await saved_copies(client)
+    foreign = live_db.parent / "database_copies" / "mine.db"
+    foreign.write_bytes(b"x")
+    for name in ("mine", "..%2Fmytoyota", "2026-01-01_00-00-00-000000"):
+        assert (await client.delete(f"/api/database/copies/{name}")).status_code == 404
+        assert (await client.put(f"/api/database/copies/{name}/restore")).status_code in (404, 405)
+    assert (await client.delete(f"/api/database/copies/{copy['name']}")).status_code == 200
+    assert await saved_copies(client) == [] and foreign.exists() and live_db.exists()
+
+
+@pytest.mark.asyncio
+async def test_unusable_result_goes_back_to_the_previous_database(client, live_db, exports, tmp_path):
+    """The file passes all checks, but the dashboard cannot read its dates."""
+    path = tmp_path / "bad.db"
+    path.write_bytes(exports[0])
+    bad = make_file(path, "UPDATE trips SET start_timestamp = 'yesterday'")
+    response = await upload(client, bad)
+    assert response.status_code == 400 and "previous one was kept" in response.json()["detail"]
+    assert trip_days() == [1, 2, 3, 4, 5] and await saved_copies(client) == []
+
+
+@pytest.mark.asyncio
+async def test_copy_stays_if_going_back_fails(client, live_db, exports, monkeypatch):
+    write_live, calls = database_transfer._write_live, []
+
+    def fail_second_time(path):
+        calls.append(path)
+        if len(calls) == 2:
+            raise OSError("disk full")
+        write_live(path)
+
+    def fail():
+        raise ValueError("upgrade failed")
+
+    monkeypatch.setattr(database_transfer, "_write_live", fail_second_time)
+    monkeypatch.setattr(database_transfer, "_upgrade_live", fail)
+    response = await upload(client, exports[0])
+    assert response.status_code == 500 and "Restore the newest saved copy" in response.json()["detail"]
+    assert [copy["trips"] for copy in await saved_copies(client)] == [5]
+
+
+@pytest.mark.parametrize("value, expected", [(None, 3), ("x", 3), (0, 1), ("5", 5), (99, 10)])
+def test_copies_to_keep_is_limited(test_data_dir, monkeypatch, value, expected):
+    monkeypatch.setitem(config_manager.settings, "database", {"copies_to_keep": value})
+    assert database_copies.copies_to_keep() == expected
 
 
 # --- What follows an import --------------------------------------------------------------------
@@ -234,7 +349,7 @@ async def test_unusable_files_change_nothing(client, live_db, tmp_path):
         response = await upload(client, content)
         assert response.status_code == 400 and message in response.json()["detail"], response.text
     assert trip_days() == [1, 2, 3, 4]
-    assert leftovers(live_db.parent) == [] and not (live_db.parent / "before_import.db").exists()
+    assert leftovers(live_db.parent) == [] and await saved_copies(client) == []
 
 
 @pytest.mark.asyncio
@@ -259,7 +374,7 @@ async def test_locked_database_is_reported_and_kept(client, live_db, monkeypatch
         response = await upload(client, content)
         writer.rollback()
     assert response.status_code == 503 and "busy" in response.json()["detail"]
-    assert trip_days() == [1, 2, 5]
+    assert trip_days() == [1, 2, 5] and await saved_copies(client) == []
 
 
 def test_old_leftovers_are_deleted(live_db):
@@ -279,6 +394,9 @@ async def test_only_full_access_accounts_may_transfer(viewer_client, unauth_clie
     for client, status in ((viewer_client, 403), (unauth_client, 401)):
         assert (await client.get("/api/database/export")).status_code == status
         assert (await upload(client, b"x")).status_code == status
+        assert (await client.get("/api/database/copies")).status_code == status
+        assert (await client.put("/api/database/copies/x/restore")).status_code == status
+        assert (await client.delete("/api/database/copies/x")).status_code == status
 
 
 @pytest.mark.asyncio

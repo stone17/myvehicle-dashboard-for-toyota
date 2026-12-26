@@ -1,7 +1,8 @@
 """Export and import of the whole trip database as a plain SQLite file.
 
 Both directions use SQLite's online backup, which copies a consistent state while the dashboard keeps
-running. An import either replaces the whole content or, if it fails, changes nothing.
+running. An import either replaces the whole content or, if it fails, changes nothing. The previous database
+is kept as a copy (see database_copies.py).
 """
 
 import logging
@@ -15,19 +16,20 @@ from pathlib import Path
 from typing import Iterator
 
 from . import config, database
+from .database_copies import database_copies
 
 _LOGGER = logging.getLogger(__name__)
 
 SQLITE_HEADER = b"SQLite format 3\x00"
 SQLITE_DONE = 101
 TEMP_PREFIX = "db_transfer_"
-SAFETY_COPY_FILENAME = "before_import.db"
 LOCK_TIMEOUT_SECONDS = 30
 LEFTOVER_AGE_SECONDS = 24 * 3600
 # Columns a trips table cannot do without; init_db() adds the ones that later versions introduced.
 REQUIRED_TRIP_COLUMNS = {"id", "vin", "start_timestamp"}
 # Tables that SQLite creates by itself, e.g. when someone ran ANALYZE.
 SQLITE_TABLES = {"sqlite_sequence", "sqlite_stat1", "sqlite_stat4"}
+STORED_MODELS = (database.Trip, database.VehicleReading, database.ServiceHistory)
 
 
 class DatabaseTransferError(Exception):
@@ -48,12 +50,21 @@ class DatabaseBusyError(DatabaseTransferError):
     http_status = 503
 
 
+class UnknownCopyError(DatabaseTransferError):
+    """There is no saved copy with this name."""
+
+    http_status = 404
+
+
 class DatabaseFileValidator:
-    """Checks an uploaded file before anything is replaced."""
+    """Checks a file before anything is replaced."""
 
     @classmethod
-    def summary(cls, path: Path) -> dict:
-        """Returns the number of records of each kind; raises InvalidDatabaseError if the file is unusable."""
+    def summary(cls, path: Path, own_copy: bool = False) -> dict:
+        """Returns the number of records of each kind; raises InvalidDatabaseError if the file is unusable.
+
+        A copy that the dashboard made itself may contain additional tables that someone added.
+        """
         with open(path, "rb") as f:
             if f.read(len(SQLITE_HEADER)) != SQLITE_HEADER:
                 raise InvalidDatabaseError("This file is not an SQLite database.")
@@ -61,15 +72,13 @@ class DatabaseFileValidator:
             # immutable: the file is our own temporary copy, and SQLite must not create files next to it.
             with closing(sqlite3.connect(f"{path.resolve().as_uri()}?immutable=1", uri=True)) as connection:
                 connection.execute("PRAGMA trusted_schema=OFF")
+                if not own_copy:
+                    cls._check_objects(connection)
                 cls._check_schema(connection)
                 problem = connection.execute("PRAGMA integrity_check(1)").fetchone()[0]
                 if problem != "ok":
                     raise InvalidDatabaseError(f"The database file is damaged: {problem}")
-                counts = {
-                    "trips": cls._count(connection, database.Trip),
-                    "readings": cls._count(connection, database.VehicleReading),
-                    "service_records": cls._count(connection, database.ServiceHistory),
-                }
+                counts = cls.counts(connection)
         except sqlite3.Error as e:
             raise InvalidDatabaseError(f"The database file cannot be read: {e}") from e
         if not any(counts.values()):
@@ -87,6 +96,14 @@ class DatabaseFileValidator:
             return 0
         return connection.execute(f'SELECT COUNT(*) FROM "{model.__tablename__}"').fetchone()[0]
 
+    @classmethod
+    def counts(cls, connection: sqlite3.Connection) -> dict:
+        return {
+            "trips": cls._count(connection, database.Trip),
+            "readings": cls._count(connection, database.VehicleReading),
+            "service_records": cls._count(connection, database.ServiceHistory),
+        }
+
     @staticmethod
     def _check_objects(connection: sqlite3.Connection) -> None:
         """Refuses everything the dashboard never creates: triggers, views, virtual and unknown tables."""
@@ -102,8 +119,7 @@ class DatabaseFileValidator:
 
     @classmethod
     def _check_schema(cls, connection: sqlite3.Connection) -> None:
-        cls._check_objects(connection)
-        for model in (database.Trip, database.VehicleReading, database.ServiceHistory):
+        for model in STORED_MODELS:
             table = model.__table__
             columns = cls._columns(connection, model)
             if not columns:
@@ -123,11 +139,6 @@ class DatabaseTransfer:
 
     def __init__(self):
         self._lock = threading.Lock()
-
-    @property
-    def safety_copy_path(self) -> Path:
-        """The database as it was before the last import."""
-        return config.DATA_DIR / SAFETY_COPY_FILENAME
 
     @staticmethod
     def _delete_leftovers() -> None:
@@ -181,24 +192,88 @@ class DatabaseTransfer:
             raise
         return path
 
+    def _write_live(self, path: Path) -> None:
+        with closing(sqlite3.connect(path)) as source, self._live_connection() as live:
+            source.execute("PRAGMA trusted_schema=OFF")
+            # The journal mode is part of the file: without this, a WAL file would switch the live database.
+            source.execute("PRAGMA journal_mode=DELETE")
+            self._copy(source, live)
+
+    @staticmethod
+    def _upgrade_live() -> None:
+        """Adds what an older version did not have yet, and makes sure that the dashboard can read the result."""
+        database.db_manager.init_db()
+        with closing(database.SessionLocal()) as db:
+            for model in STORED_MODELS:
+                db.query(model).first()
+
+    def _replace_live(self, path: Path, previous: Path) -> None:
+        """Replaces the live database, or raises and leaves it as saved in 'previous'."""
+        try:
+            self._write_live(path)
+        except Exception:
+            previous.unlink(missing_ok=True)  # Nothing was replaced.
+            raise
+        try:
+            self._upgrade_live()
+        except Exception as e:
+            _LOGGER.error(f"The new database is not usable, going back to the previous one: {e}", exc_info=True)
+            try:
+                self._write_live(previous)
+            except Exception as revert_error:
+                _LOGGER.critical(f"Could not go back to the previous database {previous}: {revert_error}", exc_info=True)
+                raise DatabaseTransferError(
+                    "The new database is not usable, and going back failed. Restore the newest saved copy."
+                ) from revert_error
+            previous.unlink(missing_ok=True)
+            raise InvalidDatabaseError(f"The database is not usable, so the previous one was kept: {e}") from e
+
+    def _import(self, path: Path, own_copy: bool = False) -> dict:
+        """Replaces the live database with the file and saves the previous one as a copy. Needs the lock."""
+        counts = DatabaseFileValidator.summary(path, own_copy)
+        with self._live_connection() as live:
+            had_data = any(DatabaseFileValidator.counts(live).values())
+        previous = database_copies.add(self.export())
+        self._replace_live(path, previous)
+        if not had_data:
+            previous.unlink(missing_ok=True)
+        return counts
+
     def import_file(self, path: Path) -> dict:
-        """Replaces the live database with the file; the previous content is kept as before_import.db."""
-        counts = DatabaseFileValidator.summary(path)
+        """Replaces the live database with an uploaded file; returns the number of records of each kind."""
         with self._lock:
-            safety_copy = self.export()
-            os.replace(safety_copy, self.safety_copy_path)
-            with closing(sqlite3.connect(path)) as source, self._live_connection() as live:
-                source.execute("PRAGMA trusted_schema=OFF")
-                # The journal mode is part of the file: without this, a WAL file would switch the live database.
-                source.execute("PRAGMA journal_mode=DELETE")
-                self._copy(source, live)
-            database.db_manager.init_db()  # Adds what an older version did not have yet.
+            counts = self._import(path)
+            database_copies.delete_surplus()
         _LOGGER.warning(
             f"Imported a database with {counts['trips']} trips, {counts['readings']} readings and "
-            f"{counts['service_records']} service records. "
-            f"The previous database was saved as {self.safety_copy_path}."
+            f"{counts['service_records']} service records."
         )
         return counts
+
+    @staticmethod
+    def _find_copy(name: str) -> Path:
+        path = database_copies.find(name)
+        if path is None:
+            raise UnknownCopyError("This copy does not exist anymore.")
+        return path
+
+    def restore_copy(self, name: str) -> dict:
+        """Swaps the live database and a saved copy, so this can be undone and needs no more space."""
+        with self._lock:
+            path = self._find_copy(name)
+            counts = self._import(path, own_copy=True)
+            path.unlink(missing_ok=True)
+        _LOGGER.warning(f"Restored the database copy {name} with {counts['trips']} trips.")
+        return counts
+
+    def delete_copy(self, name: str) -> None:
+        with self._lock:
+            self._find_copy(name).unlink()
+        _LOGGER.info(f"Deleted the database copy {name}.")
+
+    @staticmethod
+    def live_size_bytes() -> int:
+        return Path(database.engine.url.database).stat().st_size
 
 
 database_transfer = DatabaseTransfer()

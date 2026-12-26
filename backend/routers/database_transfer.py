@@ -1,5 +1,6 @@
 import logging
 from pathlib import Path
+from typing import Optional
 
 import aiofiles
 from fastapi import APIRouter, HTTPException, Request
@@ -8,8 +9,10 @@ from starlette.background import BackgroundTask
 
 from .. import time_utils
 from ..config import config_manager
+from ..database_copies import database_copies
 from ..database_importer import database_importer
 from ..database_transfer import DatabaseTransferError, database_transfer
+from ..mqtt_insights import NewTripTracker
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -42,6 +45,11 @@ def export_database():
     )
 
 
+def _trip_tracker(request: Request) -> Optional[NewTripTracker]:
+    mqtt_handler = getattr(request.app.state, "mqtt_handler", None)
+    return mqtt_handler.trip_tracker if mqtt_handler else None
+
+
 async def _save_upload(request: Request, path: Path) -> None:
     size = 0
     async with aiofiles.open(path, "wb") as f:
@@ -62,11 +70,39 @@ async def import_database(request: Request):
     path = database_transfer.temp_file()
     try:
         await _save_upload(request, path)
-        mqtt_handler = getattr(request.app.state, "mqtt_handler", None)
-        return await database_importer.run(path, mqtt_handler.trip_tracker if mqtt_handler else None)
+        return await database_importer.import_file(path, _trip_tracker(request))
     except HTTPException:
         raise
     except Exception as e:
         raise _http_error("import", e)
     finally:
         path.unlink(missing_ok=True)
+
+
+@router.get("/copies")
+def list_copies():
+    """The size of the database and the copies saved before imports, newest first."""
+    try:
+        return {"size_bytes": database_transfer.live_size_bytes(), "copies": database_copies.list()}
+    except Exception as e:
+        raise _http_error("copy list", e)
+
+
+# PUT and DELETE: like the content type above, they keep other websites out when there is no login wall.
+@router.put("/copies/{name}/restore")
+async def restore_copy(name: str, request: Request):
+    """Swaps the database and a saved copy."""
+    try:
+        return await database_importer.restore_copy(name, _trip_tracker(request))
+    except Exception as e:
+        raise _http_error("restore", e)
+
+
+@router.delete("/copies/{name}")
+def delete_copy(name: str):
+    """Deletes a saved copy."""
+    try:
+        database_transfer.delete_copy(name)
+        return {"message": "Copy deleted."}
+    except Exception as e:
+        raise _http_error("copy deletion", e)

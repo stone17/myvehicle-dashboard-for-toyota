@@ -277,6 +277,7 @@ class SettingsPage {
             this.remoteControlSettings.load(config.remote_control || {}, config.security || {});
             this.updateSettings.load(config.update_check || {});
             this.serviceSettings.load(config.service_reminder || {});
+            this.databaseSettings.load(config.database || {});
 
             const mqtt = config.mqtt || {};
             setCheck('mqtt-enabled', mqtt.enabled || false);
