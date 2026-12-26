@@ -76,6 +76,25 @@ class ToyotaFetcherService:
         except Exception as e:
             _LOGGER.warning(f"Failed to close Toyota API client: {e}")
 
+    @staticmethod
+    def _store_trip_values(db, trip, values: dict) -> bool:
+        """Saves looked-up values, unless a database import gave the trip's id to another trip meanwhile."""
+        if not values:
+            return True
+        updated = (
+            db.query(database.Trip)
+            .filter(
+                database.Trip.id == trip.id,
+                database.Trip.vin == trip.vin,
+                database.Trip.start_timestamp == trip.start_timestamp,
+            )
+            .update(values, synchronize_session=False)
+        )
+        db.commit()
+        if not updated:
+            _LOGGER.info("Discarded looked-up trip data: the trip was replaced or deleted meanwhile.")
+        return bool(updated)
+
     async def reverse_geocode_trip(self, trip_id: int, force: bool = False) -> None:
         """Performs reverse geocoding for a specific trip, respecting the rate-limit semaphore."""
         async with GEOCODE_SEMAPHORE:
@@ -100,11 +119,12 @@ class ToyotaFetcherService:
                     {"attr": "end_address", "lat": trip.end_lat, "lon": trip.end_lon, "needs": needs_end_address},
                 )
 
+                values = {}
                 if not config_manager.settings.get("reverse_geocode_enabled", True):
                     for point in endpoints:
                         if point["needs"]:
-                            setattr(trip, point["attr"], f"{point['lat']}, {point['lon']}")
-                    db.commit()
+                            values[point["attr"]] = f"{point['lat']}, {point['lon']}"
+                    self._store_trip_values(db, trip, values)
                     return
 
                 geocoder = GeocoderFactory.get_geocoder(config_manager)
@@ -115,19 +135,19 @@ class ToyotaFetcherService:
                         continue
                     if point["lat"] is None or point["lon"] is None:
                         if point["needs"]:
-                            setattr(trip, point["attr"], "Unknown")
+                            values[point["attr"]] = "Unknown"
                         continue
                     address, country = await geocoder.reverse_geocode(point["lat"], point["lon"])
                     if point["needs"]:
-                        setattr(trip, point["attr"], address or "Unknown")
+                        values[point["attr"]] = address or "Unknown"
                     if needs_countries and country:
                         countries.add(country)
 
                 if needs_countries and countries:
-                    trip.countries = sorted(countries)
+                    values["countries"] = sorted(countries)
 
-                db.commit()
-                _LOGGER.info(f"Successfully geocoded trip {trip_id}.")
+                if self._store_trip_values(db, trip, values):
+                    _LOGGER.info(f"Successfully geocoded trip {trip_id}.")
             except Exception as e:
                 _LOGGER.error(f"Error during background geocoding for trip {trip_id}: {e}", exc_info=True)
                 db.rollback()
@@ -158,9 +178,8 @@ class ToyotaFetcherService:
                         f"{provider.provider_name} could not resolve an outdoor temperature for trip {trip_id}."
                     )
                     return
-                trip.outside_temp_c = temp_c
-                db.commit()
-                _LOGGER.info(f"Stored outdoor temperature {temp_c} °C for trip {trip_id}.")
+                if self._store_trip_values(db, trip, {"outside_temp_c": temp_c}):
+                    _LOGGER.info(f"Stored outdoor temperature {temp_c} °C for trip {trip_id}.")
             except Exception as e:
                 _LOGGER.error(
                     f"Error fetching outdoor temperature for trip {trip_id}: {redact_secrets(e)}",
@@ -410,6 +429,10 @@ class ToyotaFetcherService:
             return {"error": "An internal error occurred during the temperature backfill."}
         finally:
             db.close()
+
+    def forget_service_history_refresh(self) -> None:
+        """Makes the next fetch cycle download the service histories again, e.g. for an imported database."""
+        self._service_history_refreshed.clear()
 
     def _service_history_due(self, vin: Optional[str]) -> bool:
         if not vin:

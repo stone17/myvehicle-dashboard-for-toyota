@@ -7,7 +7,7 @@ The login wall is controlled by the `ALLOW_UNSECURE` environment variable (`ALLO
 *   `ALLOW_UNSECURE=true` (the default in `compose.yaml` / `docker-compose.yml`): no login prompt, so only use it on a trusted network. **Remote vehicle control (write-back) is refused** in this mode: the Settings page explains why, the API answers `403`, and MQTT vehicle commands are ignored.
 *   `ALLOW_UNSECURE=false` (also the default when the variable is unset): the login wall is active. There is **no hardcoded default username or password**—on your first visit, `/login` opens a one-time **Create Admin Account** screen where you choose your initial **Full Access** (`admin`) username and password (at least 8 characters). Once that account exists, the setup screen closes permanently.
 
-In the [Home Assistant app](development.md#running-in-home-assistant-as-an-add-on) (add-on) there is no compose file. Use the **Require login** switch on the app's **Configuration** tab instead and restart the app. It is on by default; off works like `ALLOW_UNSECURE=true`.
+In the [Home Assistant app](installation.md#home-assistant-app) (add-on) there is no compose file. Use the **Require login** switch on the app's **Configuration** tab instead and restart the app. It is on by default; off works like `ALLOW_UNSECURE=true`.
 
 ## Account Roles
 

@@ -16,6 +16,7 @@
 *   **Trip History:** A sortable, filterable table of all your trips with configurable, reorderable columns. Click a trip to see its GPS route on the map, and step through trips with *Prev / Next*.
 *   **Map Analysis Tools:** Filter trips by drawing an area (or separate start/end areas) on the map, filter by country, and show a heatmap of the selected trips.
 *   **CSV Export:** Export the filtered trip list, including the outdoor temperature, to CSV.
+*   **Database Export & Import:** Download the whole database as a [backup or to move it](installation.md#backup--moving-to-another-installation) to another installation. Before an import, the current database is saved so you can go back to it.
 *   **Notifications:** View the notifications the vehicle reported.
 
 ## Driving Statistics
@@ -59,8 +60,8 @@
 *   **Dynamic Control via MQTT:** Trigger data refreshes and control application settings (like polling frequency) via [MQTT commands](mqtt-commands.md).
 *   **Configurable Polling:** Set the data refresh schedule to a fixed interval or a specific time of day.
 *   **Secure Credential Management:** Securely save your connected services username and password via the web interface. Credentials are encrypted on disk, and API keys are masked in the UI and logs.
-*   **Optional Login Wall & Role-Based Accounts:** Enable sign-in via `ALLOW_UNSECURE=false` in Docker Compose with **Full Access** (`admin`) and **View-Only** (`viewer`) accounts; remote vehicle control is refused whenever `ALLOW_UNSECURE=true`. See [Login Wall & User Accounts](access-control.md).
+*   **Optional Login Wall & Role-Based Accounts:** Enable sign-in via `ALLOW_UNSECURE=false` in Docker Compose (on by default in the Home Assistant app) with **Full Access** (`admin`) and **View-Only** (`viewer`) accounts; remote vehicle control is refused whenever `ALLOW_UNSECURE=true`. See [Login Wall & User Accounts](access-control.md).
 *   **Localization & Units:** UI in English, German, Spanish, French, and Dutch. Metric, imperial (US) or imperial (UK) units (including °C/°F), and a configurable timezone.
 *   **Responsive UI:** Collapsible sidebar on desktop; on phones, a slide-in menu opened from the top-left button. Light and dark themes.
-*   **Docker Support:** Ready-made image for `amd64` and `arm64`, or build it yourself with Docker Compose.
+*   **Home Assistant App or Docker:** Install it from the Home Assistant app store after [adding the repository](installation.md#home-assistant-app), use the ready-made Docker image for `amd64` and `arm64`, or build it yourself.
 *   **Update Notifications:** Optionally checks GitHub once a day and shows a notification in the sidebar when new commits or a new release are available.

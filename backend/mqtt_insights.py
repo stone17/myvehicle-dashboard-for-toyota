@@ -10,8 +10,9 @@ import datetime
 import json
 import logging
 import threading
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, Iterator, List, Optional
 
 from sqlalchemy.orm import defer
 
@@ -264,16 +265,33 @@ class NewTripTracker:
         """
         with self._lock:
             state = self._load()
-            announced = state["announced_trip_start"]
-            if not announced.get(vin):
-                return
-            db = database.SessionLocal()
-            try:
-                newest = self.builder.newest_start(db, vin)
-                if newest is not None and newest > datetime.datetime.fromisoformat(announced[vin]):
-                    announced[vin] = newest.isoformat()
-                    self._save(state)
-            except Exception as e:
-                _LOGGER.error(f"Failed to skip new trips for VIN {vin}: {e}", exc_info=True)
-            finally:
-                db.close()
+            self._advance(state, vin)
+
+    @contextmanager
+    def database_replacement(self) -> Iterator[None]:
+        """Holds events back while the database is replaced, then skips the trips that came with the new one.
+
+        Positions only move forward: with an older backup, trips that were announced before the import are
+        fetched again and must stay silent, while really new ones start after the stored position anyway.
+        """
+        with self._lock:
+            yield
+            state = self._load()
+            for vin in list(state["announced_trip_start"]):
+                self._advance(state, vin)
+
+    def _advance(self, state: Dict[str, Any], vin: str) -> None:
+        """Moves a known VIN's position to its newest trip, never backwards. The caller holds the lock."""
+        announced = state["announced_trip_start"]
+        if not announced.get(vin):
+            return
+        db = database.SessionLocal()
+        try:
+            newest = self.builder.newest_start(db, vin)
+            if newest is not None and newest > datetime.datetime.fromisoformat(announced[vin]):
+                announced[vin] = newest.isoformat()
+                self._save(state)
+        except Exception as e:
+            _LOGGER.error(f"Failed to skip new trips for VIN {vin}: {e}", exc_info=True)
+        finally:
+            db.close()

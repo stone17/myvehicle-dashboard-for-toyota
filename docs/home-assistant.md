@@ -9,11 +9,13 @@ Basic readings like odometer and fuel level don't tell you much about how the ca
 *   **An event for every new trip:** Use it to trigger automations, for example a notification after a trip with high fuel consumption.
 *   **Your car on the map:** A location tracker that also works with Home Assistant zones.
 *   **Control from Home Assistant:** A button to fetch fresh data, and MQTT commands to change the polling schedule.
-*   **Long-term statistics:** Turn on *Home Assistant extras* in the MQTT settings for statistics, unit conversion and an online/offline status.
+*   **Long-term statistics:** *Home Assistant extras* in the MQTT settings add statistics, unit conversion and an online/offline status. They are on by default in the Home Assistant app; with Docker, turn them on yourself.
 
 ## Requirements
 
 You need an MQTT broker and the MQTT integration in Home Assistant. Enter the broker under **Settings → MQTT Settings** and enable MQTT.
+
+This is the same whether the dashboard runs in Docker or as a [Home Assistant app](installation.md#home-assistant-app). As an app, it reaches the *Mosquitto broker* app at host `core-mosquitto`, port `1883` (already filled in from version 0.8.0 on), with the username and password of a Home Assistant user.
 
 ## Entities
 
@@ -39,7 +41,7 @@ Units follow the dashboard's unit system; the attributes also list the units use
 
 ## Home Assistant Extras
 
-**Home Assistant extras** (MQTT settings, off by default) add state and device classes to the sensors, which gives you long-term statistics and unit conversion in Home Assistant, and an online/offline status (`<base_prefix>/status`, using an MQTT last will) so the entities show as unavailable while the dashboard is down. Leave it off if you use Domoticz: Domoticz may give existing devices a different type when these fields appear. Without the extras, the existing entities are published exactly as before.
+**Home Assistant extras** (MQTT settings, on by default in the [Home Assistant app](installation.md#home-assistant-app) from version 0.8.0 on, otherwise off) add state and device classes to the sensors, which gives you long-term statistics and unit conversion in Home Assistant, and an online/offline status (`<base_prefix>/status`, using an MQTT last will) so the entities show as unavailable while the dashboard is down. Leave it off if you use Domoticz: Domoticz may give existing devices a different type when these fields appear. Without the extras, the existing entities are published exactly as before.
 
 ## Example Automations
 

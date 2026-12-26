@@ -97,6 +97,12 @@ class VehicleCacheRepository:
 
         return await self.update_vehicle(vin, set_history) is not None
 
+    async def clear_service_histories(self) -> None:
+        """Drops the cached service histories, so readers fall back to the ones in the database."""
+        for vehicle in await self.get_vehicles():
+            if vehicle.get("vin") and "service_history" in vehicle:
+                await self.update_vehicle(vehicle["vin"], lambda cached: cached.pop("service_history", None))
+
     async def _write_unlocked(self, payload: Dict) -> None:
         target = self.cache_file
         target.parent.mkdir(parents=True, exist_ok=True)

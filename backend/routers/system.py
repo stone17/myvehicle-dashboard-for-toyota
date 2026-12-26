@@ -35,6 +35,7 @@ class MqttTestRequest(BaseModel):
     password: Optional[str] = ""
     base_topic: str
     discovery_prefix: str
+    ha_extras: bool = False
     enabled_sensors: dict
 
 

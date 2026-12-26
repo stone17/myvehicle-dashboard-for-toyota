@@ -88,6 +88,34 @@ def test_shipped_defaults_load_with_an_empty_data_dir(test_data_dir):
     assert settings["web_server"]["polling"]["mode"] == "interval"
 
 
+@pytest.mark.parametrize(
+    "channel, ha_extras, host",
+    [
+        ("addon", True, "core-mosquitto"),
+        ("image", False, "192.168.1.200"),
+        ("source", False, "192.168.1.200"),
+        ("", False, "192.168.1.200"),
+    ],
+)
+def test_mqtt_defaults_of_the_home_assistant_app(test_data_dir, channel, ha_extras, host):
+    mqtt = ConfigManager({"APP_INSTALL_CHANNEL": channel}).settings["mqtt"]
+
+    assert mqtt["ha_extras"] is ha_extras
+    assert mqtt["host"] == host
+    assert mqtt["enabled"] is False and mqtt["discovery_prefix"] == "homeassistant"
+
+
+def test_addon_defaults_do_not_override_the_users_settings(test_data_dir):
+    manager = ConfigManager({"APP_INSTALL_CHANNEL": "addon"})
+    manager.merge_and_save({"mqtt": {"enabled": True}})
+    assert manager.settings["mqtt"]["ha_extras"] is True
+
+    manager.merge_and_save({"mqtt": {"ha_extras": False, "host": "mqtt.local"}})
+    for settings in (manager.settings, ConfigManager({"APP_INSTALL_CHANNEL": "addon"}).settings):
+        assert settings["mqtt"]["ha_extras"] is False
+        assert settings["mqtt"]["host"] == "mqtt.local"
+
+
 def test_legacy_default_config_is_reported_and_ignored(test_data_dir, caplog):
     ConfigManager()
     assert "is no longer used" not in caplog.text

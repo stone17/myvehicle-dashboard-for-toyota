@@ -1,9 +1,10 @@
-import copy
 import logging
 import os
 from pathlib import Path
 from typing import Callable, List, Mapping, Optional
 import yaml
+
+from .build_info import CHANNEL_ADDON, install_channel
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -28,6 +29,8 @@ DATA_DIR = prepare_data_dir()
 
 # Shipped with the code, not in DATA_DIR: a volume mounted there would hide it in the Docker image.
 DEFAULT_CONFIG_PATH = Path(__file__).parent.resolve() / "default_config.yaml"
+# Defaults that differ in the Home Assistant app (add-on), applied on top of the ones above.
+ADDON_DEFAULT_CONFIG_PATH = DEFAULT_CONFIG_PATH.with_name("addon_default_config.yaml")
 LEGACY_DEFAULT_CONFIG_NAME = "mytoyota_config.yaml"
 REDACTED_VALUE = "***REDACTED***"
 
@@ -48,8 +51,9 @@ SENSITIVE_KEY_SUFFIXES = ("_api_key", "_apikey", "_password", "_secret", "_token
 class ConfigManager:
     """Manages loading, sanitizing, merging, updating, and observing application configuration."""
 
-    def __init__(self):
+    def __init__(self, environ: Optional[Mapping[str, str]] = None):
         self.settings: dict = {}
+        self._is_addon = install_channel(environ) == CHANNEL_ADDON
         self._listeners: List[Callable[[dict], None]] = []
         if logging.getLogger().handlers:
             self.warn_about_legacy_default_config()
@@ -145,13 +149,20 @@ class ConfigManager:
             _LOGGER.error(f"Failed to parse YAML file at {path}: {e}", exc_info=True)
             raise
 
+    def _read_default_settings(self) -> dict:
+        """Returns the shipped defaults, with the Home Assistant app's own ones applied when running as such."""
+        defaults = self._read_yaml_file(DEFAULT_CONFIG_PATH, is_default=True)
+        if self._is_addon:
+            self._deep_merge(self._read_yaml_file(ADDON_DEFAULT_CONFIG_PATH, is_default=True), defaults)
+        return defaults
+
     def load(self) -> None:
         """Loads default config and overlays user_config.yaml settings."""
-        default_settings = self._read_yaml_file(DEFAULT_CONFIG_PATH, is_default=True)
+        default_settings = self._read_default_settings()
         user_settings = self._read_yaml_file(self.user_config_path, is_default=False)
         self.settings = self._deep_merge(
             source=user_settings,
-            destination=copy.deepcopy(default_settings),
+            destination=default_settings,
         )
         _LOGGER.info("Configuration loaded successfully.")
 

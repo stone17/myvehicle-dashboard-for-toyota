@@ -28,7 +28,7 @@ ACCESS_RULES = {
         "/api/weather_status",
         "/api/auth/users",
     },
-    "viewer_blocked_api_prefixes": ("/api/raw_responses/", "/api/auth/users/"),
+    "viewer_blocked_api_prefixes": ("/api/raw_responses/", "/api/auth/users/", "/api/database/"),
 }
 
 DENIAL_DETAILS = {
