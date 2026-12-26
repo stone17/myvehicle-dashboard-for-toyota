@@ -268,7 +268,7 @@
         "database_exported": "Base de datos descargada.",
         "database_import_confirm": "¿Reemplazar todos los viajes y lecturas de este panel por los de {file}? Lo que hay guardado ahora se sobrescribirá.",
         "database_importing": "Importando la base de datos…",
-        "database_imported": "Se han importado {trips} viajes y {readings} lecturas.",
+        "database_imported": "Se han importado {trips} viajes, {readings} lecturas y {service_records} registros de servicio.",
         "updates": "Actualizaciones",
         "updates_desc": "Comprueba en GitHub si hay una versión más reciente de este panel y en PyPI si hay una versión más reciente de la biblioteca pytoyoda. Solo se consultan datos públicos del repositorio y del paquete; no se envían datos personales ni del vehículo.",
         "update_check_enabled": "Buscar actualizaciones del panel y de pytoyoda",

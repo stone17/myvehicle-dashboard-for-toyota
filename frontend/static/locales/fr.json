@@ -268,7 +268,7 @@
         "database_exported": "Base de données téléchargée.",
         "database_import_confirm": "Remplacer tous les trajets et relevés de ce tableau de bord par ceux de {file} ? Les données actuelles seront écrasées.",
         "database_importing": "Importation de la base de données…",
-        "database_imported": "{trips} trajets et {readings} relevés importés.",
+        "database_imported": "{trips} trajets, {readings} relevés et {service_records} entretiens importés.",
         "updates": "Mises à jour",
         "updates_desc": "Vérifie sur GitHub si une version plus récente de ce tableau de bord est disponible, et sur PyPI si une version plus récente de la bibliothèque pytoyoda existe. Seules les données publiques du dépôt et du paquet sont interrogées ; aucune donnée personnelle ou du véhicule n'est envoyée.",
         "update_check_enabled": "Rechercher les mises à jour du tableau de bord et de pytoyoda",

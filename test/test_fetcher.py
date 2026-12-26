@@ -133,3 +133,54 @@ async def test_service_history_refresh_is_daily_and_skips_empty_items(test_db_se
     failing = SimpleNamespace(_api=SimpleNamespace(get_service_history=AsyncMock(side_effect=RuntimeError("boom"))))
     assert await service._download_service_history(failing, "VIN_X") is None
     assert service._service_history_due("VIN_X")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("lookup", ["address", "weather"])
+@pytest.mark.parametrize("replaced", [True, False])
+async def test_lookup_does_not_write_to_a_trip_that_an_import_put_in_its_place(
+    test_db_session, monkeypatch, lookup, replaced
+):
+    import datetime
+    from unittest.mock import patch
+
+    from backend import database
+    from backend.config import config_manager
+
+    placeholder = database.Trip.GEOCODING_PLACEHOLDER
+
+    def store_trip(day):
+        with database.SessionLocal() as db:
+            db.query(database.Trip).delete()
+            db.add(
+                database.Trip(
+                    id=1, vin="VIN", start_timestamp=datetime.datetime(2026, 6, day, 8), start_lat=52.5, start_lon=13.4,
+                    end_lat=52.6, end_lon=13.5, start_address=placeholder, end_address=placeholder,
+                )
+            )
+            db.commit()
+
+    def result_of(value):
+        async def look_up(*_args):
+            if replaced:
+                store_trip(day=2)  # The import happens while the request is on its way.
+            return value
+
+        return look_up
+
+    store_trip(day=1)
+    monkeypatch.setitem(config_manager.settings, "reverse_geocode_enabled", True)
+    geocoder = SimpleNamespace(reverse_geocode=result_of(("Street 1", "DE")))
+    provider = SimpleNamespace(provider_name="Fake", get_trip_temperature_c=result_of(21.5))
+    with patch("backend.fetcher.GeocoderFactory.get_geocoder", return_value=geocoder), patch(
+        "backend.fetcher.WeatherProviderFactory.get_provider", return_value=provider
+    ):
+        service = ToyotaFetcherService()
+        await (service.reverse_geocode_trip(1) if lookup == "address" else service.fetch_trip_weather(1))
+
+    with database.SessionLocal() as db:
+        trip = db.query(database.Trip).one()
+        stored = (trip.start_address, trip.end_address, trip.countries, trip.outside_temp_c)
+    untouched = (placeholder, placeholder, None, None)
+    found = ("Street 1", "Street 1", ["DE"], None) if lookup == "address" else (placeholder, placeholder, None, 21.5)
+    assert stored == (untouched if replaced else found)

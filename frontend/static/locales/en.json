@@ -268,7 +268,7 @@
         "database_exported": "Database downloaded.",
         "database_import_confirm": "Replace all trips and readings in this dashboard with those in {file}? What is stored now will be overwritten.",
         "database_importing": "Importing the database…",
-        "database_imported": "Imported {trips} trips and {readings} readings.",
+        "database_imported": "Imported {trips} trips, {readings} readings and {service_records} service records.",
         "updates": "Updates",
         "updates_desc": "Checks GitHub for a newer version of this dashboard and PyPI for a newer pytoyoda library. Only public repository and package data is queried; no personal or vehicle data is sent.",
         "update_check_enabled": "Check for dashboard and pytoyoda updates",

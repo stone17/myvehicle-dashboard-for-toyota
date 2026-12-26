@@ -41,7 +41,11 @@
             if (!window.confirm(question)) return;
             await this.run(t('settings.database_importing', 'Importing the database…'), async () => {
                 const result = await window.apiClient.postFile('/api/database/import', file);
-                return t('settings.database_imported', 'Imported {trips} trips and {readings} readings.', result);
+                return t(
+                    'settings.database_imported',
+                    'Imported {trips} trips, {readings} readings and {service_records} service records.',
+                    result
+                );
             });
         }
 

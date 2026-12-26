@@ -3,12 +3,12 @@ from pathlib import Path
 
 import aiofiles
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
 from .. import time_utils
 from ..config import config_manager
+from ..database_importer import database_importer
 from ..database_transfer import DatabaseTransferError, database_transfer
 
 _LOGGER = logging.getLogger(__name__)
@@ -62,7 +62,8 @@ async def import_database(request: Request):
     path = database_transfer.temp_file()
     try:
         await _save_upload(request, path)
-        return await run_in_threadpool(database_transfer.import_file, path)
+        mqtt_handler = getattr(request.app.state, "mqtt_handler", None)
+        return await database_importer.run(path, mqtt_handler.trip_tracker if mqtt_handler else None)
     except HTTPException:
         raise
     except Exception as e:

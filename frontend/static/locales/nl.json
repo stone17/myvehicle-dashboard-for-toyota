@@ -268,7 +268,7 @@
         "database_exported": "Database gedownload.",
         "database_import_confirm": "Alle ritten en metingen in dit dashboard vervangen door die in {file}? Wat nu is opgeslagen, wordt overschreven.",
         "database_importing": "Database wordt geïmporteerd…",
-        "database_imported": "{trips} ritten en {readings} metingen geïmporteerd.",
+        "database_imported": "{trips} ritten, {readings} metingen en {service_records} onderhoudsbeurten geïmporteerd.",
         "updates": "Updates",
         "updates_desc": "Controleert op GitHub of er een nieuwere versie van dit dashboard is en op PyPI of er een nieuwere pytoyoda-bibliotheek is. Alleen openbare repository- en pakketgegevens worden opgevraagd; er worden geen persoonlijke of voertuiggegevens verzonden.",
         "update_check_enabled": "Naar updates voor het dashboard en pytoyoda zoeken",

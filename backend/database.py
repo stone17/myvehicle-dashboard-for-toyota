@@ -11,11 +11,13 @@ from sqlalchemy import (
     Integer,
     String,
     create_engine,
+    event,
     func,
     inspect,
     or_,
     text,
 )
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, declarative_base, defer, sessionmaker
 from sqlalchemy.types import TEXT, TypeDecorator
 
@@ -25,7 +27,19 @@ from .config import config_manager
 DB_FILE = config.DATA_DIR / config_manager.settings.get("database_filename", "mytoyota.db")
 DATABASE_URL = f"sqlite:///{DB_FILE.resolve()}"
 
-engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+
+def create_sqlite_engine(url: str) -> Engine:
+    """Engine whose connections refuse unsafe functions in the schema, as the file may be an imported one."""
+    sqlite_engine = create_engine(url, connect_args={"check_same_thread": False})
+
+    @event.listens_for(sqlite_engine, "connect")
+    def distrust_schema(connection, _record) -> None:
+        connection.execute("PRAGMA trusted_schema=OFF")
+
+    return sqlite_engine
+
+
+engine = create_sqlite_engine(DATABASE_URL)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 _LOGGER = logging.getLogger(__name__)
@@ -329,6 +343,12 @@ class DatabaseManager:
             _LOGGER.error(f"Error during service history insert for VIN {vin}: {e}", exc_info=True)
         finally:
             db.close()
+
+    @staticmethod
+    def get_vins(db: Session) -> List[str]:
+        """VINs of all vehicles with any stored data, sorted."""
+        models = (Trip, VehicleReading, ServiceHistory)
+        return sorted({vin for model in models for (vin,) in db.query(model.vin).distinct() if vin})
 
     @staticmethod
     def get_service_history(db: Session, vin: str) -> List[dict]:

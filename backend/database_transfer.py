@@ -26,6 +26,8 @@ LOCK_TIMEOUT_SECONDS = 30
 LEFTOVER_AGE_SECONDS = 24 * 3600
 # Columns a trips table cannot do without; init_db() adds the ones that later versions introduced.
 REQUIRED_TRIP_COLUMNS = {"id", "vin", "start_timestamp"}
+# Tables that SQLite creates by itself, e.g. when someone ran ANALYZE.
+SQLITE_TABLES = {"sqlite_sequence", "sqlite_stat1", "sqlite_stat4"}
 
 
 class DatabaseTransferError(Exception):
@@ -51,7 +53,7 @@ class DatabaseFileValidator:
 
     @classmethod
     def summary(cls, path: Path) -> dict:
-        """Returns the number of trips and readings; raises InvalidDatabaseError if the file is unusable."""
+        """Returns the number of records of each kind; raises InvalidDatabaseError if the file is unusable."""
         with open(path, "rb") as f:
             if f.read(len(SQLITE_HEADER)) != SQLITE_HEADER:
                 raise InvalidDatabaseError("This file is not an SQLite database.")
@@ -64,24 +66,46 @@ class DatabaseFileValidator:
                 if problem != "ok":
                     raise InvalidDatabaseError(f"The database file is damaged: {problem}")
                 counts = {
-                    "trips": connection.execute("SELECT COUNT(*) FROM trips").fetchone()[0],
-                    "readings": connection.execute("SELECT COUNT(*) FROM readings").fetchone()[0],
+                    "trips": cls._count(connection, database.Trip),
+                    "readings": cls._count(connection, database.VehicleReading),
+                    "service_records": cls._count(connection, database.ServiceHistory),
                 }
         except sqlite3.Error as e:
             raise InvalidDatabaseError(f"The database file cannot be read: {e}") from e
         if not any(counts.values()):
-            raise InvalidDatabaseError("The database file contains no trips and no readings.")
+            raise InvalidDatabaseError("The database file contains no trips, readings or service records.")
         return counts
 
     @staticmethod
-    def _check_schema(connection: sqlite3.Connection) -> None:
-        # The dashboard never creates triggers or views; they could run code on later writes.
-        extras = connection.execute("SELECT type, name FROM sqlite_master WHERE type NOT IN ('table', 'index')").fetchall()
-        if extras:
-            raise InvalidDatabaseError(f"The database file contains an unexpected {extras[0][0]} '{extras[0][1]}'.")
+    def _columns(connection: sqlite3.Connection, model) -> set:
+        """Column names of the model's table in the file; empty if the table is missing."""
+        return {row[1] for row in connection.execute(f'PRAGMA table_info("{model.__tablename__}")')}
+
+    @classmethod
+    def _count(cls, connection: sqlite3.Connection, model) -> int:
+        if not cls._columns(connection, model):
+            return 0
+        return connection.execute(f'SELECT COUNT(*) FROM "{model.__tablename__}"').fetchone()[0]
+
+    @staticmethod
+    def _check_objects(connection: sqlite3.Connection) -> None:
+        """Refuses everything the dashboard never creates: triggers, views, virtual and unknown tables."""
+        known_tables = set(database.Base.metadata.tables) | SQLITE_TABLES
+        for kind, name, root_page, sql in connection.execute("SELECT type, name, rootpage, sql FROM sqlite_master"):
+            if kind == "table" and (not root_page or (sql or "").upper().startswith("CREATE VIRTUAL")):
+                kind = "virtual table"
+            if kind == "index" or (kind == "table" and name.lower() in known_tables):
+                continue
+            raise InvalidDatabaseError(
+                f"This is not a database of this dashboard: it contains the unexpected {kind} '{name}'."
+            )
+
+    @classmethod
+    def _check_schema(cls, connection: sqlite3.Connection) -> None:
+        cls._check_objects(connection)
         for model in (database.Trip, database.VehicleReading, database.ServiceHistory):
             table = model.__table__
-            columns = {row[1] for row in connection.execute(f'PRAGMA table_info("{table.name}")')}
+            columns = cls._columns(connection, model)
             if not columns:
                 if model is database.ServiceHistory:
                     continue  # Older versions did not have it; init_db() creates it.
@@ -164,10 +188,14 @@ class DatabaseTransfer:
             safety_copy = self.export()
             os.replace(safety_copy, self.safety_copy_path)
             with closing(sqlite3.connect(path)) as source, self._live_connection() as live:
+                source.execute("PRAGMA trusted_schema=OFF")
+                # The journal mode is part of the file: without this, a WAL file would switch the live database.
+                source.execute("PRAGMA journal_mode=DELETE")
                 self._copy(source, live)
             database.db_manager.init_db()  # Adds what an older version did not have yet.
         _LOGGER.warning(
-            f"Imported a database with {counts['trips']} trips and {counts['readings']} readings. "
+            f"Imported a database with {counts['trips']} trips, {counts['readings']} readings and "
+            f"{counts['service_records']} service records. "
             f"The previous database was saved as {self.safety_copy_path}."
         )
         return counts
