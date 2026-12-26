@@ -15,6 +15,8 @@ Basic readings like odometer and fuel level don't tell you much about how the ca
 
 You need an MQTT broker and the MQTT integration in Home Assistant. Enter the broker under **Settings → MQTT Settings** and enable MQTT.
 
+This is the same whether the dashboard runs in Docker or as a [Home Assistant app](installation.md#home-assistant-app). As an app, it reaches the *Mosquitto broker* app at host `core-mosquitto`, port `1883`, with the username and password of a Home Assistant user.
+
 ## Entities
 
 The dashboard announces its entities through MQTT auto-discovery, so they appear in Home Assistant (and Domoticz) automatically. Pick them under **Settings → MQTT Settings → Sensors to Publish**. Besides the basic readings, these show what the car is actually doing, based on the dashboard's trip database:

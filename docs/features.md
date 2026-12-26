@@ -60,8 +60,8 @@
 *   **Dynamic Control via MQTT:** Trigger data refreshes and control application settings (like polling frequency) via [MQTT commands](mqtt-commands.md).
 *   **Configurable Polling:** Set the data refresh schedule to a fixed interval or a specific time of day.
 *   **Secure Credential Management:** Securely save your connected services username and password via the web interface. Credentials are encrypted on disk, and API keys are masked in the UI and logs.
-*   **Optional Login Wall & Role-Based Accounts:** Enable sign-in via `ALLOW_UNSECURE=false` in Docker Compose with **Full Access** (`admin`) and **View-Only** (`viewer`) accounts; remote vehicle control is refused whenever `ALLOW_UNSECURE=true`. See [Login Wall & User Accounts](access-control.md).
+*   **Optional Login Wall & Role-Based Accounts:** Enable sign-in via `ALLOW_UNSECURE=false` in Docker Compose (on by default in the Home Assistant app) with **Full Access** (`admin`) and **View-Only** (`viewer`) accounts; remote vehicle control is refused whenever `ALLOW_UNSECURE=true`. See [Login Wall & User Accounts](access-control.md).
 *   **Localization & Units:** UI in English, German, Spanish, French, and Dutch. Metric, imperial (US) or imperial (UK) units (including °C/°F), and a configurable timezone.
 *   **Responsive UI:** Collapsible sidebar on desktop; on phones, a slide-in menu opened from the top-left button. Light and dark themes.
-*   **Docker Support:** Ready-made image for `amd64` and `arm64`, or build it yourself with Docker Compose.
+*   **Home Assistant App or Docker:** Install it from the Home Assistant app store after [adding the repository](installation.md#home-assistant-app), use the ready-made Docker image for `amd64` and `arm64`, or build it yourself.
 *   **Update Notifications:** Optionally checks GitHub once a day and shows a notification in the sidebar when new commits or a new release are available.
