@@ -80,7 +80,11 @@ def _session_payload(message: str, user: dict) -> dict:
 async def login_page(request: Request, next: Optional[str] = None):
     """Sign-in / first admin setup page; redirects away when no login is needed."""
     if auth_manager.allow_unsecure or auth_manager.get_authenticated_user(request):
-        return RedirectResponse(url=auth_manager.sanitize_next_path(next), status_code=303)
+        target = auth_manager.sanitize_next_path(next)
+        prefix = auth_manager.ingress_prefix(request)
+        if prefix and not (target == prefix or target.startswith(f"{prefix}/")):
+            target = f"{prefix}{target}"
+        return RedirectResponse(url=target, status_code=303)
     return render_page(request, "login.html")
 
 
@@ -89,7 +93,7 @@ def auth_status(request: Request):
     """Login wall mode and the signed-in account (if any)."""
     allow_unsecure = auth_manager.allow_unsecure
     user = None if allow_unsecure else auth_manager.get_authenticated_user(request)
-    return {
+    payload = {
         "auth_required": not allow_unsecure,
         "allow_unsecure": allow_unsecure,
         "configured": auth_manager.configured,
@@ -97,6 +101,9 @@ def auth_status(request: Request):
         "username": user["username"] if user else None,
         "role": user["role"] if user else None,
     }
+    if user and user.get("ingress"):
+        payload["ingress"] = True
+    return payload
 
 
 # --- Session lifecycle -------------------------------------------------------------------------
@@ -150,6 +157,11 @@ def logout(request: Request, response: Response):
 def change_own_password(body: PasswordChangeRequest, request: Request, response: Response):
     """Changes the signed-in account's password; other sessions of that account are signed out."""
     user = _require_user(request)
+    if user.get("ingress"):
+        raise HTTPException(
+            status_code=403,
+            detail="Password changes are managed in Home Assistant for Ingress sessions.",
+        )
     if auth_manager.users.verify_credentials(user["username"], body.current_password) is None:
         raise HTTPException(status_code=401, detail="Current password is incorrect.")
     try:
@@ -186,7 +198,7 @@ def update_user(username: str, body: UserUpdateRequest, request: Request, respon
         updated = auth_manager.users.update(username, role=body.role, password=body.password)
     except AuthError as e:
         raise _http_error(e)
-    if updated["username"].lower() == admin["username"].lower():
+    if not admin.get("ingress") and updated["username"].lower() == admin["username"].lower():
         auth_manager.set_session_cookie(response, request, updated)
     return auth_manager.users.public_view(updated)
 
@@ -198,6 +210,6 @@ def delete_user(username: str, request: Request, response: Response):
         auth_manager.users.delete(username)
     except AuthError as e:
         raise _http_error(e)
-    if username.strip().lower() == admin["username"].lower():
+    if not admin.get("ingress") and username.strip().lower() == admin["username"].lower():
         auth_manager.clear_session_cookie(response, request)
     return {"message": f"Account '{username}' deleted."}

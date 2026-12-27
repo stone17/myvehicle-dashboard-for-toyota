@@ -215,7 +215,7 @@ def build_security_info(request: Request) -> dict:
         blocked_reason = "allow_unsecure"
     else:
         blocked_reason = "viewer_role" if role == ROLE_VIEWER else None
-    return {
+    info = {
         "allow_unsecure": allow_unsecure,
         "auth_required": not allow_unsecure,
         "authenticated": allow_unsecure or user is not None,
@@ -226,6 +226,9 @@ def build_security_info(request: Request) -> dict:
         "remote_control_blocked_reason": blocked_reason,
         "remote_control_configured_on_disk": configured_on_disk if can_edit else False,
     }
+    if user and user.get("ingress"):
+        info["ingress"] = True
+    return info
 
 
 @router.get("/config")

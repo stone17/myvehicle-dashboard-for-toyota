@@ -408,7 +408,7 @@
                 if (requestId !== this.routeRequestId) return;
                 this.map.invalidateSize();
                 try {
-                    const data = await window.apiClient.getJson(`/api/trips/${trip.id}/route`);
+                    const data = await window.apiClient.getJson(`api/trips/${trip.id}/route`);
                     if (requestId !== this.routeRequestId) return;
                     this.map.closePopup(loadingPopup);
                     if (data.route && data.route.some((p) => p && window.hasCoordinates(p.lat, p.lon))) {
@@ -447,7 +447,7 @@
             const queryParams = new URLSearchParams(filterParams);
             this.appendBoundsQueryParams(queryParams);
             const queryStr = queryParams.toString();
-            const url = `/api/vehicles/${encodeURIComponent(vin)}/heatmap${queryStr ? `?${queryStr}` : ''}`;
+            const url = `api/vehicles/${encodeURIComponent(vin)}/heatmap${queryStr ? `?${queryStr}` : ''}`;
 
             try {
                 const allPoints = await window.apiClient.getJson(url);

@@ -14,6 +14,7 @@ RUN pip install --no-cache-dir --upgrade pip && pip install --no-cache-dir -r re
 # The GitHub update check reads the running commit from .git/HEAD and .git/refs, so do not
 # exclude those in .dockerignore (the object history and data/ secrets are excluded there).
 COPY . .
+RUN python -m compileall -q backend
 
 # pytoyoda is deliberately unpinned for local builds: Toyota changes its API often and pytoyoda
 # follows quickly. The dependency layer above is reused from the build cache while requirements.txt

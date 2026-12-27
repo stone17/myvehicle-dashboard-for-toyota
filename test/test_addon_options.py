@@ -1,17 +1,32 @@
 """The Home Assistant app's switches: "Require login" and "Reset accounts"."""
 
 import json
+import re
+from contextlib import asynccontextmanager
+from pathlib import Path
 
 import pytest
+from httpx import ASGITransport, AsyncClient
 
 from backend import auth as auth_module
 from backend.addon_options import AccountReset, AddonOptions
 from backend.auth import auth_manager
 from backend.command_service import RemoteControlDisabledError, ToyotaCommandService
+from backend.ingress import DEFAULT_INGRESS_USER, SUPERVISOR_INGRESS_IP, IngressInspector
+from backend.main import app
 from backend.routers import pages
 
 ADDON_ENV = {"APP_INSTALL_CHANNEL": "addon"}
 ACCOUNT = {"username": "owner", "password": "owner-password"}
+INGRESS_PREFIX = "/api/hassio_ingress/token_abc123"
+FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
+
+
+@asynccontextmanager
+async def client_from_ip(ip: str, headers: dict | None = None):
+    transport = ASGITransport(app=app, client=(ip, 54321))
+    async with AsyncClient(transport=transport, base_url="http://test", headers=headers or {}) as ac:
+        yield ac
 
 
 def write_options(data_dir, content) -> None:
@@ -142,3 +157,161 @@ def test_no_reset_outside_home_assistant(test_data_dir):
     write_options(test_data_dir, {"reset_accounts": True})
     assert AccountReset(AddonOptions({}), auth_manager.users).run() is False
     assert auth_manager.users.has_users()
+
+
+# --- Home Assistant Ingress (Supervisor proxy 172.30.32.2) ------------------------------------
+
+
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        ("/api/hassio_ingress/Xs3V", "/api/hassio_ingress/Xs3V"),
+        ("/api/hassio_ingress/Xs3V/", "/api/hassio_ingress/Xs3V"),
+        ("/", ""),
+        ("", ""),
+        (None, ""),
+        ("//evil.example", ""),
+        ("https://evil.example/x", ""),
+        ("/api/hassio_ingress/x\\y", ""),
+        ("/api/hassio_ingress/x?bad=1", ""),
+        ("/api/hassio_ingress/x#frag", ""),
+        ("/api/hassio_ingress/x\r\nSet-Cookie: a=1", ""),
+    ],
+)
+def test_ingress_prefix_sanitization(raw, expected):
+    assert IngressInspector.sanitize_prefix(raw) == expected
+
+
+@pytest.mark.asyncio
+async def test_ingress_authenticates_supervisor_requests_without_dashboard_login(test_db_session, addon):
+    addon(require_login=True)
+    headers = {
+        "X-Forwarded-Prefix": INGRESS_PREFIX,
+        "X-Ingress-Path": "/api/hassio_ingress/legacy_ignored_when_forwarded_prefix_present",
+        "X-Remote-User-Display-Name": "Jane Doe",
+        "X-Remote-User-Name": "jane",
+        "X-Forwarded-Host": "homeassistant.local:8123",
+    }
+    async with client_from_ip(SUPERVISOR_INGRESS_IP, headers=headers) as ac:
+        status = (await ac.get("/api/auth/status")).json()
+        assert status == {
+            "auth_required": True,
+            "allow_unsecure": False,
+            "configured": False,
+            "authenticated": True,
+            "username": "Jane Doe",
+            "role": "admin",
+            "ingress": True,
+        }
+
+        cfg = (await ac.get("/api/config")).json()
+        assert cfg["security"]["ingress"] is True
+        assert cfg["security"]["can_edit"] is True
+        assert cfg["security"]["can_remote_control"] is True
+        assert cfg["security"]["username"] == "Jane Doe"
+
+        # Enabling remote control succeeds over Ingress with matching X-Forwarded-Host / Origin.
+        save = await ac.post(
+            "/api/config",
+            json={"remote_control": {"enabled": True, "allow_locks": True}},
+            headers={"Origin": "http://homeassistant.local:8123"},
+        )
+        assert save.status_code == 200
+
+        # Dashboard HTML renders the user badge without a redundant local logout button.
+        html = (await ac.get("/")).text
+        assert "Jane Doe" in html
+        assert 'id="logout-btn"' not in html
+
+        # Visiting /login under Ingress redirects inside the trusted Ingress prefix (applied once).
+        login_resp = await ac.get("/login", params={"next": "/trips"})
+        assert login_resp.status_code == 303
+        assert login_resp.headers["location"] == f"{INGRESS_PREFIX}/trips"
+
+
+@pytest.mark.asyncio
+async def test_ingress_falls_back_to_legacy_ingress_path_and_default_username(test_db_session, addon):
+    addon(require_login=True)
+    async with client_from_ip(SUPERVISOR_INGRESS_IP, headers={"X-Ingress-Path": f"{INGRESS_PREFIX}/"}) as ac:
+        status = (await ac.get("/api/auth/status")).json()
+        assert status["username"] == DEFAULT_INGRESS_USER
+        assert status["ingress"] is True
+        login_resp = await ac.get("/login")
+        assert login_resp.headers["location"] == f"{INGRESS_PREFIX}/"
+
+
+@pytest.mark.asyncio
+async def test_ingress_serves_every_page_and_its_static_files(test_db_session, addon):
+    """The Supervisor strips the prefix from the path, so passing it on as root_path makes /static answer 404."""
+    addon(require_login=True)
+    async with client_from_ip(SUPERVISOR_INGRESS_IP, headers={"X-Ingress-Path": INGRESS_PREFIX}) as ac:
+        assets = {"static/locales/en.json"}
+        for page in ("/", "/trips", "/analytics", "/routes", "/notifications", "/logs", "/settings"):
+            response = await ac.get(page)
+            assert response.status_code == 200, page
+            assets.update(re.findall(r'(?:src|href)="(static/[^"?]+)', response.text))
+        assert len(assets) > 10
+        for asset in sorted(assets):
+            assert (await ac.get(f"/{asset}")).status_code == 200, asset
+
+
+@pytest.mark.asyncio
+async def test_ingress_blocks_password_change_but_allows_managing_direct_port_accounts(test_db_session, addon):
+    addon(require_login=True)
+    headers = {"X-Remote-User-Name": "owner"}
+    async with client_from_ip(SUPERVISOR_INGRESS_IP, headers=headers) as ac:
+        pw = await ac.post(
+            "/api/auth/password",
+            json={"current_password": "old-password", "new_password": "new-password-1"},
+        )
+        assert pw.status_code == 403
+        assert "Home Assistant" in pw.json()["detail"]
+
+        # Ingress admin can still create/manage local accounts for optional direct port access,
+        # even when a local account happens to share the same username, without setting cookies.
+        first = await ac.post("/api/auth/users", json={"username": "owner", "password": "owner-password", "role": "admin"})
+        second = await ac.post("/api/auth/users", json={"username": "tablet", "password": "tablet-password", "role": "viewer"})
+        assert first.status_code == 200 and second.status_code == 200
+        patched = await ac.patch("/api/auth/users/owner", json={"password": "new-owner-password"})
+        assert patched.status_code == 200
+        assert "set-cookie" not in patched.headers
+
+
+@pytest.mark.asyncio
+async def test_ingress_never_trusted_outside_addon_or_from_other_ips(test_db_session, addon):
+    spoofed_headers = {
+        "X-Forwarded-Prefix": INGRESS_PREFIX,
+        "X-Ingress-Path": INGRESS_PREFIX,
+        "X-Remote-User-Display-Name": "Attacker",
+    }
+    # 1. Standalone Docker (not addon): even 172.30.32.2 is untrusted.
+    async with client_from_ip(SUPERVISOR_INGRESS_IP, headers=spoofed_headers) as ac:
+        assert (await ac.get("/api/config")).status_code == 401
+        redirect = await ac.get("/trips")
+        assert redirect.status_code == 303
+        assert redirect.headers["location"] == "/login?next=%2Ftrips"
+
+    # 2. Addon mode, but request arrives on an optional direct LAN port instead of 172.30.32.2.
+    addon(require_login=True)
+    async with client_from_ip("192.168.1.50", headers=spoofed_headers) as ac:
+        assert (await ac.get("/api/config")).status_code == 401
+        redirect = await ac.get("/trips")
+        assert redirect.status_code == 303
+        assert redirect.headers["location"] == "/login?next=%2Ftrips"
+
+
+def test_frontend_uses_relative_urls_for_ingress_compatibility():
+    """Regression guard: root-anchored /api, /static or page links break Home Assistant Ingress."""
+    root_anchored = re.compile(
+        r"""(["'`])/(?:api|static|login|trips|analytics|routes|notifications|logs|settings)(?![A-Za-z0-9_])|href=["']/["']"""
+    )
+    offenders = []
+    for path in sorted(FRONTEND_DIR.rglob("*")):
+        if not path.is_file() or path.suffix not in {".html", ".js", ".css"}:
+            continue
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if line.lstrip().startswith(("//", "/*", "*")):
+                continue
+            if root_anchored.search(line):
+                offenders.append(f"{path.relative_to(FRONTEND_DIR)}:{lineno}: {line.strip()}")
+    assert offenders == []

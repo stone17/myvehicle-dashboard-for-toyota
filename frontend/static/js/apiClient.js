@@ -1,14 +1,28 @@
 class ApiClient {
+    /** Normalizes an app-relative URL so subpath and Home Assistant Ingress prefixes are preserved. */
+    static resolveUrl(url) {
+        const text = String(url);
+        if (/^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(text) || text.startsWith('//')) {
+            return text;
+        }
+        return text.replace(/^\/+/, '');
+    }
+
+    static isLoginPage() {
+        return /(?:^|\/)login\/?$/.test(window.location.pathname);
+    }
+
     /** Sends the browser to the sign-in page (keeping the current page as the post-login target). */
     static redirectToLogin() {
         const next = `${window.location.pathname}${window.location.search}`;
-        window.location.href = `/login?next=${encodeURIComponent(next)}`;
+        window.location.href = `login?next=${encodeURIComponent(next)}`;
     }
 
     /** fetch() that sends the browser to the sign-in page when the session has ended. */
     async request(url, options = {}) {
-        const response = await fetch(url, options);
-        if (response.status === 401 && !String(url).startsWith('/api/auth/') && window.location.pathname !== '/login') {
+        const resolved = ApiClient.resolveUrl(url);
+        const response = await fetch(resolved, options);
+        if (response.status === 401 && !resolved.startsWith('api/auth/') && !ApiClient.isLoginPage()) {
             ApiClient.redirectToLogin();
         }
         return response;
@@ -84,7 +98,7 @@ class ApiClient {
             window.appConfig || {}
         );
         try {
-            const config = await this.getJson('/api/config');
+            const config = await this.getJson('api/config');
             Object.assign(window.appConfig, config);
             if (!window.appConfig.dashboard_sensors) {
                 window.appConfig.dashboard_sensors = {};
@@ -97,7 +111,7 @@ class ApiClient {
 
     async saveConfig(newSettings, statusElement = null) {
         try {
-            const result = await this.postJson('/api/config', newSettings);
+            const result = await this.postJson('api/config', newSettings);
             if (window.appConfig) {
                 Object.assign(window.appConfig, newSettings);
             }

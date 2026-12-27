@@ -118,11 +118,11 @@ class GeocoderTester {
         if (hadSelectedTrip) this.selectTrip('');
 
         try {
-            const vehicles = await window.apiClient.getJson('/api/vehicles');
+            const vehicles = await window.apiClient.getJson('api/vehicles');
             if (requestId !== this.loadRequestId || !vehicles || vehicles.length === 0) return;
 
             const vin = vehicles[0].vin;
-            const trips = await window.apiClient.getJson(`/api/trips?vin=${encodeURIComponent(vin)}`);
+            const trips = await window.apiClient.getJson(`api/trips?vin=${encodeURIComponent(vin)}`);
             if (requestId !== this.loadRequestId) return;
 
             trips.slice(0, 20).forEach((trip) => {
@@ -188,7 +188,7 @@ class GeocoderTester {
                 const strong = document.createElement('strong');
                 line.appendChild(strong);
                 try {
-                    const data = await window.apiClient.postJson('/api/geocoding/test', {
+                    const data = await window.apiClient.postJson('api/geocoding/test', {
                         ...requestBase,
                         lat: parseFloat(point.lat),
                         lon: parseFloat(point.lon),

@@ -4,7 +4,7 @@
 {% block title %}Settings - MyVehicle Dashboard{% endblock %}
 
 {% block head_extra %}
-<link rel="stylesheet" href="/static/css/settings.css?v={{ cache_buster }}">
+<link rel="stylesheet" href="static/css/settings.css?v={{ cache_buster }}">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 {% endblock %}
@@ -49,6 +49,7 @@
                 </p>
                 <p id="auth-viewer-note" class="auth-note hidden" data-i18n="settings.security_viewer_note">This account is view-only. Changing the system configuration requires a Full Access account.</p>
 
+                <div id="auth-password-panel">
                 <h3 data-i18n="settings.security_change_password">Change My Password</h3>
                 <form id="auth-password-form" class="auth-compact-form">
                     <div class="form-group">
@@ -66,6 +67,7 @@
                     <button type="submit" data-i18n="settings.security_change_password_btn">Change Password</button>
                     <p id="auth-password-status" class="status-message"></p>
                 </form>
+                </div>
 
                 <div id="auth-users-panel" class="hidden">
                     <hr class="section-divider">
@@ -509,14 +511,14 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/mapUtils.js?v={{ cache_buster }}"></script>
-<script src="/static/js/geocoderTester.js?v={{ cache_buster }}"></script>
-<script src="/static/js/weatherSettings.js?v={{ cache_buster }}"></script>
-<script src="/static/js/remoteControlSettings.js?v={{ cache_buster }}"></script>
-<script src="/static/js/updateSettings.js?v={{ cache_buster }}"></script>
-<script src="/static/js/serviceSettings.js?v={{ cache_buster }}"></script>
-<script src="/static/js/authSettings.js?v={{ cache_buster }}"></script>
-<script src="/static/js/databaseCopies.js?v={{ cache_buster }}"></script>
-<script src="/static/js/databaseSettings.js?v={{ cache_buster }}"></script>
-<script src="/static/js/settings.js?v={{ cache_buster }}"></script>
+<script src="static/js/mapUtils.js?v={{ cache_buster }}"></script>
+<script src="static/js/geocoderTester.js?v={{ cache_buster }}"></script>
+<script src="static/js/weatherSettings.js?v={{ cache_buster }}"></script>
+<script src="static/js/remoteControlSettings.js?v={{ cache_buster }}"></script>
+<script src="static/js/updateSettings.js?v={{ cache_buster }}"></script>
+<script src="static/js/serviceSettings.js?v={{ cache_buster }}"></script>
+<script src="static/js/authSettings.js?v={{ cache_buster }}"></script>
+<script src="static/js/databaseCopies.js?v={{ cache_buster }}"></script>
+<script src="static/js/databaseSettings.js?v={{ cache_buster }}"></script>
+<script src="static/js/settings.js?v={{ cache_buster }}"></script>
 {% endblock %}

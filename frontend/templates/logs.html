@@ -4,7 +4,7 @@
 {% block title %}Logs - MyVehicle Dashboard{% endblock %}
 
 {% block head_extra %}
-<link rel="stylesheet" href="/static/css/logs.css?v={{ cache_buster }}">
+<link rel="stylesheet" href="static/css/logs.css?v={{ cache_buster }}">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 {% endblock %}
@@ -102,8 +102,8 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/mapUtils.js?v={{ cache_buster }}"></script>
-<script src="/static/js/logStream.js?v={{ cache_buster }}"></script>
-<script src="/static/js/rawResponseViewer.js?v={{ cache_buster }}"></script>
-<script src="/static/js/logs.js?v={{ cache_buster }}"></script>
+<script src="static/js/mapUtils.js?v={{ cache_buster }}"></script>
+<script src="static/js/logStream.js?v={{ cache_buster }}"></script>
+<script src="static/js/rawResponseViewer.js?v={{ cache_buster }}"></script>
+<script src="static/js/logs.js?v={{ cache_buster }}"></script>
 {% endblock %}

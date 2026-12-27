@@ -305,7 +305,7 @@ document.addEventListener('DOMContentLoaded', () => {
         async loadCountries(vin, selectedCountry = 'all') {
             if (!vin) return;
             try {
-                const countries = await window.apiClient.getJson(`/api/vehicles/${encodeURIComponent(vin)}/countries`);
+                const countries = await window.apiClient.getJson(`api/vehicles/${encodeURIComponent(vin)}/countries`);
                 this.el.countrySelect.replaceChildren(new Option(t('analytics.all_countries', '[All Countries]'), 'all'));
                 if (Array.isArray(countries)) {
                     countries.forEach((c) => this.el.countrySelect.appendChild(new Option(c, c)));
@@ -342,7 +342,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const requestId = ++this.fetchRequestId;
             try {
                 const params = this.buildDatasetQueryParams(vin);
-                const dataset = await window.apiClient.getJson(`/api/analytics/dataset?${params.toString()}`);
+                const dataset = await window.apiClient.getJson(`api/analytics/dataset?${params.toString()}`);
                 if (requestId !== this.fetchRequestId) return;
                 this.dataset = dataset;
                 const trips = dataset.trips || [];
@@ -689,7 +689,7 @@ document.addEventListener('DOMContentLoaded', () => {
             this.bindEvents();
 
             try {
-                const vehicles = await window.apiClient.getJson('/api/vehicles');
+                const vehicles = await window.apiClient.getJson('api/vehicles');
                 if (!vehicles || vehicles.length === 0) {
                     const noVehMsg = t('dashboard.no_vehicles', 'No vehicles found');
                     [this.trendChart, this.scatterChart, this.breakdownChart, this.mileagePanel.chart]

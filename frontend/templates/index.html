@@ -4,7 +4,7 @@
 {% block title %}MyVehicle Dashboard{% endblock %}
 
 {% block head_extra %}
-<link rel="stylesheet" href="/static/css/dashboard.css?v={{ cache_buster }}">
+<link rel="stylesheet" href="static/css/dashboard.css?v={{ cache_buster }}">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
@@ -156,7 +156,7 @@
                     {% else %}
                     <span data-i18n="dashboard.controls.remote_locked_unsecure">Remote controls are refused while the dashboard runs without a login wall (ALLOW_UNSECURE=true).</span>
                     {% endif %}
-                    <a href="/settings#remote-control-settings-section" data-i18n="dashboard.controls.remote_locked_link">How to enable</a>
+                    <a href="settings#remote-control-settings-section" data-i18n="dashboard.controls.remote_locked_link">How to enable</a>
                 </p>
                 <p class="climate-unsupported hidden" data-i18n="dashboard.climate.unsupported">Remote climate is not supported by this vehicle.</p>
                 <div class="climate-content">
@@ -206,9 +206,9 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/mapUtils.js?v={{ cache_buster }}"></script>
-<script src="/static/js/dashboardStats.js?v={{ cache_buster }}"></script>
-<script src="/static/js/dashboardCharts.js?v={{ cache_buster }}"></script>
-<script src="/static/js/vehicleControls.js?v={{ cache_buster }}"></script>
-<script src="/static/js/dashboard.js?v={{ cache_buster }}"></script>
+<script src="static/js/mapUtils.js?v={{ cache_buster }}"></script>
+<script src="static/js/dashboardStats.js?v={{ cache_buster }}"></script>
+<script src="static/js/dashboardCharts.js?v={{ cache_buster }}"></script>
+<script src="static/js/vehicleControls.js?v={{ cache_buster }}"></script>
+<script src="static/js/dashboard.js?v={{ cache_buster }}"></script>
 {% endblock %}

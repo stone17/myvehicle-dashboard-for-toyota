@@ -79,7 +79,7 @@ class RawResponseViewer {
     async fetchRawPollsList() {
         if (!this.rawPollSelector) return;
         try {
-            this.allPolls = await window.apiClient.getJson('/api/raw_responses');
+            this.allPolls = await window.apiClient.getJson('api/raw_responses');
             const defaultOption = this.rawPollSelector.querySelector('option[disabled]');
             this.rawPollSelector.innerHTML = '';
             const fragment = document.createDocumentFragment();
@@ -123,7 +123,7 @@ class RawResponseViewer {
         if (poll && poll.files && poll.files.length > 0) {
             if (this.downloadPollLink) {
                 this.downloadPollLink.classList.remove('hidden');
-                this.downloadPollLink.href = `/api/raw_responses/${encodeURIComponent(pollId)}/download`;
+                this.downloadPollLink.href = `api/raw_responses/${encodeURIComponent(pollId)}/download`;
             }
 
             poll.files.forEach((file, index) => {
@@ -352,7 +352,7 @@ class RawResponseViewer {
 
         let dbStatus = {};
         try {
-            dbStatus = await window.apiClient.postJson('/api/raw_responses/check_trips', { items: checkItems });
+            dbStatus = await window.apiClient.postJson('api/raw_responses/check_trips', { items: checkItems });
         } catch (err) {
             console.error('Failed to check trips against database:', err);
         }
@@ -437,7 +437,7 @@ class RawResponseViewer {
             itemEl.classList.add('active');
         }
 
-        const url = `/api/raw_responses/${encodeURIComponent(pollId)}/${encodeURIComponent(filename)}`;
+        const url = `api/raw_responses/${encodeURIComponent(pollId)}/${encodeURIComponent(filename)}`;
         let fileSize = 0;
         const poll = this.allPolls.find((p) => p.poll_id === pollId);
         if (poll) {

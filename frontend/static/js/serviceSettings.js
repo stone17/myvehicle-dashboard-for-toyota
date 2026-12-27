@@ -55,7 +55,7 @@
 
         async loadAvailableCategories() {
             try {
-                const data = await window.apiClient.getJson('/api/analytics/service_categories');
+                const data = await window.apiClient.getJson('api/analytics/service_categories');
                 this.available = data.available || [];
                 this.renderAvailableCategories();
             } catch (err) {

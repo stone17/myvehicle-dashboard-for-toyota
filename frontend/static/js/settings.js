@@ -212,7 +212,7 @@ class SettingsPage {
 
     async loadUsername() {
         try {
-            const data = await window.apiClient.getJson('/api/credentials');
+            const data = await window.apiClient.getJson('api/credentials');
             if (data.username && this.usernameInput) {
                 this.usernameInput.value = data.username;
             }
@@ -336,13 +336,13 @@ class SettingsPage {
                 }
 
                 try {
-                    const result = await window.apiClient.postJson('/api/credentials', { username, password });
+                    const result = await window.apiClient.postJson('api/credentials', { username, password });
                     window.showStatusMessage(this.credentialsMessage, result.message, 'success');
                     if (this.passwordInput) this.passwordInput.value = '';
 
                     window.showStatusMessage(this.credentialsMessage, 'Credentials saved. Triggering data fetch...', 'info');
                     try {
-                        await window.apiClient.postJson('/api/force_poll');
+                        await window.apiClient.postJson('api/force_poll');
                         window.showStatusMessage(this.credentialsMessage, 'Data fetch completed successfully!', 'success');
                     } catch (pollError) {
                         console.error('Data fetch after credentials save failed:', pollError);
@@ -464,7 +464,7 @@ class SettingsPage {
                 );
                 const testSettings = this.collectMqttSettings(true);
                 try {
-                    const result = await window.apiClient.postJson('/api/mqtt/test', testSettings);
+                    const result = await window.apiClient.postJson('api/mqtt/test', testSettings);
                     window.showStatusMessage(this.mqttStatusMessage, result.message, 'success');
                 } catch (err) {
                     console.error('MQTT connection test failed:', err);
@@ -482,7 +482,7 @@ class SettingsPage {
                     'info'
                 );
                 try {
-                    const result = await window.apiClient.postJson('/api/backfill_geocoding');
+                    const result = await window.apiClient.postJson('api/backfill_geocoding');
                     window.showStatusMessage(this.geocodingStatusMessage, result.message, 'success');
                 } catch (err) {
                     console.error('Geocoding backfill failed:', err);
@@ -505,7 +505,7 @@ class SettingsPage {
                     'info'
                 );
                 try {
-                    const result = await window.apiClient.postJson('/api/backfill_geocoding?force_all=true');
+                    const result = await window.apiClient.postJson('api/backfill_geocoding?force_all=true');
                     window.showStatusMessage(this.geocodingStatusMessage, result.message, 'success');
                 } catch (err) {
                     console.error('Forced re-geocoding failed:', err);

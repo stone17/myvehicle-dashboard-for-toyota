@@ -157,7 +157,7 @@
                 // Distances need the configured unit system, which not every page has loaded yet.
                 const configReady = window.appConfig?.unit_system ? Promise.resolve() : window.apiClient.loadAppConfig();
                 const [forecasts] = await Promise.all([
-                    window.apiClient.getJson('/api/analytics/service_forecasts'),
+                    window.apiClient.getJson('api/analytics/service_forecasts'),
                     waitForI18n,
                     configReady,
                 ]);
@@ -174,10 +174,10 @@
             forecasts.filter((f) => this.shouldNotify(f, dismissed, shown)).forEach((forecast) => {
                 shown.push(ServiceForecastText.reminderKey(forecast));
                 const actions = [{ label: t('analytics.service_dismiss', 'Dismiss'), onClick: () => this.dismiss(forecast) }];
-                if (!window.location.pathname.startsWith('/analytics')) {
+                if (!/(?:^|\/)analytics\/?$/.test(window.location.pathname)) {
                     actions.unshift({
                         label: t('analytics.service_view', 'View forecast'),
-                        onClick: () => { window.location.assign('/analytics'); },
+                        onClick: () => { window.location.assign('analytics'); },
                     });
                 }
                 window.showToast(ServiceForecastText.reminderMessage(forecast), forecast.status === 'overdue' ? 'error' : 'info', true, actions);

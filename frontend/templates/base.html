@@ -4,16 +4,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}MyVehicle Dashboard{% endblock %}</title>
-    <link rel="stylesheet" href="/static/css/variables.css?v={{ cache_buster }}">
-    <link rel="stylesheet" href="/static/css/layout.css?v={{ cache_buster }}">
-    <link rel="stylesheet" href="/static/css/components.css?v={{ cache_buster }}">
-    <script src="/static/js/utils.js?v={{ cache_buster }}"></script>
-    <script src="/static/js/i18n.js?v={{ cache_buster }}"></script>
-    <script src="/static/js/apiClient.js?v={{ cache_buster }}"></script>
-    <script src="/static/js/units.js?v={{ cache_buster }}"></script>
-    <script src="/static/js/vehicleSelector.js?v={{ cache_buster }}"></script>
-    <script src="/static/js/updateNotifier.js?v={{ cache_buster }}"></script>
-    <script src="/static/js/serviceForecast.js?v={{ cache_buster }}"></script>
+    <link rel="stylesheet" href="static/css/variables.css?v={{ cache_buster }}">
+    <link rel="stylesheet" href="static/css/layout.css?v={{ cache_buster }}">
+    <link rel="stylesheet" href="static/css/components.css?v={{ cache_buster }}">
+    <script src="static/js/utils.js?v={{ cache_buster }}"></script>
+    <script src="static/js/i18n.js?v={{ cache_buster }}"></script>
+    <script src="static/js/apiClient.js?v={{ cache_buster }}"></script>
+    <script src="static/js/units.js?v={{ cache_buster }}"></script>
+    <script src="static/js/vehicleSelector.js?v={{ cache_buster }}"></script>
+    <script src="static/js/updateNotifier.js?v={{ cache_buster }}"></script>
+    <script src="static/js/serviceForecast.js?v={{ cache_buster }}"></script>
     {% block head_extra %}{% endblock %}
 </head>
 <body{% if current_user and current_user.role == 'viewer' %} class="view-only"{% endif %}>
@@ -42,37 +42,37 @@
                 </div>
             </div>
             <nav class="main-nav">
-                <a href="/" class="nav-link {% if active_page == 'dashboard' %}active{% endif %}">
+                <a href="./" class="nav-link {% if active_page == 'dashboard' %}active{% endif %}">
                     <svg class="nav-icon" viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"></path></svg>
                     <span data-i18n="nav.dashboard">Dashboard</span>
                 </a>
-                <a href="/trips" class="nav-link {% if active_page == 'trips' %}active{% endif %}">
+                <a href="trips" class="nav-link {% if active_page == 'trips' %}active{% endif %}">
                     <svg class="nav-icon" viewBox="0 0 24 24"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11C5.84 5 5.28 5.42 5.08 6.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5s-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"></path></svg>
                     <span data-i18n="nav.trips">Trip History</span>
                 </a>
-                <a href="/analytics" class="nav-link {% if active_page == 'analytics' %}active{% endif %}">
+                <a href="analytics" class="nav-link {% if active_page == 'analytics' %}active{% endif %}">
                     <svg class="nav-icon" viewBox="0 0 24 24"><path d="M3.5 18.49l6-6.01 4 4L22 6.92l-1.41-1.41-7.09 7.97-4-4L2 16.99z"></path></svg>
                     <span data-i18n="nav.analytics">Statistics</span>
                 </a>
-                <a href="/routes" class="nav-link {% if active_page == 'routes' %}active{% endif %}">
+                <a href="routes" class="nav-link {% if active_page == 'routes' %}active{% endif %}">
                     <svg class="nav-icon" viewBox="0 0 24 24"><path d="M9.01 14H2v2h7.01v3L13 15l-3.99-4v3zm5.98-1v-3H22V8h-7.01V5L11 9l3.99 4z"></path></svg>
                     <span data-i18n="nav.routes">Compare Trips</span>
                 </a>
-                <a href="/notifications" class="nav-link {% if active_page == 'notifications' %}active{% endif %}">
+                <a href="notifications" class="nav-link {% if active_page == 'notifications' %}active{% endif %}">
                     <svg class="nav-icon" viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"></path></svg>
                     <span data-i18n="nav.notifications">Notifications</span>
                 </a>
-                <a href="/logs" class="nav-link admin-only {% if active_page == 'logs' %}active{% endif %}">
+                <a href="logs" class="nav-link admin-only {% if active_page == 'logs' %}active{% endif %}">
                     <svg class="nav-icon" viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"></path></svg>
                     <span data-i18n="nav.logs">Logs</span>
                 </a>
-                <a href="/settings" class="nav-link {% if active_page == 'settings' %}active{% endif %}">
+                <a href="settings" class="nav-link {% if active_page == 'settings' %}active{% endif %}">
                     <svg class="nav-icon" viewBox="0 0 24 24"><path d="M19.43 12.98c.04-.32.07-.64.07-.98s-.03-.66-.07-.98l2.11-1.65c.19-.15.24-.42.12-.64l-2-3.46c-.12-.22-.39-.3-.61-.22l-2.49 1c-.52-.4-1.08-.73-1.69-.98l-.38-2.65C14.46 2.18 14.25 2 14 2h-4c-.25 0-.46.18-.49.42l-.38 2.65c-.61-.25-1.17.59-1.69-.98l-2.49-1c-.23-.09-.49 0-.61.22l-2 3.46c-.13.22-.07.49.12.64l2.11 1.65c-.04.32-.07.65-.07.98s.03.66.07.98l-2.11 1.65c-.19-.15-.24-.42.12-.64l2 3.46c.12.22.39.3.61-.22l2.49-1c.52.4 1.08.73 1.69-.98l.38 2.65c.03.24.24.42.49.42h4c.25 0 .46-.18.49.42l.38-2.65c.61-.25 1.17-.59 1.69-.98l2.49-1c.23-.09.49 0 .61-.22l2-3.46c-.12-.22-.07-.49-.12-.64l-2.11-1.65zM12 15.5c-1.93 0-3.5-1.57-3.5-3.5s1.57-3.5 3.5-3.5 3.5 1.57 3.5 3.5-1.57 3.5-3.5 3.5z"></path></svg>
                     <span data-i18n="nav.settings">Settings</span>
                 </a>
             </nav>
             <div class="header-extra">
-                <a id="app-version-indicator" class="version-indicator hidden" href="/settings#update-settings-section">
+                <a id="app-version-indicator" class="version-indicator hidden" href="settings#update-settings-section">
                     <span class="version-dot" aria-hidden="true"></span>
                     <span class="version-text"></span>
                 </a>
@@ -89,7 +89,7 @@
                 </div>
                 {% endif %}
                 <div class="sidebar-actions">
-                {% if current_user %}
+                {% if current_user and not current_user.ingress %}
                 <button id="logout-btn" class="theme-toggle-btn" type="button" aria-label="Sign out" title="Sign out" data-i18n-title="nav.logout">
                     <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.09 15.59L11.5 17l5-5-5-5-1.41 1.41L12.67 11H3v2h9.67l-2.58 2.59zM19 3H5c-1.11 0-2 .9-2 2v4h2V5h14v14H5v-4H3v4c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z"></path></svg>
                 </button>

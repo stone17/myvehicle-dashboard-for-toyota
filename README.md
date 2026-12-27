@@ -48,7 +48,7 @@ There are two ways to run the dashboard. It is the same in both, and both run on
     [![Add this repository to your Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fstone17%2Fmyvehicle-dashboard-ha-app)
 
 2.  Install **Dashboard for Toyota Vehicles** from the app store and start it.
-3.  Click **Open Web UI**, create your admin account, then go to **Settings** and enter the username and password of your Toyota connected services account.
+3.  Click **Open Web UI** (or turn on **Show in sidebar**), go to **Settings** and enter the username and password of your Toyota connected services account.
 
 Home Assistant tells you about updates and can include the dashboard in its backups. If you run Home Assistant itself as a plain Docker container, it has no app store; use Docker for the dashboard as well.
 

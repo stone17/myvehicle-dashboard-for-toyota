@@ -73,9 +73,12 @@ class AuthMiddleware:
 
     @staticmethod
     def login_redirect(request: Request) -> RedirectResponse:
-        target = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+        target = auth_manager.prefixed_path(request, request.url.path) + (
+            f"?{request.url.query}" if request.url.query else ""
+        )
         safe_next = auth_manager.sanitize_next_path(target)
-        return RedirectResponse(url=f"/login?next={urllib.parse.quote(safe_next, safe='')}", status_code=303)
+        login_url = auth_manager.prefixed_path(request, f"/login?next={urllib.parse.quote(safe_next, safe='')}")
+        return RedirectResponse(url=login_url, status_code=303)
 
     def evaluate(self, request: Request) -> Optional[Response]:
         """Returns the response that denies the request, or None to let it through."""
@@ -97,14 +100,14 @@ class AuthMiddleware:
             _LOGGER.warning(f"Blocked cross-origin {method} {path} (Origin: {request.headers.get('origin')}).")
             return self._deny("cross_origin", 403)
         if user["role"] == ROLE_VIEWER:
-            return self.evaluate_viewer(method, path)
+            return self.evaluate_viewer(request, method, path)
         return None
 
-    def evaluate_viewer(self, method: str, path: str) -> Optional[Response]:
+    def evaluate_viewer(self, request: Request, method: str, path: str) -> Optional[Response]:
         if method in UNSAFE_METHODS:
             return None if path in ACCESS_RULES["viewer_write_paths"] else self._deny("view_only", 403)
         if path in ACCESS_RULES["viewer_blocked_pages"]:
-            return RedirectResponse(url="/", status_code=303)
+            return RedirectResponse(url=auth_manager.prefixed_path(request, "/"), status_code=303)
         if path in ACCESS_RULES["viewer_blocked_api_paths"] or path.startswith(
             ACCESS_RULES["viewer_blocked_api_prefixes"]
         ):

@@ -72,7 +72,7 @@ class LogStreamController {
         this.isConnectingPlaceholder = true;
         this.pendingLogs = [];
 
-        this.eventSource = new EventSource('/api/logs');
+        this.eventSource = new EventSource('api/logs');
 
         this.eventSource.addEventListener('history', (event) => {
             try {

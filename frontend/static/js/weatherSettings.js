@@ -59,7 +59,7 @@
 
         async refreshStatus() {
             try {
-                const status = await window.apiClient.getJson('/api/weather_status');
+                const status = await window.apiClient.getJson('api/weather_status');
                 if (status.pending > 0) {
                     window.showStatusMessage(
                         this.statusEl,
@@ -76,7 +76,7 @@
 
         async latestVehicleLocation() {
             try {
-                const vehicles = await window.apiClient.getJson('/api/vehicles');
+                const vehicles = await window.apiClient.getJson('api/vehicles');
                 const located = (vehicles || []).map((v) => v.dashboard || {})
                     .find((d) => window.hasCoordinates(d.latitude, d.longitude));
                 return located ? { lat: Number(located.latitude), lon: Number(located.longitude) } : FALLBACK_LOCATION;
@@ -112,7 +112,7 @@
         async test() {
             const settings = this.collectSettings();
             const location = await this.latestVehicleLocation();
-            const result = await window.apiClient.postJson('/api/weather/test', {
+            const result = await window.apiClient.postJson('api/weather/test', {
                 lat: location.lat,
                 lon: location.lon,
                 provider: settings.provider,
@@ -131,7 +131,7 @@
         }
 
         async backfill(forceAll) {
-            const result = await window.apiClient.postJson(`/api/backfill_weather${forceAll ? '?force_all=true' : ''}`);
+            const result = await window.apiClient.postJson(`api/backfill_weather${forceAll ? '?force_all=true' : ''}`);
             window.showStatusMessage(this.statusEl, result.message, 'success');
         }
 

@@ -295,7 +295,7 @@
             const submitBtn = this.el.form.querySelector('button[type="submit"]');
             submitBtn.disabled = true;
             try {
-                const data = await window.apiClient.postJson(`/api/analytics/service_plan/${encodeURIComponent(vin)}`, this.readForm());
+                const data = await window.apiClient.postJson(`api/analytics/service_plan/${encodeURIComponent(vin)}`, this.readForm());
                 this.toggleForm(false);
                 window.showStatusMessage(this.el.status, t('analytics.service_saved', 'Service plan saved.'), 'success');
                 this.onSaved?.(data);

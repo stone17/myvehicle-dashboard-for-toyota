@@ -4,13 +4,13 @@
     // C-struct-like page modes: endpoint plus the i18n keys/fallbacks of the heading and submit button.
     const MODES = {
         signin: {
-            endpoint: '/api/auth/login',
+            endpoint: 'api/auth/login',
             heading: { key: 'login.sign_in_title', fallback: 'Sign In' },
             submit: { key: 'login.sign_in', fallback: 'Sign In' },
             passwordAutocomplete: 'current-password',
         },
         setup: {
-            endpoint: '/api/auth/setup',
+            endpoint: 'api/auth/setup',
             heading: { key: 'login.setup_title', fallback: 'Create Admin Account' },
             submit: { key: 'login.create_account', fallback: 'Create Account' },
             passwordAutocomplete: 'new-password',
@@ -36,9 +36,9 @@
 
         /** Post-login target from ?next=, limited to same-site paths (mirrors the server-side check). */
         static safeNextPath() {
-            const next = new URLSearchParams(window.location.search).get('next') || '/';
-            const unsafe = !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\') || next.startsWith('/login');
-            return unsafe ? '/' : next;
+            const next = new URLSearchParams(window.location.search).get('next') || '';
+            const unsafe = !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\') || /(?:^|\/)login(?:$|[/?#])/.test(next);
+            return unsafe ? './' : next;
         }
 
         setText(el, spec) {
@@ -59,7 +59,7 @@
 
         async loadStatus() {
             try {
-                const status = await window.apiClient.getJson('/api/auth/status');
+                const status = await window.apiClient.getJson('api/auth/status');
                 if (status.allow_unsecure || status.authenticated) {
                     window.location.replace(LoginPage.safeNextPath());
                     return;

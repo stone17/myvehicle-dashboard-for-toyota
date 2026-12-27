@@ -95,7 +95,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         async loadVins() {
             try {
-                this.vehiclesList = await window.apiClient.getJson('/api/vehicles');
+                this.vehiclesList = await window.apiClient.getJson('api/vehicles');
                 if (!this.vehiclesList || this.vehiclesList.length === 0) {
                     if (this.vehicleSelectorGroup) this.vehicleSelectorGroup.classList.add('hidden');
                     const noVehiclesMsg = window.i18n ? window.i18n.t('dashboard.no_vehicles') : 'No vehicles found';
@@ -125,7 +125,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const selectedVin = this.vinSelect ? this.vinSelect.value : null;
             if (!selectedVin) return;
             try {
-                const countries = await window.apiClient.getJson(`/api/vehicles/${encodeURIComponent(selectedVin)}/countries`);
+                const countries = await window.apiClient.getJson(`api/vehicles/${encodeURIComponent(selectedVin)}/countries`);
                 this.countrySelect.innerHTML = '';
 
                 const allOption = new Option('[All Countries]', 'all');
@@ -168,7 +168,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 params.set('unit_system', window.appConfig?.unit_system || 'metric');
                 params.set('vin', selectedVin);
 
-                const trips = await window.apiClient.getJson(`/api/trips?${params.toString()}`);
+                const trips = await window.apiClient.getJson(`api/trips?${params.toString()}`);
                 if (requestId !== this.tripsRequestId) return;
                 this.originalTrips = Array.isArray(trips) ? trips : [];
                 this.updateTimeRangeDataBounds();
@@ -229,7 +229,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         async updateGeocodeProgress() {
             try {
-                const data = await window.apiClient.getJson('/api/geocode_status');
+                const data = await window.apiClient.getJson('api/geocode_status');
                 if (data.pending > 0) {
                     this.geocodeProgressContainer.classList.add('visible');
                     const percent = data.total > 0 ? Math.round(((data.total - data.pending) / data.total) * 100) : 0;
@@ -298,7 +298,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 button.textContent = 'Fetching...';
                 window.showStatusMessage(this.backfillStatusMessage, `Fetching trips for '${period}'... This may take a moment.`, 'info', 0);
                 try {
-                    const result = await window.apiClient.postJson(`/api/vehicles/${encodeURIComponent(vin)}/fetch_trips`, { period });
+                    const result = await window.apiClient.postJson(`api/vehicles/${encodeURIComponent(vin)}/fetch_trips`, { period });
                     window.showStatusMessage(this.backfillStatusMessage, result.message || 'Trips fetched successfully.', 'success', 0);
                     const savedFilters = this.loadAndApplyTripFilters();
                     await this.loadCountryFilter(savedFilters.countries || []);
@@ -321,7 +321,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const params = this.buildDateAndCountryParams();
                 params.set('vin', selectedVin);
                 params.set('unit_system', window.appConfig?.unit_system || 'metric');
-                window.location.href = `/api/export/trips.csv?${params.toString()}`;
+                window.location.href = `api/export/trips.csv?${params.toString()}`;
             });
         }
 

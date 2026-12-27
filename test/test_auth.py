@@ -733,6 +733,6 @@ def test_templates_include_lockout_and_security_elements():
     assert "authSettings.js" in settings
     index = (TEMPLATES_DIR / "index.html").read_text(encoding="utf-8")
     assert 'class="remote-lockout-note hidden"' in index
-    assert 'href="/settings#remote-control-settings-section"' in index
+    assert 'href="settings#remote-control-settings-section"' in index
     login = (TEMPLATES_DIR / "login.html").read_text(encoding="utf-8")
     assert 'id="login-confirm-group"' in login and "login.css" in login
