@@ -186,7 +186,7 @@
                 const metricConfig = this.getMetricConfig(isImperial, isUk);
 
                 try {
-                    const countData = await window.apiClient.getJson(`/api/vehicles/${vin}/trip_count?period=${period}`);
+                    const countData = await window.apiClient.getJson(`api/vehicles/${vin}/trip_count?period=${period}`);
                     const tripCountEl = canvas.closest('.charts-panel').querySelector('.trip-count');
                     if (tripCountEl) tripCountEl.textContent = `(${countData.trip_count} trips)`;
                 } catch (error) {
@@ -196,7 +196,7 @@
                 const summaryContainer = canvas.closest('.charts-panel').querySelector('.chart-summary');
 
                 if (isHistogram) {
-                    const tripData = await window.apiClient.getJson(`/api/vehicles/${vin}/trip_data?period=${period}&metric=${metric1}`);
+                    const tripData = await window.apiClient.getJson(`api/vehicles/${vin}/trip_data?period=${period}&metric=${metric1}`);
                     summaryContainer.innerHTML = this.calculateSummary(tripData.values, metric1, isImperial, metricConfig, 'trip') || '';
                     this.renderHistogramPlot(canvas, tripData.values, metric1, isImperial, metricConfig, vin, summaryContainer);
                 } else {
@@ -209,7 +209,7 @@
                         adjustedPeriod = parsedPeriod + rollingAvgWindow;
                     }
 
-                    const dailyData = await window.apiClient.getJson(`/api/vehicles/${vin}/daily_summary?period=${adjustedPeriod}`);
+                    const dailyData = await window.apiClient.getJson(`api/vehicles/${vin}/daily_summary?period=${adjustedPeriod}`);
                     this.renderLineChart(canvas, dailyData, metric1, metric2, isImperial, metricConfig, vin, isRollingAvgLeft, isRollingAvgRight, period);
 
                     const summary1 = this.calculateSummary(dailyData.map((d) => d[metric1]), metric1, isImperial, metricConfig, 'day');

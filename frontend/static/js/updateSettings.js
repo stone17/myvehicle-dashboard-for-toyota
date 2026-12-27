@@ -34,7 +34,7 @@
 
         async refresh(syncSidebar = false) {
             try {
-                this.render(await window.apiClient.getJson('/api/version'), syncSidebar);
+                this.render(await window.apiClient.getJson('api/version'), syncSidebar);
             } catch (err) {
                 console.error('Failed to load update status:', err);
                 window.showStatusMessage(this.statusEl, `Error: ${err.message}`, 'error');
@@ -116,11 +116,11 @@
 
         async checkNow() {
             this.statusTextEl.textContent = window.UpdateStatusText.summary({ checking: true });
-            this.render(await window.apiClient.postJson('/api/version/check'), true);
+            this.render(await window.apiClient.postJson('api/version/check'), true);
         }
 
         async dismiss() {
-            this.render(await window.apiClient.postJson('/api/version/dismiss'), true);
+            this.render(await window.apiClient.postJson('api/version/dismiss'), true);
         }
 
         bind() {

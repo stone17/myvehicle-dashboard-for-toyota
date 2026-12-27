@@ -24,6 +24,7 @@ from typing import Dict, List, Optional
 
 from . import config, security
 from .addon_options import addon_options
+from .ingress import IngressInspector
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -421,6 +422,7 @@ class AuthManager:
         self.users = UserRepository()
         self.signer = SessionTokenSigner()
         self.rate_limiter = LoginRateLimiter()
+        self.ingress = IngressInspector(lambda: addon_options.active, admin_role=ROLE_ADMIN)
 
     @property
     def allow_unsecure(self) -> bool:
@@ -452,10 +454,22 @@ class AuthManager:
                 _LOGGER.warning(f"Invalid {AUTH_ENV['session_ttl_hours']}='{raw}' ({e}); using {hours} hours.")
         return max(SESSION_TTL_HOURS["min"], min(SESSION_TTL_HOURS["max"], hours)) * 3600
 
-    # --- Sessions ---
+    # --- Sessions & Ingress ---
+
+    def is_ingress(self, request) -> bool:
+        return self.ingress.is_ingress(request)
+
+    def ingress_prefix(self, request) -> str:
+        return self.ingress.prefix(request)
+
+    def prefixed_path(self, request, path: str) -> str:
+        return self.ingress.prefixed_path(request, path)
 
     def get_authenticated_user(self, request) -> Optional[dict]:
-        """Returns {'username', 'role'} for a valid session cookie of an existing account, otherwise None."""
+        """Returns {'username', 'role'} for a trusted Ingress request or valid session cookie, otherwise None."""
+        ingress_user = self.ingress.authenticated_user(request)
+        if ingress_user is not None:
+            return ingress_user
         payload = self.signer.verify(request.cookies.get(SESSION_COOKIE_NAME))
         if payload is None:
             return None

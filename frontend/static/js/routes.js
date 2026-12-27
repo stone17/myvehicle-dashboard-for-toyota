@@ -192,7 +192,7 @@ document.addEventListener('DOMContentLoaded', () => {
             this.detailRequestId++; // Drop details still loading for the previous list.
             if (this.selectedTripId !== null) params.set('selected_trip_id', this.selectedTripId);
             try {
-                const list = await window.apiClient.getJson(`/api/analytics/routes?${params.toString()}`);
+                const list = await window.apiClient.getJson(`api/analytics/routes?${params.toString()}`);
                 if (requestId !== this.listRequestId) return;
                 this.list = list;
                 this.details = null;
@@ -210,7 +210,7 @@ document.addEventListener('DOMContentLoaded', () => {
         /** Loads the trips of the selected route first; the larger GPS tracks follow. */
         async loadDetails() {
             const requestId = ++this.detailRequestId;
-            const url = `/api/analytics/routes/${this.selectedTripId}`;
+            const url = `api/analytics/routes/${this.selectedTripId}`;
             const query = this.buildQuery().toString();
             try {
                 const details = await window.apiClient.getJson(`${url}?${query}`);
@@ -257,7 +257,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         /** Older trips are not part of the drawn tracks and are fetched on demand. */
         async loadTrack(tripId) {
-            const { route } = await window.apiClient.getJson(`/api/trips/${tripId}/route`);
+            const { route } = await window.apiClient.getJson(`api/trips/${tripId}/route`);
             return (route || []).filter((p) => p && window.hasCoordinates(p.lat, p.lon)).map((p) => [p.lat, p.lon]);
         }
 
@@ -560,7 +560,7 @@ document.addEventListener('DOMContentLoaded', () => {
             this.loadState();
             this.bind();
             try {
-                const vehicles = await window.apiClient.getJson('/api/vehicles');
+                const vehicles = await window.apiClient.getJson('api/vehicles');
                 if (!vehicles || vehicles.length === 0) {
                     this.el.message.textContent = window.translateText('dashboard.no_vehicles', 'No vehicles found');
                     this.el.message.classList.remove('hidden');

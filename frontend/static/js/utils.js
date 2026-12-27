@@ -269,8 +269,8 @@
         logoutBtn.addEventListener('click', async () => {
             logoutBtn.disabled = true;
             try {
-                await window.apiClient.postJson('/api/auth/logout');
-                window.location.href = '/login';
+                await window.apiClient.postJson('api/auth/logout');
+                window.location.href = 'login';
             } catch (err) {
                 console.error('Sign-out failed:', err);
                 window.showErrorToast(`${window.translateText('nav.logout', 'Sign out')}: ${err.message}`);

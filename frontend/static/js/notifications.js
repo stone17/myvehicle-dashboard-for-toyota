@@ -101,7 +101,7 @@ class NotificationsPage {
                 fetchBtn.textContent = 'Fetching...';
 
                 try {
-                    const historyData = await window.apiClient.postJson(`/api/vehicles/${encodeURIComponent(vin)}/service_history`);
+                    const historyData = await window.apiClient.postJson(`api/vehicles/${encodeURIComponent(vin)}/service_history`);
                     this.renderServiceHistory(historyData.service_histories);
                 } catch (err) {
                     console.error('Service history fetch failed:', err);
@@ -126,7 +126,7 @@ class NotificationsPage {
         if (!this.notificationsContainer) return;
 
         try {
-            const vehicles = await window.apiClient.getJson('/api/vehicles');
+            const vehicles = await window.apiClient.getJson('api/vehicles');
             this.notificationsContainer.innerHTML = '';
 
             if (!vehicles || vehicles.length === 0) {

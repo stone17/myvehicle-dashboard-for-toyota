@@ -14,7 +14,7 @@
         el.textContent = t(key, fallback);
     };
 
-    const usersUrl = (username) => `/api/auth/users/${encodeURIComponent(username)}`;
+    const usersUrl = (username) => `api/auth/users/${encodeURIComponent(username)}`;
 
     /** Settings section "Dashboard Access & Security": login wall state, own password and (admins) accounts. */
     class AuthSettingsPanel {
@@ -25,6 +25,7 @@
             this.usernameEl = document.getElementById('auth-current-username');
             this.roleEl = document.getElementById('auth-current-role');
             this.viewerNote = document.getElementById('auth-viewer-note');
+            this.passwordPanel = document.getElementById('auth-password-panel');
             this.passwordForm = document.getElementById('auth-password-form');
             this.passwordStatus = document.getElementById('auth-password-status');
             this.usersPanel = document.getElementById('auth-users-panel');
@@ -32,11 +33,13 @@
             this.addUserForm = document.getElementById('auth-add-user-form');
             this.usersStatus = document.getElementById('auth-users-status');
             this.currentUser = null;
+            this.isIngress = false;
         }
 
         load(security = {}) {
             if (!this.section) return;
             const unsecure = security.allow_unsecure === true;
+            this.isIngress = security.ingress === true;
             this.unsecureCallout.classList.toggle('hidden', !unsecure);
             this.accountPanel.classList.toggle('hidden', unsecure || !security.username);
             if (unsecure || !security.username) return;
@@ -48,12 +51,13 @@
             this.roleEl.className = `access-badge ${role.css}`;
             const isAdmin = security.role === 'admin';
             this.viewerNote.classList.toggle('hidden', isAdmin);
+            this.passwordPanel?.classList.toggle('hidden', this.isIngress);
             this.usersPanel.classList.toggle('hidden', !isAdmin);
             if (isAdmin) this.loadUsers();
         }
 
         isSelf(username) {
-            return Boolean(this.currentUser) && username.toLowerCase() === this.currentUser.username.toLowerCase();
+            return !this.isIngress && Boolean(this.currentUser) && username.toLowerCase() === this.currentUser.username.toLowerCase();
         }
 
         /** Runs an account API call, reporting errors as toasts; returns the result or null on failure. */
@@ -83,7 +87,7 @@
             }
             const failure = t('settings.security_password_failed', 'Password change failed');
             const result = await this.run(
-                () => window.apiClient.postJson('/api/auth/password', { current_password: current, new_password: next }),
+                () => window.apiClient.postJson('api/auth/password', { current_password: current, new_password: next }),
                 failure
             );
             if (!result) return;
@@ -95,7 +99,7 @@
 
         async loadUsers() {
             const users = await this.run(
-                () => window.apiClient.getJson('/api/auth/users'),
+                () => window.apiClient.getJson('api/auth/users'),
                 t('settings.security_users_failed', 'Failed to load accounts')
             );
             if (users) this.renderUsers(users);
@@ -236,7 +240,7 @@
             );
             if (!result) return;
             if (this.isSelf(user.username)) {
-                window.location.href = '/login';
+                window.location.href = 'login';
                 return;
             }
             window.showStatusMessage(this.usersStatus, t('settings.security_user_deleted', 'Account deleted.'), 'success');
@@ -257,7 +261,7 @@
                 role: document.getElementById('auth-add-role').value,
             };
             const result = await this.run(
-                () => window.apiClient.postJson('/api/auth/users', payload),
+                () => window.apiClient.postJson('api/auth/users', payload),
                 t('settings.security_add_failed', 'Adding the account failed')
             );
             if (!result) return;

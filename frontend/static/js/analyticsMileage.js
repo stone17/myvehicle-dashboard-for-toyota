@@ -261,7 +261,7 @@
         /** Fetches the all-time series for a VIN; returns the API payload (also used by the service card). */
         async load(vin) {
             const requestId = ++this.requestId;
-            const data = await window.apiClient.getJson(`/api/analytics/mileage?vin=${encodeURIComponent(vin)}`);
+            const data = await window.apiClient.getJson(`api/analytics/mileage?vin=${encodeURIComponent(vin)}`);
             if (requestId !== this.requestId) return null;
             this.vin = vin;
             this.data = data;

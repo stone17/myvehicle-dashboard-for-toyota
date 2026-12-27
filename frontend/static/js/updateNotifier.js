@@ -161,7 +161,7 @@
             this.indicator = document.getElementById('app-version-indicator');
             this.indicatorText = this.indicator?.querySelector('.version-text');
             this.pytoyodaText = document.getElementById('pytoyoda-version-indicator');
-            this.settingsLink = document.querySelector('.nav-link[href="/settings"]');
+            this.settingsLink = document.querySelector('.nav-link[href="settings"]');
             this.mobileMenuBtn = document.getElementById('mobile-menu-toggle');
             this.status = null;
             this.toast = null;
@@ -171,7 +171,7 @@
             window.addEventListener('i18nUpdated', () => this.renderIndicator());
             try {
                 const [status] = await Promise.all([
-                    window.apiClient.getJson('/api/version'),
+                    window.apiClient.getJson('api/version'),
                     UpdateNotifier.waitForTranslations(),
                 ]);
                 this.render(status);
@@ -250,7 +250,7 @@
 
         /** Dismisses the current update server-side; returns true so the toast closes. */
         async dismiss() {
-            const status = await window.apiClient.postJson('/api/version/dismiss');
+            const status = await window.apiClient.postJson('api/version/dismiss');
             this.render(status);
             return true;
         }

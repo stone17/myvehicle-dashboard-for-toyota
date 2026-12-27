@@ -37,7 +37,7 @@
 
         async refresh() {
             try {
-                this.data = await window.apiClient.getJson('/api/database/copies');
+                this.data = await window.apiClient.getJson('api/database/copies');
                 this.render();
             } catch (err) {
                 console.error('Failed to load the database copies:', err);
@@ -93,7 +93,7 @@
             );
             if (!window.confirm(question)) return;
             await this.run(t('settings.database_copies_restoring', 'Restoring the database…'), async () => {
-                const url = `/api/database/copies/${encodeURIComponent(copy.name)}/restore`;
+                const url = `api/database/copies/${encodeURIComponent(copy.name)}/restore`;
                 const result = await window.apiClient.sendJson('PUT', url);
                 window.dispatchEvent(new Event('databaseReplaced'));
                 return t('settings.database_copies_restored', 'Restored the database with {trips} trips.', result);
@@ -108,7 +108,7 @@
             );
             if (!window.confirm(question)) return;
             await this.run(t('settings.database_copies_deleting', 'Deleting the copy…'), async () => {
-                await window.apiClient.sendJson('DELETE', `/api/database/copies/${encodeURIComponent(copy.name)}`);
+                await window.apiClient.sendJson('DELETE', `api/database/copies/${encodeURIComponent(copy.name)}`);
                 return t('settings.database_copies_deleted', 'Copy deleted.');
             });
         }

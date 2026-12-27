@@ -87,7 +87,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const refreshBtn = vehicleCard.querySelector('.force-poll');
             if (refreshBtn && !window.isViewOnly()) {
-                refreshBtn.addEventListener('click', (e) => this.handlePollRequest('/api/force_poll', e.target, vehicleToRender.vin));
+                refreshBtn.addEventListener('click', (e) => this.handlePollRequest('api/force_poll', e.target, vehicleToRender.vin));
             }
 
             this.bindChartControls(vehicleCard, vehicleToRender.vin);
@@ -221,13 +221,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
         async loadVehicleData() {
             try {
-                const vehicles = await window.apiClient.getJson('/api/vehicles');
+                const vehicles = await window.apiClient.getJson('api/vehicles');
                 let vehicleToRender;
                 if (!vehicles || vehicles.length === 0) {
                     vehicleToRender = {
                         vin: 'N/A',
                         alias: 'Please enter credentials',
-                        aliasLink: '/settings',
+                        aliasLink: 'settings',
                         model_name: '',
                         dashboard: {},
                         statistics: { overall: {}, daily: {} },

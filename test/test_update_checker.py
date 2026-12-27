@@ -793,13 +793,13 @@ async def test_settings_page_contains_update_section_after_credentials(client):
     assert html.index('id="credentials-form"') < html.index('id="update-settings-section"') < html.index(
         'id="polling-settings-form"'
     )
-    assert "/static/js/updateSettings.js" in html
+    assert '"static/js/updateSettings.js' in html
 
 
 async def test_base_template_loads_update_notifier(client):
     html = (await client.get("/")).text
     assert 'id="app-version-indicator"' in html
-    assert "/static/js/updateNotifier.js" in html
+    assert '"static/js/updateNotifier.js' in html
 
 
 def test_github_api_url_is_https():

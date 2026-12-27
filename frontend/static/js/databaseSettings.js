@@ -34,7 +34,7 @@
 
         exportDatabase() {
             return this.run(t('settings.database_exporting', 'Preparing the download…'), async () => {
-                await window.apiClient.downloadFile('/api/database/export', 'toyota_dashboard.db');
+                await window.apiClient.downloadFile('api/database/export', 'toyota_dashboard.db');
                 return t('settings.database_exported', 'Database downloaded.');
             });
         }
@@ -47,7 +47,7 @@
             );
             if (!window.confirm(question)) return;
             await this.run(t('settings.database_importing', 'Importing the database…'), async () => {
-                const result = await window.apiClient.postFile('/api/database/import', file);
+                const result = await window.apiClient.postFile('api/database/import', file);
                 window.dispatchEvent(new Event('databaseReplaced'));
                 return t(
                     'settings.database_imported',

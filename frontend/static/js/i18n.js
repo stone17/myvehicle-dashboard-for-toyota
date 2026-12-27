@@ -6,7 +6,7 @@ class I18n {
 
     async init() {
         try {
-            const response = await fetch(`/static/locales/${this.locale}.json`);
+            const response = await fetch(`static/locales/${this.locale}.json`);
             if (!response.ok) {
                 throw new Error(`Locale '${this.locale}' not found (HTTP ${response.status})`);
             }
@@ -15,7 +15,7 @@ class I18n {
             console.error(`Failed to load locale '${this.locale}':`, err);
             if (this.locale !== 'en') {
                 try {
-                    const fallback = await fetch('/static/locales/en.json');
+                    const fallback = await fetch('static/locales/en.json');
                     if (fallback.ok) {
                         this.translations = await fallback.json();
                     }

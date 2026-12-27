@@ -343,7 +343,7 @@
             this.inFlightVins.add(vehicle.vin);
             this.setButtonsDisabled(vehicleCard, true);
             try {
-                const url = `/api/vehicles/${encodeURIComponent(vehicle.vin)}/commands/${spec.path}`;
+                const url = `api/vehicles/${encodeURIComponent(vehicle.vin)}/commands/${spec.path}`;
                 const response = await window.apiClient.postJson(url, payload);
                 window.showToast(response.message || t('dashboard.controls.command_sent', 'Command sent.'), 'success', false);
                 if (response.vehicle) {
