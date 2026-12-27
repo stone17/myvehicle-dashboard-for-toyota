@@ -1,6 +1,12 @@
 const OSM_TILE_SPEC = {
     url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    options: { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' },
+    options: {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap contributors',
+        // OSM blocks tile requests without a referrer, and Home Assistant serves Ingress pages
+        // with "Referrer-Policy: no-referrer". This sends the origin only, never the Ingress path.
+        referrerPolicy: 'strict-origin-when-cross-origin',
+    },
 };
 
 class MapUtils {
