@@ -62,6 +62,16 @@ mqtt:
     cabin_temperature: false
     climate_target_temperature: false
     last_notification: false
+    charging_status: false
+    charging: false
+    charge_time_remaining: false
+    doors_open: false
+    windows_open: false
+    trunk_open: false
+    hood_open: false
+    # These two act on the car and only appear while remote control via MQTT is allowed.
+    lock_control: false
+    climate_control: false
 # Write-back actuation (locks, climate) is strictly opt-in: the dashboard stays read-only by default.
 remote_control:
   enabled: false

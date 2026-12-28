@@ -37,6 +37,8 @@ Publish this payload to change a setting, such as the polling frequency.
 
 Vehicle commands are refused unless the login wall is active (`ALLOW_UNSECURE=false`) **and** both **Enable Remote Vehicle Control** and **Allow Remote Commands via MQTT** are switched on in Settings. Anyone who can publish to the command topic can then act on the car, so secure your broker first. See [Login Wall & User Accounts](access-control.md).
 
+In Home Assistant, you can use the [lock and climate entities](home-assistant.md#lock-and-climate) instead of sending these messages yourself.
+
 Supported commands: `door_lock`, `door_unlock`, `trunk_lock`, `trunk_unlock`, `climate_start`, `climate_stop`. Every command needs the `vin`. `climate_start` also takes `temperature_c` (15–30), `duration` (1–60 minutes), `front_defroster`, `rear_defogger`, `steering_heater` (true/false), `seat_heaters` (`driver_seat`, `passenger_seat`, `rear_driver_seat`, `rear_passenger_seat` set to `off`/`low`/`medium`/`high`) and `save_settings`.
 
 *   **Payload:**

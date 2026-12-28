@@ -24,6 +24,15 @@ const MQTT_SENSORS = {
     cabin_temperature: 'Cabin Temperature',
     climate_target_temperature: 'Climate Target Temperature',
     last_notification: 'Last Notification',
+    charging_status: 'Charging Status',
+    charging: 'Charging (on/off)',
+    charge_time_remaining: 'Charge Time Remaining',
+    doors_open: 'Doors (open/closed)',
+    windows_open: 'Windows (open/closed)',
+    trunk_open: 'Trunk (open/closed)',
+    hood_open: 'Hood (open/closed)',
+    lock_control: 'Door Lock Control (needs remote control via MQTT)',
+    climate_control: 'Climate Control (needs remote control via MQTT)',
 };
 
 class SettingsPage {

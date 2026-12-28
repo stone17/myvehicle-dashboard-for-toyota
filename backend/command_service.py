@@ -204,13 +204,20 @@ class LockRemoteCommand(BaseRemoteCommand):
     def apply_optimistic(self, vehicle_dict: dict, now_iso: str) -> None:
         status = vehicle_dict.setdefault("status", {})
         locked = self.action == "lock"
+        reported = status.get("reported") or {}
         if self.target == "trunk":
             status["trunk_locked"] = locked
         else:
             for door in (status.get("doors") or {}).values():
                 door["locked"] = locked
+            for door in (reported.get("doors") or {}).values():
+                if door.get("locked") is not None:
+                    door["locked"] = locked
             if "trunk_locked" in status:
                 status["trunk_locked"] = locked
+        trunk = reported.get("trunk") or {}
+        if trunk.get("locked") is not None:
+            trunk["locked"] = locked
         status["last_update_timestamp"] = now_iso
 
 

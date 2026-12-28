@@ -11,6 +11,7 @@ from . import time_utils
 from .config import config_manager
 from .mqtt_insights import NEW_TRIP_EVENT_TYPE, InsightFormatter
 from .units import UnitConverter
+from .vehicle_parser import SEAT_ATTR_MAP, is_charging
 
 MAX_STATE_LENGTH = 255  # Home Assistant rejects longer states.
 
@@ -47,6 +48,72 @@ def _extract_battery_level(vehicle_data: dict, _unit_system: str) -> Any:
 def _extract_ev_range(vehicle_data: dict, unit_system: str) -> Any:
     raw = vehicle_data.get("dashboard", {}).get("battery_range")
     return UnitConverter.convert_distance(raw, unit_system, round_digits=0) if raw is not None else None
+
+
+def _on_off(value: Optional[bool]) -> Optional[str]:
+    return None if value is None else ("ON" if value else "OFF")
+
+
+def _extract_charging_status(vehicle_data: dict, _unit_system: str) -> Optional[str]:
+    return vehicle_data.get("dashboard", {}).get("charging_status")
+
+
+def _extract_charging(vehicle_data: dict, unit_system: str) -> Optional[str]:
+    return _on_off(is_charging(_extract_charging_status(vehicle_data, unit_system)))
+
+
+def _extract_charge_minutes(vehicle_data: dict, _unit_system: str) -> Optional[int]:
+    return vehicle_data.get("dashboard", {}).get("charge_minutes_remaining")
+
+
+def _reported(vehicle_data: dict, part: str) -> dict:
+    """What the car really reported about a part (see VehicleParser); None values are unknown."""
+    return ((vehicle_data.get("status") or {}).get("reported") or {}).get(part) or {}
+
+
+def _all_true(parts: Dict[str, dict], state: str) -> Optional[bool]:
+    """Combines the doors or windows of a car: False if any part says so, otherwise True or None (unknown).
+
+    Cars without rear doors never report them, so only the front ones have to be known.
+    """
+    values = {position: part.get(state) for position, part in parts.items()}
+    if False in values.values():
+        return False
+    front = (values.get(SEAT_ATTR_MAP["driver_seat"]), values.get(SEAT_ATTR_MAP["passenger_seat"]))
+    return True if all(front) else None
+
+
+def _opening(part: str) -> Callable[[dict, str], Optional[str]]:
+    """Builds an extractor for a door, window, trunk or hood sensor (ON = open)."""
+
+    def extract(vehicle_data: dict, _unit_system: str) -> Optional[str]:
+        reported = _reported(vehicle_data, part)
+        closed = _all_true(reported, "closed") if part in ("doors", "windows") else reported.get("closed")
+        return _on_off(None if closed is None else not closed)
+
+    return extract
+
+
+def _opening_attributes(part: str) -> Callable[[dict, str], Dict[str, Any]]:
+    """Builds the attributes naming the open doors or windows and those without data."""
+
+    def attributes(vehicle_data: dict, _unit_system: str) -> Dict[str, Any]:
+        states = {position: state.get("closed") for position, state in _reported(vehicle_data, part).items()}
+        return {
+            "open": [position for position, closed in states.items() if closed is False],
+            "not_reported": [position for position, closed in states.items() if closed is None],
+        }
+
+    return attributes
+
+
+def _extract_lock_control(vehicle_data: dict, _unit_system: str) -> Optional[str]:
+    locked = _all_true(_reported(vehicle_data, "doors"), "locked")
+    return None if locked is None else ("LOCKED" if locked else "UNLOCKED")
+
+
+def _extract_climate_control(vehicle_data: dict, _unit_system: str) -> Optional[str]:
+    return _on_off(_climate(vehicle_data).get("is_on"))
 
 
 def _extract_score(vehicle_data: dict, _unit_system: str) -> Any:
@@ -217,8 +284,14 @@ def _last_notification_attributes(vehicle_data: dict, _unit_system: str) -> Dict
 # attributes: extra Home Assistant attributes published next to the value;
 # ha: discovery fields sent only with "Home Assistant extras" enabled. They are left out by default
 #     because Domoticz may give an existing device a different type when e.g. state_class appears;
-# extractor None: nothing is published for the entity (buttons, events).
-# Components other than "sensor" are Home Assistant entities; Domoticz ignores device_tracker and event.
+# extractor None: nothing is published for the entity (buttons, events);
+# publish_unknown: a missing value is published as null, which Home Assistant shows as "unknown". Without it,
+#     the last value stays;
+# icon: left out where Home Assistant has one for each state (e.g. open and closed);
+# config: discovery fields that belong to the entity itself, sent with and without the extras;
+# commands: discovery field -> vehicle command (see MQTT_REMOTE_COMMANDS) that Home Assistant sends;
+# control: the entity acts on the car. It needs this remote_control permission and vehicle capability.
+# Domoticz ignores device_tracker and event; all new entities stay opt-in so existing setups do not change.
 SENSOR_DEFINITIONS: Dict[str, Dict[str, Any]] = {
     "odometer": {
         "component": "sensor",
@@ -282,6 +355,33 @@ SENSOR_DEFINITIONS: Dict[str, Dict[str, Any]] = {
         "value_template": "{{ value_json.value | int }}",
         "extractor": _extract_ev_range,
         "ha": {"device_class": "distance", "state_class": "measurement"},
+    },
+    "charging_status": {
+        "component": "sensor",
+        "name": "Charging Status",
+        "unit_type": None,
+        "icon": "mdi:ev-station",
+        "value_template": "{{ value_json.value }}",
+        "extractor": _extract_charging_status,
+        "publish_unknown": True,
+    },
+    "charging": {
+        "component": "binary_sensor",
+        "name": "Charging",
+        "value_template": "{{ value_json.value }}",
+        "extractor": _extract_charging,
+        "publish_unknown": True,
+        "config": {"device_class": "battery_charging"},
+    },
+    "charge_time_remaining": {
+        "component": "sensor",
+        "name": "Charge Time Remaining",
+        "unit_type": "minutes",
+        "icon": "mdi:battery-clock",
+        "value_template": "{{ value_json.value }}",
+        "extractor": _extract_charge_minutes,
+        "publish_unknown": True,
+        "ha": {"device_class": "duration", "state_class": "measurement"},
     },
     "score": {
         "component": "sensor",
@@ -448,5 +548,60 @@ SENSOR_DEFINITIONS: Dict[str, Dict[str, Any]] = {
         "value_template": "{{ value_json.value }}",
         "extractor": _extract_last_notification,
         "attributes": _last_notification_attributes,
+    },
+    "doors_open": {
+        "component": "binary_sensor",
+        "name": "Doors",
+        "value_template": "{{ value_json.value }}",
+        "extractor": _opening("doors"),
+        "attributes": _opening_attributes("doors"),
+        "publish_unknown": True,
+        "config": {"device_class": "door"},
+    },
+    "windows_open": {
+        "component": "binary_sensor",
+        "name": "Windows",
+        "value_template": "{{ value_json.value }}",
+        "extractor": _opening("windows"),
+        "attributes": _opening_attributes("windows"),
+        "publish_unknown": True,
+        "config": {"device_class": "window"},
+    },
+    "trunk_open": {
+        "component": "binary_sensor",
+        "name": "Trunk",
+        "value_template": "{{ value_json.value }}",
+        "extractor": _opening("trunk"),
+        "publish_unknown": True,
+        "config": {"device_class": "opening"},
+    },
+    "hood_open": {
+        "component": "binary_sensor",
+        "name": "Hood",
+        "value_template": "{{ value_json.value }}",
+        "extractor": _opening("hood"),
+        "publish_unknown": True,
+        "config": {"device_class": "opening"},
+    },
+    "lock_control": {
+        "component": "lock",
+        "name": "Door Lock",
+        "value_template": "{{ value_json.value }}",
+        "extractor": _extract_lock_control,
+        "publish_unknown": True,
+        "config": {"state_locked": "LOCKED", "state_unlocked": "UNLOCKED"},
+        "commands": {"payload_lock": "door_lock", "payload_unlock": "door_unlock"},
+        "control": {"permission": "allow_locks", "capability": "door_lock"},
+    },
+    "climate_control": {
+        "component": "switch",
+        "name": "Climate",
+        "icon": "mdi:air-conditioner",
+        "value_template": "{{ value_json.value }}",
+        "extractor": _extract_climate_control,
+        "publish_unknown": True,
+        "config": {"state_on": "ON", "state_off": "OFF"},
+        "commands": {"payload_on": "climate_start", "payload_off": "climate_stop"},
+        "control": {"permission": "allow_climate", "capability": "climate"},
     },
 }

@@ -57,6 +57,7 @@
 
 *   **Backfill:** Fetch your past trips directly from the Toyota API (last week, month, year, or everything).
 *   **MQTT Integration:** Publish vehicle data and trip insights to [Home Assistant](home-assistant.md) through MQTT auto-discovery. Also works with [Domoticz](domoticz.md) and other MQTT-based systems.
+*   **Charging & Battery:** Publishes the charging status and the time until the battery is full to Home Assistant. The battery level of plug-in cars is recorded whenever it changed since the last poll, also while parked, as a basis for charging statistics.
 *   **Dynamic Control via MQTT:** Trigger data refreshes and control application settings (like polling frequency) via [MQTT commands](mqtt-commands.md).
 *   **Configurable Polling:** Set the data refresh schedule to a fixed interval or a specific time of day.
 *   **Secure Credential Management:** Securely save your connected services username and password via the web interface. Credentials are encrypted on disk, and API keys are masked in the UI and logs.

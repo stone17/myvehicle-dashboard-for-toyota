@@ -1,6 +1,6 @@
 import datetime
 import logging
-from typing import Dict, Iterable
+from typing import Any, Dict, Iterable, Optional
 
 from . import time_utils
 from .climate_parser import ClimateTelemetryParser
@@ -25,6 +25,17 @@ REFRESH_SLICES: Dict[str, str] = {
     "climate_settings": "climate",
 }
 
+# pytoyoda's vehicle types that burn fuel and also drive electrically.
+HYBRID_TYPES = ("full_hybrid", "plug_in_hybrid")
+CHARGING_STATUS = "charging"
+# While charging, pytoyoda passes on Toyota's "no value" placeholders (65535 and similar). No charge takes a week.
+MAX_CHARGE_MINUTES = 7 * 24 * 60
+
+
+def is_charging(charging_status: Optional[str]) -> Optional[bool]:
+    """Whether the battery is charging right now; None if the car did not report a charging status."""
+    return None if charging_status is None else charging_status.strip().lower() == CHARGING_STATUS
+
 
 class VehicleParser:
     """Extracts and formats live vehicle status, dashboard, and daily statistics from Pytoyoda models."""
@@ -42,7 +53,7 @@ class VehicleParser:
         vehicle_info = {
             "vin": self.vehicle.vin,
             "alias": self.vehicle.alias or "N/A",
-            "is_hybrid": self.vehicle.type in ["hybrid", "phev"],
+            "is_hybrid": self.vehicle.type in HYBRID_TYPES,
             "model_name": getattr(self.vehicle._vehicle_info, "car_model_name", "Unknown Model"),
             "dashboard": {},
             "statistics": {"overall": {}, "daily": {}},
@@ -84,6 +95,7 @@ class VehicleParser:
                 "battery_range": getattr(d, "battery_range", None),
                 "battery_range_with_ac": getattr(d, "battery_range_with_ac", None),
                 "charging_status": getattr(d, "charging_status", None),
+                "charge_minutes_remaining": self._charge_minutes_remaining(getattr(d, "charging_status", None)),
                 "latitude": latitude,
                 "longitude": longitude,
                 "address": address,
@@ -98,6 +110,13 @@ class VehicleParser:
             ]
 
         return vehicle_info
+
+    def _charge_minutes_remaining(self, charging_status: Optional[str]) -> Optional[int]:
+        """Minutes until the battery is full; None while not charging."""
+        if not is_charging(charging_status):
+            return None
+        minutes = getattr(getattr(self.vehicle, "electric_status", None), "remaining_charge_time", None)
+        return minutes if minutes is not None and 0 <= minutes <= MAX_CHARGE_MINUTES else None
 
     def _parse_climate(self, vehicle_info: dict) -> None:
         """Fills the consolidated climate dict and the capabilities derived from flags and climate payloads."""
@@ -137,75 +156,77 @@ class VehicleParser:
         for slice_name in dict.fromkeys(REFRESH_SLICES[name] for name in endpoints if name in REFRESH_SLICES):
             slice_parsers[slice_name](vehicle_dict)
 
+    @staticmethod
+    def _part_state(part, *keys: str) -> Dict[str, Optional[bool]]:
+        """The reported states ('closed', 'locked') of a door or window; None where the car reported nothing."""
+        return {key: getattr(part, key, None) for key in keys}
+
+    @classmethod
+    def _reported_closures(cls, lock_status) -> Dict[str, Any]:
+        """What the car really reported about its doors, windows, hood and trunk."""
+        doors = getattr(lock_status, "doors", None)
+        windows = getattr(lock_status, "windows", None)
+        return {
+            "doors": {
+                key: cls._part_state(getattr(doors, attr, None), "closed", "locked")
+                for attr, key in SEAT_ATTR_MAP.items()
+            },
+            "windows": {
+                key: cls._part_state(getattr(windows, attr, None), "closed") for attr, key in SEAT_ATTR_MAP.items()
+            },
+            "hood": cls._part_state(getattr(lock_status, "hood", None), "closed"),
+            "trunk": cls._part_state(getattr(doors, "trunk", None), "closed", "locked"),
+        }
+
+    def _lock_status_timestamp(self, lock_status, default: str) -> str:
+        ts = (
+            getattr(lock_status, "last_updated", None)
+            or getattr(lock_status, "last_update_timestamp", None)
+            or getattr(lock_status, "timestamp", None)
+        )
+        if not ts:
+            return default
+        if isinstance(ts, datetime.datetime):
+            ts_utc = time_utils.convert_to_naive_utc(ts, config_manager)
+            return time_utils.convert_utc_to_local_aware(ts_utc, config_manager).isoformat()
+        return str(ts)
+
     def _parse_lock_status(self, vehicle_info: dict, default_last_updated: str) -> None:
-        """Extracts door, window, hood, and trunk lock/closure status."""
-        doors_status = {
-            pos: {"closed": True, "locked": False} for pos in SEAT_ATTR_MAP.values()
-        }
-        windows_status = {
-            pos: {"closed": True} for pos in SEAT_ATTR_MAP.values()
-        }
-        hood_closed, trunk_closed, trunk_locked = True, True, False
+        """Extracts door, window, hood, and trunk lock/closure status.
+
+        "reported" holds what the car sent, with None for everything it did not. The other fields fill such
+        gaps with assumptions, which the web interface and the Lock Status sensor rely on.
+        """
+        reported = self._reported_closures(None)
+        known_doors = set()
         last_update_timestamp = default_last_updated
         lock_status_error = False
 
-        if hasattr(self.vehicle, "lock_status") and self.vehicle.lock_status:
-            try:
-                lock_status = self.vehicle.lock_status
-                ts = (
-                    getattr(lock_status, "last_updated", None)
-                    or getattr(lock_status, "last_update_timestamp", None)
-                    or getattr(lock_status, "timestamp", None)
-                )
-                if ts:
-                    if isinstance(ts, datetime.datetime):
-                        ts_utc = time_utils.convert_to_naive_utc(ts, config_manager)
-                        ts_local = time_utils.convert_utc_to_local_aware(ts_utc, config_manager)
-                        last_update_timestamp = ts_local.isoformat()
-                    else:
-                        last_update_timestamp = str(ts)
+        try:
+            lock_status = getattr(self.vehicle, "lock_status", None)
+            if lock_status:
+                last_update_timestamp = self._lock_status_timestamp(lock_status, default_last_updated)
+                reported = self._reported_closures(lock_status)
+                doors = getattr(lock_status, "doors", None)
+                known_doors = {key for attr, key in SEAT_ATTR_MAP.items() if getattr(doors, attr, None) is not None}
+        except Exception as e:
+            _LOGGER.error(f"Error parsing lock status for VIN {self.vehicle.vin}: {e}", exc_info=True)
+            lock_status_error = True
 
-                if hasattr(lock_status, "doors") and lock_status.doors:
-                    for attr_name, key in SEAT_ATTR_MAP.items():
-                        door_obj = getattr(lock_status.doors, attr_name, None)
-                        if door_obj is not None:
-                            locked_status = False if door_obj.locked is None else door_obj.locked
-                            closed_status = (
-                                door_obj.closed if door_obj.closed is not None else locked_status
-                            )
-                            doors_status[key] = {"closed": closed_status, "locked": locked_status}
-
-                    trunk_obj = getattr(lock_status.doors, "trunk", None)
-                    if trunk_obj is not None:
-                        if trunk_obj.closed is not None:
-                            trunk_closed = trunk_obj.closed
-                        if trunk_obj.locked is not None:
-                            trunk_locked = trunk_obj.locked
-
-                if hasattr(lock_status, "windows") and lock_status.windows:
-                    for attr_name, key in SEAT_ATTR_MAP.items():
-                        window_obj = getattr(lock_status.windows, attr_name, None)
-                        if window_obj is not None:
-                            windows_status[key] = {
-                                "closed": True if window_obj.closed is None else window_obj.closed
-                            }
-
-                hood_obj = getattr(lock_status, "hood", None)
-                if hood_obj is not None and hood_obj.closed is not None:
-                    hood_closed = hood_obj.closed
-
-            except Exception as e:
-                _LOGGER.error(f"Error parsing lock status for VIN {self.vehicle.vin}: {e}", exc_info=True)
-                lock_status_error = True
+        def door_status(key: str, door: Dict[str, Optional[bool]]) -> Dict[str, bool]:
+            locked = bool(door["locked"])
+            assumed_closed = locked if key in known_doors else True
+            return {"closed": assumed_closed if door["closed"] is None else door["closed"], "locked": locked}
 
         vehicle_info["status"] = {
-            "doors": doors_status,
-            "windows": windows_status,
-            "hood_closed": hood_closed,
-            "trunk_closed": trunk_closed,
-            "trunk_locked": trunk_locked,
+            "doors": {key: door_status(key, door) for key, door in reported["doors"].items()},
+            "windows": {key: {"closed": window["closed"] is not False} for key, window in reported["windows"].items()},
+            "hood_closed": reported["hood"]["closed"] is not False,
+            "trunk_closed": reported["trunk"]["closed"] is not False,
+            "trunk_locked": bool(reported["trunk"]["locked"]),
             "last_update_timestamp": last_update_timestamp,
             "error": lock_status_error,
+            "reported": reported,
         }
 
     async def update_daily_statistics(self, vehicle_info_dict: dict) -> None:

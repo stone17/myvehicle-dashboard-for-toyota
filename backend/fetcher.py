@@ -256,13 +256,19 @@ class ToyotaFetcherService:
 
             is_first_run = not latest_trip_ts
             odometer_changed = not latest_reading or new_odometer > latest_reading.odometer
+            has_new_activity = odometer_changed or is_first_run
 
-            if odometer_changed or is_first_run:
+            if has_new_activity:
                 _LOGGER.info(
                     f"New activity detected for {vin}. Odometer: {new_odometer} km. Saving reading and fetching trips."
                 )
                 database.add_reading(vehicle_info)
+            elif new_odometer == latest_reading.odometer and latest_reading.battery_changed(vehicle_info["dashboard"]):
+                # A parked car that charges or loses charge: keep the battery history, there are no new trips.
+                _LOGGER.info(f"Battery or charging status of {vin} changed while parked. Saving reading.")
+                database.add_reading(vehicle_info)
 
+            if has_new_activity:
                 to_date = time_utils.get_local_today(config_manager)
                 from_date = (
                     (to_date - datetime.timedelta(days=7))

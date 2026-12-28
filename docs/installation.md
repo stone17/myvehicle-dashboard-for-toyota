@@ -148,7 +148,7 @@ For a manual installation, run `pip install --upgrade pytoyoda` and restart the 
 
 ## Backup & Moving to Another Installation
 
-Trips can only be fetched again as long as Toyota still has them, and the daily readings (odometer, fuel level, range) exist only in the dashboard's database. So keep a copy of it.
+Trips can only be fetched again as long as Toyota still has them, and the readings (odometer, fuel level, range, battery level) exist only in the dashboard's database. So keep a copy of it.
 
 **Export and import the database:** Go to **Settings → Database**. *Export Database* downloads all trips, readings and service records as one SQLite file, also while the dashboard is in use. *Import Database* replaces the stored data with such a file. This is also the way to move between Docker and the Home Assistant app. Files from older versions work too.
 
