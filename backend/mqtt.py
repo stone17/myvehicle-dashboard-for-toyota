@@ -59,6 +59,8 @@ class MqttHandler:
             return "%"
         if unit_type == "temperature":
             return "°F" if unit_system == "imperial_us" else "°C"
+        if unit_type == "minutes":
+            return "min"
         return None
 
     @staticmethod
@@ -67,6 +69,24 @@ class MqttHandler:
             return False
         remote = config_manager.settings.get("remote_control") or {}
         return remote.get("enabled") is True and remote.get("allow_mqtt_commands") is True
+
+    @classmethod
+    def _control_permitted(cls, sensor_meta: dict) -> bool:
+        """False for entities that act on the car while the settings would refuse their commands."""
+        control = sensor_meta.get("control")
+        if control is None:
+            return True
+        remote = config_manager.settings.get("remote_control") or {}
+        return cls._mqtt_commands_allowed() and remote.get(control["permission"]) is True
+
+    @staticmethod
+    def _control_supported(sensor_meta: dict, vehicle_data: dict) -> bool:
+        control = sensor_meta.get("control")
+        return control is None or (vehicle_data.get("capabilities") or {}).get(control["capability"]) is True
+
+    @classmethod
+    def _control_available(cls, sensor_meta: dict, vehicle_data: dict) -> bool:
+        return cls._control_permitted(sensor_meta) and cls._control_supported(sensor_meta, vehicle_data)
 
     def _dispatch_remote_command(self, payload: dict) -> None:
         """Validates and schedules a vehicle actuation command; refused unless explicitly allowed for MQTT."""
@@ -321,9 +341,13 @@ class MqttHandler:
 
         handles: List[mqtt_client.MQTTMessageInfo] = []
         for sensor_key, sensor_meta in SENSOR_DEFINITIONS.items():
-            if not enabled_sensors.get(sensor_key, False):
-                continue
             config_topic = f"{discovery_prefix}/{sensor_meta['component']}/{vin}_{sensor_key}/config"
+            if not enabled_sensors.get(sensor_key, False) or not self._control_available(sensor_meta, vehicle_data):
+                # An empty config removes a control that was available before; others ignore it. A test from the
+                # settings page may use other settings than the saved ones, so it removes nothing.
+                if "control" in sensor_meta and sensor_key in enabled_sensors and override_config is None:
+                    handles.append(client.publish(config_topic, "", retain=True))
+                continue
             payload = self._discovery_payload(sensor_key, sensor_meta, context)
             handles.append(client.publish(config_topic, json.dumps(payload), retain=True))
         return handles
@@ -336,8 +360,9 @@ class MqttHandler:
             "name": f"{context['device']['name']} {sensor_meta['name']}",
             "unique_id": f"{context['vin']}_{sensor_key}",
             "device": context["device"],
-            "icon": sensor_meta["icon"],
         }
+        if "icon" in sensor_meta:
+            payload["icon"] = sensor_meta["icon"]
 
         if component == "sensor":
             payload["state_topic"] = state_topic
@@ -356,6 +381,15 @@ class MqttHandler:
         elif component == "button":
             payload["command_topic"] = context["command_topic"]
             payload["payload_press"] = json.dumps(sensor_meta["payload_press"])
+        elif component in ("binary_sensor", "lock", "switch"):
+            payload["state_topic"] = state_topic
+            payload["value_template"] = sensor_meta["value_template"]
+
+        payload.update(sensor_meta.get("config", {}))
+        if "commands" in sensor_meta:
+            payload["command_topic"] = context["command_topic"]
+            for field, command in sensor_meta["commands"].items():
+                payload[field] = json.dumps({"command": command, "vin": context["vin"]})
 
         if "attributes" in sensor_meta:
             payload["json_attributes_topic"] = state_topic
@@ -392,10 +426,10 @@ class MqttHandler:
                     continue
 
                 extractor: Optional[Callable[[dict, str], Any]] = sensor_meta["extractor"]
-                if extractor is None:
+                if extractor is None or not self._control_available(sensor_meta, vehicle_data):
                     continue
                 value = extractor(vehicle_data, unit_system)
-                if value is not None:
+                if value is not None or sensor_meta.get("publish_unknown"):
                     message: Dict[str, Any] = {"value": value}
                     if "attributes" in sensor_meta:
                         message["attributes"] = sensor_meta["attributes"](vehicle_data, unit_system)

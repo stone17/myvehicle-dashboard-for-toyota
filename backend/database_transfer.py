@@ -25,8 +25,11 @@ SQLITE_DONE = 101
 TEMP_PREFIX = "db_transfer_"
 LOCK_TIMEOUT_SECONDS = 30
 LEFTOVER_AGE_SECONDS = 24 * 3600
-# Columns a trips table cannot do without; init_db() adds the ones that later versions introduced.
-REQUIRED_TRIP_COLUMNS = {"id", "vin", "start_timestamp"}
+# Columns a table cannot do without; init_db() adds the ones that later versions introduced.
+REQUIRED_COLUMNS = {
+    database.Trip: {"id", "vin", "start_timestamp"},
+    database.VehicleReading: {"id", "vin", "timestamp", "odometer"},
+}
 # Tables that SQLite creates by itself, e.g. when someone ran ANALYZE.
 SQLITE_TABLES = {"sqlite_sequence", "sqlite_stat1", "sqlite_stat4"}
 STORED_MODELS = (database.Trip, database.VehicleReading, database.ServiceHistory)
@@ -126,7 +129,7 @@ class DatabaseFileValidator:
                 if model is database.ServiceHistory:
                     continue  # Older versions did not have it; init_db() creates it.
                 raise InvalidDatabaseError(f"This is not a database of this dashboard: the table '{table.name}' is missing.")
-            required = REQUIRED_TRIP_COLUMNS if model is database.Trip else {column.name for column in table.columns}
+            required = REQUIRED_COLUMNS.get(model) or {column.name for column in table.columns}
             missing = required - columns
             if missing:
                 raise InvalidDatabaseError(

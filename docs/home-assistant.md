@@ -8,7 +8,7 @@ Basic readings like odometer and fuel level don't tell you much about how the ca
 *   **Trip insights as sensors:** The last trip with addresses, consumption, EV share and score, plus distance, consumption and EV share over the last 30 days.
 *   **An event for every new trip:** Use it to trigger automations, for example a notification after a trip with high fuel consumption.
 *   **Your car on the map:** A location tracker that also works with Home Assistant zones.
-*   **Control from Home Assistant:** A button to fetch fresh data, and MQTT commands to change the polling schedule.
+*   **Control from Home Assistant:** A button to fetch fresh data, MQTT commands to change the polling schedule and, if you opt in, a lock and a climate switch.
 *   **Long-term statistics:** *Home Assistant extras* in the MQTT settings add statistics, unit conversion and an online/offline status. They are on by default in the Home Assistant app; with Docker, turn them on yourself.
 
 ## Requirements
@@ -33,11 +33,20 @@ The dashboard announces its entities through MQTT auto-discovery, so they appear
 | Climate Status | sensor | Current HVAC state (`stopped`, `starting`, `running`, `stopping`); attributes: `is_on`, `using_preset`, `duration_minutes`, `front_defroster`, `rear_defogger`, `steering_heater`, `seat_heaters` |
 | Cabin Temperature | sensor | Live measured cabin temperature while climate is active (°C or °F) |
 | Climate Target Temperature | sensor | Active target temperature, or saved preset target temperature when stopped (°C or °F) |
+| Charging Status | sensor | Charging status as Toyota reports it, e.g. `charging`, `plugged`, `chargeComplete` or `none` |
+| Charging | binary_sensor | On while the battery is charging |
+| Charge Time Remaining | sensor | Minutes until the battery is full, unknown while not charging |
+| Doors, Windows | binary_sensor | On when at least one is open; attributes: `open` and `not_reported` list the positions |
+| Trunk, Hood | binary_sensor | On when open |
+| Door Lock | lock | Shows whether the doors are locked, and locks or unlocks them ([opt-in](#lock-and-climate)) |
+| Climate | switch | Shows whether the climate is running, and starts or stops it ([opt-in](#lock-and-climate)) |
 | Last Notification | sensor | Text of the newest notification Toyota sent for the car, e.g. that a door is not locked; attributes: full `message`, `date`, `category`, `type` |
 
 Units follow the dashboard's unit system; the attributes also list the units used. New trips are only known after a poll, so the event fires when the trip is fetched, not the moment the car stops. Each event is retried on later polls until the broker confirms it, so it is not lost if the broker drops out; in rare cases the same trip can be announced twice (the `trip_id` attribute stays the same). After an outage, at most 10 trips are announced per poll, oldest first. Trips recorded while the event is switched off are not announced later.
 
 *Last Notification* keeps showing the newest message until another one arrives, so it does not tell you whether the problem still exists; use *Lock Status* for that. New notifications are picked up at the next poll. Messages over 255 characters are shortened in the state, the `message` attribute has the full text.
+
+The charging, door, window, trunk, hood, lock and climate switch entities show *unknown* when the car did not report a value, e.g. because it does not have that sensor. *Lock Status* is older and shows `Open` in that case. All of them are as recent as the last poll, so with the default of one poll per hour, a charge that just started shows up later.
 
 ## Home Assistant Extras
 
@@ -88,4 +97,17 @@ automation:
 
 ## Control from Home Assistant
 
-The *Poll Now* button fetches fresh data. To change the polling schedule or, if you opted in, lock the car or start the climate, publish to the command topic: see [Control via MQTT](mqtt-commands.md).
+The *Poll Now* button fetches fresh data. To change the polling schedule, publish to the command topic: see [Control via MQTT](mqtt-commands.md).
+
+### Lock and Climate
+
+*Door Lock* and *Climate* act on the car, so they only appear when all of this is true:
+
+1.  The [login wall](access-control.md) is active (`ALLOW_UNSECURE=false`, or *Require login* in the Home Assistant app).
+2.  **Enable Remote Vehicle Control** and **Allow Remote Commands via MQTT** are on in the settings, as well as the permission for locks or climate. Anyone who can publish to the command topic can then act on the car, so secure your broker first.
+3.  *Door Lock Control* or *Climate Control* is selected under **Sensors to Publish**.
+4.  The car supports it.
+
+They appear at the next poll (*Poll Now* speeds this up). When you switch remote control off, commands are refused immediately, and the entities disappear at the next poll. The climate starts with the settings saved in the car; to set the temperature or heaters, use the [`climate_start` command](mqtt-commands.md#locking-the-vehicle-or-starting-climate-opt-in).
+
+The new state is shown as soon as Toyota accepted the command. If the command is refused, the entity keeps its state and the reason is in the dashboard's log.

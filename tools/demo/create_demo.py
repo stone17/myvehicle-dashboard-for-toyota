@@ -1,8 +1,11 @@
-"""Creates a runnable copy of the dashboard with a synthetic vehicle, e.g. for the README screenshots.
+"""Creates a runnable copy of the dashboard with synthetic HEV, PHEV, or BEV vehicles.
 
-    python tools/demo/create_demo.py /tmp/demo
+    python tools/demo/create_demo.py /tmp/demo           # Corolla Hybrid (default, used for screenshots)
+    python tools/demo/create_demo.py /tmp/demo --phev    # RAV4 Plug-in Hybrid (pure-EV + mixed trips)
+    python tools/demo/create_demo.py /tmp/demo --bev     # Toyota bZ4X (pure battery electric)
+    python tools/demo/create_demo.py /tmp/demo --all     # All three vehicles in one demo
 
-Everything is made up: a fake VIN, public landmarks in and around Munich, and generated trip values.
+Everything is made up: fake VINs, public landmarks in and around Munich, and generated trip values.
 The demo gets its own folder, so the data/ folder of a real installation is never touched.
 """
 
@@ -10,21 +13,22 @@ import argparse
 import datetime as dt
 import json
 import math
+import os
 import random
 import shutil
 import sys
 from pathlib import Path
+from typing import Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
 REPO_DIR = Path(__file__).resolve().parents[2]
 ROADS_FILE = Path(__file__).resolve().parent / "roads.json"
 MARKER_NAME = ".dashboard-demo"
 
-VIN = "DEMO0VIN000000001"
 TZ_NAME = "Europe/Berlin"
 TZ = ZoneInfo(TZ_NAME)
 HISTORY_DAYS = 480
-START_ODOMETER_KM = 17_400.0
+PARKED_CHARGE_DAYS = 14
 HOME = "Marienplatz"
 
 # Place name -> (address, latitude, longitude, how often it is visited)
@@ -44,14 +48,50 @@ COUNTRIES = {"Salzburg": ["DE", "AT"]}
 # Roads per route, most likely first.
 ROAD_WEIGHTS = (6, 3, 2, 1)
 
-USER_CONFIG = f"""timezone: {TZ_NAME}
-update_check:
-  enabled: false
-dashboard_sensors:
-  ev_level: false
-  ev_range: false
-  charging_status: false
-"""
+# C-struct-like specifications of each synthetic vehicle profile.
+PROFILE_SPECS: Dict[str, Dict[str, object]] = {
+    "hev": {
+        "vin": "DEMO0VIN000000001",
+        "alias": "Demo Corolla",
+        "model_name": "Corolla Touring Sports Hybrid",
+        "is_hybrid": True,
+        "seed": 42,
+        "start_odometer_km": 17_400.0,
+    },
+    "phev": {
+        "vin": "DEMO0VIN000000002",
+        "alias": "Demo RAV4 Plug-in",
+        "model_name": "RAV4 Plug-in Hybrid",
+        "is_hybrid": True,
+        "seed": 43,
+        "start_odometer_km": 12_850.0,
+    },
+    "bev": {
+        "vin": "DEMO0VIN000000003",
+        "alias": "Demo bZ4X",
+        "model_name": "Toyota bZ4X",
+        "is_hybrid": False,
+        "seed": 44,
+        "start_odometer_km": 9_200.0,
+    },
+}
+
+# Dashboard tiles hidden per profile mode so single-powertrain demos look natural out of the box.
+HIDDEN_DASHBOARD_SENSORS: Dict[str, Tuple[str, ...]] = {
+    "hev": ("ev_level", "ev_range", "charging_status"),
+    "phev": (),
+    "bev": ("fuel_level", "consumption", "total_fuel", "total_ev_distance"),
+    "all": (),
+}
+
+
+def build_user_config(profile_mode: str) -> str:
+    lines = [f"timezone: {TZ_NAME}", "update_check:", "  enabled: false"]
+    hidden = HIDDEN_DASHBOARD_SENSORS.get(profile_mode, ())
+    if hidden:
+        lines.append("dashboard_sensors:")
+        lines.extend(f"  {sensor}: false" for sensor in hidden)
+    return "\n".join(lines) + "\n"
 
 
 class DemoFolder:
@@ -61,7 +101,7 @@ class DemoFolder:
         self.path = path.resolve()
         self.data_dir = self.path / "data"
 
-    def prepare(self) -> None:
+    def prepare(self, profile_mode: str = "hev") -> None:
         marker = self.path / MARKER_NAME
         if self.path.exists() and not marker.exists() and (not self.path.is_dir() or any(self.path.iterdir())):
             raise SystemExit(f"{self.path} already exists and is not a demo folder. Choose a new or empty folder.")
@@ -72,14 +112,366 @@ class DemoFolder:
             shutil.copytree(REPO_DIR / name, self.path / name, ignore=shutil.ignore_patterns("__pycache__"))
         shutil.rmtree(self.data_dir, ignore_errors=True)
         self.data_dir.mkdir()
-        (self.data_dir / "user_config.yaml").write_text(USER_CONFIG, encoding="utf-8")
+        (self.data_dir / "user_config.yaml").write_text(build_user_config(profile_mode), encoding="utf-8")
+
+
+class VehicleProfile:
+    """Base powertrain profile defining trip energy metrics, readings, and live dashboard telemetry."""
+
+    key: str = "hev"
+
+    def __init__(self, spec: Dict[str, object]):
+        self.vin = str(spec["vin"])
+        self.alias = str(spec["alias"])
+        self.model_name = str(spec["model_name"])
+        self.is_hybrid = bool(spec["is_hybrid"])
+        self.seed = int(spec["seed"])
+        self.start_odometer_km = float(spec["start_odometer_km"])
+
+    def start_day(self, _day: dt.date, _rng: random.Random) -> None:
+        """Resets daily battery state (used by plug-in profiles for overnight charging)."""
+
+    def trip_powertrain_fields(
+        self,
+        distance: float,
+        duration: int,
+        highway_share: float,
+        temperature: float,
+        points: list,
+        rng: random.Random,
+    ) -> Dict[str, object]:
+        """Computes consumption, EV distance/duration, and route points for a single trip."""
+        raise NotImplementedError
+
+    def build_readings(self, database, days: List[dt.date], odometer_for_day, rng: random.Random) -> list:
+        """Builds historical VehicleReading rows across the demo period."""
+        raise NotImplementedError
+
+    def live_dashboard_fields(self, odometer: int) -> Dict[str, object]:
+        """Returns powertrain-specific live fields for vehicle_data.json['dashboard']."""
+        raise NotImplementedError
+
+    @staticmethod
+    def _route_with_ev_segments(
+        points: list,
+        ev_share: Optional[float],
+        highway_share: float,
+        rng: random.Random,
+        allow_highway_ev: bool = False,
+    ) -> list:
+        """Adds EV, highway, and overspeed flags to GPS points; ev_share=None omits is_ev (BEV)."""
+        count = len(points)
+        highway = range(int(count * (0.5 - highway_share / 2)), int(count * (0.5 + highway_share / 2)))
+        fast_from = (highway.start + highway.stop) // 2
+        fast = range(fast_from, fast_from + (max(3, count // 25) if highway_share else 0))
+
+        if ev_share is None:
+            return [
+                {"lat": lat, "lon": lon, "is_ev": None, "highway": index in highway, "overspeed": index in fast}
+                for index, (lat, lon) in enumerate(points)
+            ]
+
+        if ev_share >= 1.0:
+            return [
+                {"lat": lat, "lon": lon, "is_ev": True, "highway": index in highway, "overspeed": index in fast}
+                for index, (lat, lon) in enumerate(points)
+            ]
+
+        route, is_ev, remaining = [], rng.random() < 0.6, 0
+        for index, (lat, lon) in enumerate(points):
+            if remaining <= 0:
+                is_ev = not is_ev
+                share = ev_share if is_ev else 1 - ev_share
+                remaining = max(2, int(count * rng.uniform(0.16, 0.4) * share))
+            remaining -= 1
+            on_highway = index in highway
+            ev_flag = is_ev if allow_highway_ev else (is_ev and not on_highway)
+            route.append(
+                {"lat": lat, "lon": lon, "is_ev": ev_flag, "highway": on_highway, "overspeed": index in fast}
+            )
+        return route
+
+
+class HevProfile(VehicleProfile):
+    """Self-charging full hybrid (Corolla): identical trip generation to the original screenshot demo."""
+
+    key = "hev"
+
+    def trip_powertrain_fields(
+        self,
+        distance: float,
+        duration: int,
+        highway_share: float,
+        temperature: float,
+        points: list,
+        rng: random.Random,
+    ) -> Dict[str, object]:
+        ev_share = 0.62 - highway_share * 0.5 - max(0, 5 - temperature) * 0.02 + rng.gauss(0, 0.06)
+        ev_share = max(0.05, min(0.75, ev_share))
+        # Cold weather, short trips and highways need more fuel, so the statistics have something to find.
+        consumption = 3.6 + max(0.0, 12 - temperature) * 0.07 + 3.5 / max(distance, 0.5) ** 0.7
+        consumption = round(max(2.5, consumption + highway_share * 1.3 + rng.gauss(0, 0.25)), 2)
+        return {
+            "fuel_consumption_l_100km": consumption,
+            "ev_distance_km": round(distance * ev_share, 2),
+            "ev_duration_seconds": int(duration * min(0.9, ev_share * 1.2)),
+            "route": self._route_with_ev_segments(points, ev_share, highway_share, rng),
+        }
+
+    def build_readings(self, database, days: List[dt.date], odometer_for_day, rng: random.Random) -> list:
+        return [
+            database.VehicleReading(
+                vin=self.vin,
+                timestamp=dt.datetime.combine(day, dt.time(20, 0)),
+                odometer=odometer_for_day(day),
+                fuel_level=rng.randint(20, 95),
+                total_range=rng.randint(250, 700),
+            )
+            for day in days
+        ]
+
+    def live_dashboard_fields(self, odometer: int) -> Dict[str, object]:
+        return {
+            "odometer": odometer,
+            "fuel_level": 64,
+            "total_range": 612,
+            "fuel_range": 612,
+        }
+
+
+class PlugInProfile(VehicleProfile):
+    """Shared battery and parked-charging reading helpers for PHEV and BEV profiles."""
+
+    full_ev_range_km: float = 72.0
+    reserve_soc_pct: float = 0.0
+
+    def __init__(self, spec: Dict[str, object]):
+        super().__init__(spec)
+        self.remaining_ev_km: float = self.full_ev_range_km
+
+    def _ev_range_for_soc(self, soc_pct: float) -> float:
+        usable_span = 100.0 - self.reserve_soc_pct
+        usable_fraction = max(0.0, (soc_pct - self.reserve_soc_pct) / usable_span) if usable_span > 0 else 0.0
+        return round(self.full_ev_range_km * usable_fraction, 1)
+
+    def _parked_charge_steps(
+        self,
+        database,
+        day: dt.date,
+        odometer: float,
+        arrival_soc: int,
+        fuel_level: Optional[int],
+        fuel_range: Optional[float],
+    ) -> list:
+        """Simulates parked evening charging readings at a static odometer (as recorded by 0.9.0+)."""
+        mid_soc = min(96, arrival_soc + max(12, (100 - arrival_soc) // 2))
+        steps = (
+            (dt.time(19, 30), arrival_soc, "charging"),
+            (dt.time(20, 30), mid_soc, "charging"),
+            (dt.time(21, 30), 100, "chargeComplete"),
+        )
+        rows = []
+        for clock, soc, status in steps:
+            ev_range = self._ev_range_for_soc(soc)
+            total_range = round((fuel_range or 0.0) + ev_range, 1)
+            rows.append(
+                database.VehicleReading(
+                    vin=self.vin,
+                    timestamp=dt.datetime.combine(day, clock),
+                    odometer=odometer,
+                    fuel_level=fuel_level,
+                    total_range=total_range,
+                    battery_level=float(soc),
+                    battery_range=ev_range,
+                    charging_status=status,
+                )
+            )
+        return rows
+
+
+class PhevProfile(PlugInProfile):
+    """Plug-in hybrid (RAV4 Plug-in): pure-EV 0.0 L/100km commutes plus mixed/depleted longer trips."""
+
+    key = "phev"
+    full_ev_range_km = 74.0
+    reserve_soc_pct = 22.0  # Toyota PHEVs keep ~20-25% gross SOC as the hybrid buffer when EV range hits 0.
+
+    def start_day(self, _day: dt.date, rng: random.Random) -> None:
+        # Charged overnight on most days; occasionally starts partially charged or depleted.
+        roll = rng.random()
+        if roll < 0.78:
+            self.remaining_ev_km = self.full_ev_range_km * rng.uniform(0.92, 1.0)
+        elif roll < 0.92:
+            self.remaining_ev_km = self.full_ev_range_km * rng.uniform(0.35, 0.7)
+        else:
+            self.remaining_ev_km = 0.0
+
+    def trip_powertrain_fields(
+        self,
+        distance: float,
+        duration: int,
+        highway_share: float,
+        temperature: float,
+        points: list,
+        rng: random.Random,
+    ) -> Dict[str, object]:
+        # Cold weather shrinks effective EV range per % of charge.
+        weather_penalty = 1.0 + max(0.0, 12.0 - temperature) * 0.018 + highway_share * 0.22
+        available_real_ev_km = self.remaining_ev_km / weather_penalty
+
+        # Short/medium urban & suburban trips with enough battery run in pure EV mode (0.0 L/100km).
+        if distance <= available_real_ev_km and (highway_share < 0.55 or distance < 35.0):
+            self.remaining_ev_km = max(0.0, self.remaining_ev_km - distance * weather_penalty)
+            return {
+                "fuel_consumption_l_100km": 0.0,
+                "ev_distance_km": round(distance, 2),
+                "ev_duration_seconds": duration,
+                "route": self._route_with_ev_segments(points, 1.0, highway_share, rng, allow_highway_ev=True),
+            }
+
+        # Mixed / charge-sustaining trip: uses remaining plug-in range first, then runs as a hybrid.
+        plug_ev_km = min(distance * 0.85, available_real_ev_km)
+        self.remaining_ev_km = max(0.0, self.remaining_ev_km - plug_ev_km * weather_penalty)
+        hybrid_km = max(0.0, distance - plug_ev_km)
+
+        hev_ev_share = max(0.08, min(0.55, 0.44 - highway_share * 0.32 + rng.gauss(0, 0.05)))
+        total_ev_km = min(distance, plug_ev_km + hybrid_km * hev_ev_share)
+        ev_share = total_ev_km / distance if distance > 0 else 0.0
+
+        ice_rate_l100 = 5.4 + max(0.0, 12 - temperature) * 0.08 + highway_share * 1.6 + rng.gauss(0, 0.3)
+        ice_rate_l100 = max(4.2, ice_rate_l100)
+        fuel_liters = (hybrid_km * ice_rate_l100) / 100.0
+        blended_l100 = round(max(0.4, (fuel_liters / distance) * 100.0), 2)
+
+        return {
+            "fuel_consumption_l_100km": blended_l100,
+            "ev_distance_km": round(total_ev_km, 2),
+            "ev_duration_seconds": int(duration * min(0.96, ev_share * 1.1)),
+            "route": self._route_with_ev_segments(points, ev_share, highway_share, rng, allow_highway_ev=True),
+        }
+
+    def build_readings(self, database, days: List[dt.date], odometer_for_day, rng: random.Random) -> list:
+        readings = []
+        recent_cutoff = days[-1] - dt.timedelta(days=PARKED_CHARGE_DAYS)
+        for day in days:
+            odometer = odometer_for_day(day)
+            fuel_level = rng.randint(30, 92)
+            fuel_range = round(fuel_level * 6.8, 1)
+            arrival_soc = rng.randint(22, 68)
+            if day >= recent_cutoff and arrival_soc < 60:
+                readings.extend(self._parked_charge_steps(database, day, odometer, arrival_soc, fuel_level, fuel_range))
+            else:
+                ev_range = self._ev_range_for_soc(arrival_soc)
+                readings.append(
+                    database.VehicleReading(
+                        vin=self.vin,
+                        timestamp=dt.datetime.combine(day, dt.time(20, 0)),
+                        odometer=odometer,
+                        fuel_level=fuel_level,
+                        total_range=round(fuel_range + ev_range, 1),
+                        battery_level=float(arrival_soc),
+                        battery_range=ev_range,
+                        charging_status=rng.choice(["none", "plugged", "chargeComplete"]),
+                    )
+                )
+        return readings
+
+    def live_dashboard_fields(self, odometer: int) -> Dict[str, object]:
+        return {
+            "odometer": odometer,
+            "fuel_level": 71,
+            "fuel_range": 510,
+            "total_range": 561,
+            "battery_level": 78,
+            "battery_range": 56,
+            "battery_range_with_ac": 51,
+            "charging_status": "charging",
+            "charge_minutes_remaining": 42,
+        }
+
+
+class BevProfile(PlugInProfile):
+    """Pure battery-electric vehicle (Toyota bZ4X): matches Toyota's fuel-less / HDC-less BEV payloads."""
+
+    key = "bev"
+    full_ev_range_km = 415.0
+    reserve_soc_pct = 0.0
+
+    def trip_powertrain_fields(
+        self,
+        distance: float,
+        duration: int,
+        highway_share: float,
+        temperature: float,
+        points: list,
+        rng: random.Random,
+    ) -> Dict[str, object]:
+        # Verified against live bZ4X payloads: Toyota omits summary.fuelConsumption and the hybrid HDC block,
+        # which TripAnalyzer stores as fuel_consumption_l_100km=0.0, ev_distance_km=None, ev_duration_seconds=0,
+        # and route point is_ev=None.
+        return {
+            "fuel_consumption_l_100km": 0.0,
+            "ev_distance_km": None,
+            "ev_duration_seconds": 0,
+            "route": self._route_with_ev_segments(points, None, highway_share, rng),
+        }
+
+    def build_readings(self, database, days: List[dt.date], odometer_for_day, rng: random.Random) -> list:
+        readings = []
+        recent_cutoff = days[-1] - dt.timedelta(days=PARKED_CHARGE_DAYS)
+        for day in days:
+            odometer = odometer_for_day(day)
+            arrival_soc = rng.randint(24, 84)
+            if day >= recent_cutoff and arrival_soc < 55:
+                readings.extend(self._parked_charge_steps(database, day, odometer, arrival_soc, None, None))
+            else:
+                ev_range = self._ev_range_for_soc(arrival_soc)
+                readings.append(
+                    database.VehicleReading(
+                        vin=self.vin,
+                        timestamp=dt.datetime.combine(day, dt.time(20, 0)),
+                        odometer=odometer,
+                        fuel_level=None,
+                        total_range=round(ev_range * 0.92, 1),
+                        battery_level=float(arrival_soc),
+                        battery_range=ev_range,
+                        charging_status=rng.choice(["none", "plugged", "chargeComplete"]),
+                    )
+                )
+        return readings
+
+    def live_dashboard_fields(self, odometer: int) -> Dict[str, object]:
+        return {
+            "odometer": odometer,
+            "fuel_level": None,
+            "fuel_range": None,
+            "total_range": 258,
+            "battery_level": 68,
+            "battery_range": 282,
+            "battery_range_with_ac": 258,
+            "charging_status": "charging",
+            "charge_minutes_remaining": 85,
+        }
+
+
+PROFILE_CLASSES = {
+    "hev": HevProfile,
+    "phev": PhevProfile,
+    "bev": BevProfile,
+}
+
+
+def resolve_profiles(profile_mode: str) -> List[VehicleProfile]:
+    keys = ("hev", "phev", "bev") if profile_mode == "all" else (profile_mode,)
+    return [PROFILE_CLASSES[key](PROFILE_SPECS[key]) for key in keys]
 
 
 class TripGenerator:
-    """Generates plausible trips: the car always leaves from where the previous trip ended."""
+    """Generates plausible trips for one vehicle: the car always leaves from where the previous trip ended."""
 
-    def __init__(self, database, rng: random.Random):
+    def __init__(self, database, profile: VehicleProfile, rng: random.Random):
         self.database = database
+        self.profile = profile
         self.rng = rng
         self.roads = json.loads(ROADS_FILE.read_text(encoding="utf-8"))["routes"]
         self.position = HOME
@@ -93,9 +485,11 @@ class TripGenerator:
     def generate(self, first_day: dt.date, last_day: dt.date) -> list:
         for offset in range((last_day - first_day).days):
             day = first_day + dt.timedelta(days=offset)
+            self.profile.start_day(day, self.rng)
             count = self.rng.choice([0, 1, 2, 2, 3, 4] if day.weekday() < 5 else [0, 0, 1, 2])
             self._drive_day(day, self.rng.choice([7, 7, 8, 9, 11, 14]), [None] * count)
         # The last day always has trips and ends at home, where the dashboard shows the car.
+        self.profile.start_day(last_day, self.rng)
         last_stops = ["Olympiapark", HOME] if self.position == HOME else [HOME, "Olympiapark", HOME]
         self._drive_day(last_day, 9, last_stops)
         return self.trips
@@ -145,18 +539,16 @@ class TripGenerator:
         duration = int(distance / speed * 3600)
         end = start + dt.timedelta(seconds=duration)
         temperature = self._temperature(start)
-        ev_share = 0.62 - highway_share * 0.5 - max(0, 5 - temperature) * 0.02 + rng.gauss(0, 0.06)
-        ev_share = max(0.05, min(0.75, ev_share))
-        # Cold weather, short trips and highways need more fuel, so the statistics have something to find.
-        consumption = 3.6 + max(0.0, 12 - temperature) * 0.07 + 3.5 / max(distance, 0.5) ** 0.7
-        consumption = round(max(2.5, consumption + highway_share * 1.3 + rng.gauss(0, 0.25)), 2)
+
+        powertrain = self.profile.trip_powertrain_fields(distance, duration, highway_share, temperature, points, rng)
         acceleration, braking = rng.randint(55, 95), rng.randint(60, 98)
-        route = self._route(points, ev_share, highway_share)
+        route = powertrain["route"]
+        api_prefix = "demo" if self.profile.key == "hev" else f"demo-{self.profile.key}"
 
         self.trips.append(
             self.database.Trip(
-                vin=VIN,
-                api_id=f"demo-{len(self.trips):05d}",
+                vin=self.profile.vin,
+                api_id=f"{api_prefix}-{len(self.trips):05d}",
                 start_timestamp=self.to_utc(start),
                 end_timestamp=self.to_utc(end),
                 start_address=PLACES[source][0],
@@ -168,11 +560,11 @@ class TripGenerator:
                 countries=COUNTRIES.get(stop) or COUNTRIES.get(source) or ["DE"],
                 distance_km=distance,
                 duration_seconds=duration,
-                fuel_consumption_l_100km=consumption,
+                fuel_consumption_l_100km=powertrain["fuel_consumption_l_100km"],
                 average_speed_kmh=round(speed, 2),
                 max_speed_kmh=round(speed * rng.uniform(1.4, 1.9), 1),
-                ev_distance_km=round(distance * ev_share, 2),
-                ev_duration_seconds=int(duration * min(0.9, ev_share * 1.2)),
+                ev_distance_km=powertrain["ev_distance_km"],
+                ev_duration_seconds=powertrain["ev_duration_seconds"],
                 length_highway_km=round(distance * highway_share, 2),
                 duration_highway_seconds=int(duration * highway_share * 0.7),
                 length_overspeed_km=round(distance * rng.uniform(0, 0.03), 2),
@@ -189,25 +581,6 @@ class TripGenerator:
             )
         )
         return end
-
-    def _route(self, points: list, ev_share: float, highway_share: float) -> list:
-        """Adds the EV, highway and over-speed flags the trip map can show to every point."""
-        count = len(points)
-        highway = range(int(count * (0.5 - highway_share / 2)), int(count * (0.5 + highway_share / 2)))
-        fast_from = (highway.start + highway.stop) // 2
-        fast = range(fast_from, fast_from + (max(3, count // 25) if highway_share else 0))
-        route, is_ev, remaining = [], self.rng.random() < 0.6, 0
-        for index, (lat, lon) in enumerate(points):
-            if remaining <= 0:
-                is_ev = not is_ev
-                share = ev_share if is_ev else 1 - ev_share
-                remaining = max(2, int(count * self.rng.uniform(0.16, 0.4) * share))
-            remaining -= 1
-            on_highway = index in highway
-            route.append(
-                {"lat": lat, "lon": lon, "is_ev": is_ev and not on_highway, "highway": on_highway, "overspeed": index in fast}
-            )
-        return route
 
     def _events(self, route: list, start_utc: dt.datetime, duration: int) -> list:
         """Acceleration (A) and braking (B) events along the route."""
@@ -230,55 +603,60 @@ class TripGenerator:
 class DemoSeeder:
     """Fills the database and the vehicle cache of a prepared demo folder."""
 
-    def __init__(self, folder: DemoFolder, last_day: dt.date):
+    def __init__(self, folder: DemoFolder, last_day: dt.date, profiles: List[VehicleProfile]):
         self.folder = folder
         self.last_day = last_day
         self.first_day = last_day - dt.timedelta(days=HISTORY_DAYS)
-        self.rng = random.Random(42)
+        self.profiles = profiles
 
     def seed(self) -> int:
-        # Imported from the copy, because the backend keeps its data next to its own code.
+        # Pin APP_DATA_DIR to the demo's own data folder before importing backend modules so an inherited
+        # APP_DATA_DIR environment variable (e.g. inside Docker or a test runner) can never redirect writes.
+        os.environ["APP_DATA_DIR"] = str(self.folder.data_dir)
         sys.path.insert(0, str(self.folder.path))
         from backend import database
 
         database.init_db()
-        trips = TripGenerator(database, self.rng).generate(self.first_day, self.last_day)
+        days = [self.first_day + dt.timedelta(days=offset) for offset in range(HISTORY_DAYS + 1)]
+        vehicles_cache = []
+        total_trips = 0
+
         session = database.SessionLocal(expire_on_commit=False)
         try:
-            session.add_all(trips)
-            session.add_all(self._readings(database, trips))
-            session.add_all(self._services(database, trips))
+            for profile in self.profiles:
+                rng = random.Random(profile.seed)
+                trips = TripGenerator(database, profile, rng).generate(self.first_day, self.last_day)
+                odometer_for_day = lambda day, p=profile, t=trips: self._odometer(p, t, day)
+                session.add_all(trips)
+                session.add_all(profile.build_readings(database, days, odometer_for_day, rng))
+                session.add_all(self._services(database, profile, trips))
+                vehicles_cache.append(self._build_vehicle_entry(profile, trips))
+                total_trips += len(trips)
             session.commit()
         finally:
             session.close()
-        self._write_vehicle(trips)
-        return len(trips)
+
+        now = dt.datetime.combine(self.last_day, dt.time(19, 30), tzinfo=TZ).isoformat()
+        cache = {"last_updated": now, "vehicles": vehicles_cache}
+        (self.folder.data_dir / "vehicle_data.json").write_text(json.dumps(cache, indent=2), encoding="utf-8")
+        return total_trips
 
     @staticmethod
-    def _odometer(trips: list, day: dt.date) -> float:
-        return round(START_ODOMETER_KM + sum(t.distance_km for t in trips if t.start_timestamp.date() <= day), 1)
+    def _odometer(profile: VehicleProfile, trips: list, day: dt.date) -> float:
+        return round(profile.start_odometer_km + sum(t.distance_km for t in trips if t.start_timestamp.date() <= day), 1)
 
-    def _readings(self, database, trips: list) -> list:
-        days = [self.first_day + dt.timedelta(days=offset) for offset in range(HISTORY_DAYS + 1)]
-        return [
-            database.VehicleReading(
-                vin=VIN,
-                timestamp=dt.datetime.combine(day, dt.time(20, 0)),
-                odometer=self._odometer(trips, day),
-                fuel_level=self.rng.randint(20, 95),
-                total_range=self.rng.randint(250, 700),
-            )
-            for day in days
-        ]
-
-    def _services(self, database, trips: list) -> list:
+    def _services(self, database, profile: VehicleProfile, trips: list) -> list:
         last_service = self.last_day - dt.timedelta(days=280)
         previous_service = last_service - dt.timedelta(days=365)
-        records = ((previous_service, START_ODOMETER_KM - 4000), (last_service, self._odometer(trips, last_service)))
+        records = (
+            (previous_service, profile.start_odometer_km - 4000),
+            (last_service, self._odometer(profile, trips, last_service)),
+        )
+        id_prefix = "demo" if profile.key == "hev" else f"demo-{profile.key}"
         return [
             database.ServiceHistory(
-                id=f"demo-{index}",
-                vin=VIN,
+                id=f"{id_prefix}-{index}",
+                vin=profile.vin,
                 service_date=dt.datetime.combine(day, dt.time()),
                 mileage=round(mileage),
                 unit="km",
@@ -290,24 +668,29 @@ class DemoSeeder:
             for index, (day, mileage) in enumerate(records)
         ]
 
-    def _write_vehicle(self, trips: list) -> None:
+    def _build_vehicle_entry(self, profile: VehicleProfile, trips: list) -> dict:
         now = dt.datetime.combine(self.last_day, dt.time(19, 30), tzinfo=TZ).isoformat()
         address, latitude, longitude, _ = PLACES[HOME]
         today = [t for t in trips if t.start_timestamp.date() == self.last_day]
         distance = sum(t.distance_km for t in today)
-        fuel = sum(t.distance_km * t.fuel_consumption_l_100km / 100 for t in today)
+        fuel = sum(t.distance_km * (t.fuel_consumption_l_100km or 0.0) / 100 for t in today)
+        non_ev_dist = sum(max(0.0, t.distance_km - (t.ev_distance_km or 0.0)) for t in today)
+        fuel_basis = non_ev_dist if profile.is_hybrid and non_ev_dist > 0 else distance
+        daily_l100 = round(fuel / fuel_basis * 100, 2) if fuel > 0 and fuel_basis > 0 else 0.0
+
         corners = ("front_left", "front_right", "rear_left", "rear_right")
+        doors = {corner: {"closed": True, "locked": True} for corner in corners}
+        windows = {corner: {"closed": True} for corner in corners}
         heating = {"front_defroster": True, "rear_defogger": True, "steering_heater": True}
-        vehicle = {
-            "vin": VIN,
-            "alias": "Demo Corolla",
-            "is_hybrid": True,
-            "model_name": "Corolla Touring Sports Hybrid",
+        odometer = round(self._odometer(profile, trips, self.last_day))
+
+        return {
+            "vin": profile.vin,
+            "alias": profile.alias,
+            "is_hybrid": profile.is_hybrid,
+            "model_name": profile.model_name,
             "dashboard": {
-                "odometer": round(self._odometer(trips, self.last_day)),
-                "fuel_level": 64,
-                "total_range": 612,
-                "fuel_range": 612,
+                **profile.live_dashboard_fields(odometer),
                 "latitude": latitude,
                 "longitude": longitude,
                 "address": address,
@@ -317,17 +700,23 @@ class DemoSeeder:
                 "daily": {
                     "distance": round(distance, 1),
                     "fuel_consumed": round(fuel, 2),
-                    "calculated_fuel_consumption_l_100km": round(fuel / distance * 100, 2),
+                    "calculated_fuel_consumption_l_100km": daily_l100,
                 },
             },
             "status": {
-                "doors": {corner: {"closed": True, "locked": True} for corner in corners},
-                "windows": {corner: {"closed": True} for corner in corners},
+                "doors": doors,
+                "windows": windows,
                 "hood_closed": True,
                 "trunk_closed": True,
                 "trunk_locked": True,
                 "last_update_timestamp": now,
                 "error": False,
+                "reported": {
+                    "doors": {corner: {"closed": True, "locked": True} for corner in corners},
+                    "windows": {corner: {"closed": True} for corner in corners},
+                    "hood": {"closed": True},
+                    "trunk": {"closed": True, "locked": True},
+                },
             },
             "climate": {
                 "available": True,
@@ -355,21 +744,35 @@ class DemoSeeder:
             "notifications": [],
             "last_updated": now,
         }
-        cache = {"last_updated": now, "vehicles": [vehicle]}
-        (self.folder.data_dir / "vehicle_data.json").write_text(json.dumps(cache, indent=2), encoding="utf-8")
+
+
+def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Create a dashboard with synthetic demo vehicle(s).")
+    parser.add_argument("folder", type=Path, help="new folder for the demo (an existing demo is replaced)")
+    parser.add_argument("--last-day", type=dt.date.fromisoformat, help="day of the last trip (default: yesterday)")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
+        "--profile",
+        choices=("hev", "phev", "bev", "all"),
+        default="hev",
+        help="vehicle profile to generate (default: hev)",
+    )
+    group.add_argument("--hev", dest="profile", action="store_const", const="hev", help="Corolla full hybrid (default)")
+    group.add_argument("--phev", dest="profile", action="store_const", const="phev", help="RAV4 Plug-in Hybrid")
+    group.add_argument("--bev", dest="profile", action="store_const", const="bev", help="Toyota bZ4X electric")
+    group.add_argument("--all", dest="profile", action="store_const", const="all", help="all three vehicles together")
+    return parser.parse_args(argv)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Create a dashboard with a synthetic demo vehicle.")
-    parser.add_argument("folder", type=Path, help="new folder for the demo (an existing demo is replaced)")
-    parser.add_argument("--last-day", type=dt.date.fromisoformat, help="day of the last trip (default: yesterday)")
-    args = parser.parse_args()
-
+    args = parse_args()
     folder = DemoFolder(args.folder)
-    folder.prepare()
+    folder.prepare(args.profile)
     last_day = args.last_day or dt.datetime.now(TZ).date() - dt.timedelta(days=1)
-    count = DemoSeeder(folder, last_day).seed()
-    print(f"Created {count} trips. Start the demo with:")
+    profiles = resolve_profiles(args.profile)
+    count = DemoSeeder(folder, last_day, profiles).seed()
+    summary = ", ".join(f"{p.alias} ({p.key.upper()})" for p in profiles)
+    print(f"Created {count} trips across {len(profiles)} vehicle(s): {summary}. Start the demo with:")
     print(f"  cd {folder.path} && ALLOW_UNSECURE=true uvicorn backend.main:app")
 
 

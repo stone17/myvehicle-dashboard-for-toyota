@@ -86,6 +86,16 @@ class VehicleReading(Base):
     total_range = Column(Float)
     daily_distance = Column(Float)
     daily_fuel_consumed = Column(Float)
+    battery_level = Column(Float, nullable=True)
+    battery_range = Column(Float, nullable=True)
+    charging_status = Column(String, nullable=True)
+
+    def battery_changed(self, dashboard: dict) -> bool:
+        """True if the battery level or charging status differs; values the car did not report do not count."""
+        return any(
+            dashboard.get(key) is not None and dashboard[key] != getattr(self, key)
+            for key in ("battery_level", "charging_status")
+        )
 
 
 class Trip(Base):
@@ -173,16 +183,17 @@ class ServiceHistory(Base):
     operations_performed = Column(SafeJSON, nullable=True)
 
 
-def _add_missing_columns(db_engine) -> None:
-    """Adds any columns defined on Trip ORM model that are missing in SQLite."""
+def _add_missing_columns(db_engine, model) -> None:
+    """Adds any columns defined on the ORM model that are missing in SQLite."""
+    table = model.__table__
     inspector = inspect(db_engine)
     try:
-        db_columns = {c["name"] for c in inspector.get_columns("trips")}
+        db_columns = {c["name"] for c in inspector.get_columns(table.name)}
     except Exception as e:
-        _LOGGER.debug(f"Could not inspect 'trips' table (may not exist yet): {e}")
+        _LOGGER.debug(f"Could not inspect '{table.name}' table (may not exist yet): {e}")
         return
 
-    model_columns = {c.name for c in Trip.__table__.columns}
+    model_columns = {c.name for c in table.columns}
     missing_columns = model_columns - db_columns
 
     if missing_columns:
@@ -190,16 +201,16 @@ def _add_missing_columns(db_engine) -> None:
         with db_engine.connect() as connection:
             for col_name in missing_columns:
                 try:
-                    model_column = Trip.__table__.columns[col_name]
+                    model_column = table.columns[col_name]
                     col_type = model_column.type.compile(db_engine.dialect)
-                    _LOGGER.info(f"Adding missing column '{col_name}' ({col_type}) to 'trips' table.")
+                    _LOGGER.info(f"Adding missing column '{col_name}' ({col_type}) to '{table.name}' table.")
                     with connection.begin():
-                        connection.execute(text(f"ALTER TABLE trips ADD COLUMN {col_name} {col_type}"))
+                        connection.execute(text(f"ALTER TABLE {table.name} ADD COLUMN {col_name} {col_type}"))
 
                     if getattr(model_column, "index", False):
                         with connection.begin():
                             connection.execute(
-                                text(f"CREATE INDEX IF NOT EXISTS ix_trips_{col_name} ON trips ({col_name})")
+                                text(f"CREATE INDEX IF NOT EXISTS ix_{table.name}_{col_name} ON {table.name} ({col_name})")
                             )
                 except Exception as e:
                     _LOGGER.error(f"Failed to add column '{col_name}': {e}")
@@ -214,7 +225,8 @@ class DatabaseManager:
         """Initializes database directory, tables, and additive schema migrations."""
         config.DATA_DIR.mkdir(exist_ok=True)
         Base.metadata.create_all(bind=engine)
-        _add_missing_columns(engine)
+        for model in (Trip, VehicleReading):
+            _add_missing_columns(engine, model)
 
     @staticmethod
     def get_latest_reading(vin: str) -> Optional[VehicleReading]:
@@ -234,11 +246,15 @@ class DatabaseManager:
         db = SessionLocal()
         try:
             daily_stats = vehicle_data.get("statistics", {}).get("daily") or {}
+            dashboard = vehicle_data.get("dashboard", {})
             reading = VehicleReading(
                 vin=vehicle_data.get("vin"),
-                odometer=vehicle_data.get("dashboard", {}).get("odometer"),
-                fuel_level=vehicle_data.get("dashboard", {}).get("fuel_level"),
-                total_range=vehicle_data.get("dashboard", {}).get("total_range"),
+                odometer=dashboard.get("odometer"),
+                fuel_level=dashboard.get("fuel_level"),
+                total_range=dashboard.get("total_range"),
+                battery_level=dashboard.get("battery_level"),
+                battery_range=dashboard.get("battery_range"),
+                charging_status=dashboard.get("charging_status"),
                 daily_distance=daily_stats.get("distance"),
                 daily_fuel_consumed=daily_stats.get("fuel_consumed"),
             )
