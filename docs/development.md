@@ -31,10 +31,13 @@ The `Tests` workflow runs them for every pull request and every push to `main`. 
 
 ## Demo Data & Screenshots
 
-`tools/demo/create_demo.py` creates a separate copy of the dashboard with a made-up Corolla and more than a year of generated trips between landmarks in and around Munich. Use it to try things out without a car, or to retake the screenshots in `docs/screenshots`:
+`tools/demo/create_demo.py` creates a separate copy of the dashboard with synthetic vehicles and more than a year of generated trips between landmarks in and around Munich. Use it to try things out without a car (including PHEV and BEV data), or to retake the screenshots in `docs/screenshots`:
 
 ```bash
-python tools/demo/create_demo.py /tmp/demo
+python tools/demo/create_demo.py /tmp/demo           # Corolla Hybrid (default, used for screenshots)
+python tools/demo/create_demo.py /tmp/demo --phev    # RAV4 Plug-in Hybrid (pure-EV + mixed trips)
+python tools/demo/create_demo.py /tmp/demo --bev     # Toyota bZ4X (battery electric)
+python tools/demo/create_demo.py /tmp/demo --all     # All three vehicles in one dashboard
 cd /tmp/demo
 ALLOW_UNSECURE=true uvicorn backend.main:app
 ```
