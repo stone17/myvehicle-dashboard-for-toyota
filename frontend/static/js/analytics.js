@@ -32,6 +32,7 @@ document.addEventListener('DOMContentLoaded', () => {
         timeRange: { preset: '90d' },
         country: 'all',
         timeOfDay: 'all',
+        driveMode: 'all',
         minDist: '0',
         trendBasis: 'daily',
         trendMetric: 'fuel_consumption_l_100km',
@@ -56,6 +57,8 @@ document.addEventListener('DOMContentLoaded', () => {
         mileageShow90: true,
         mileageShow365: true,
         mileageAllowIncomplete: false,
+        batteryShowRange: false,
+        keptFuelMetrics: [],
     };
 
     const t = (key, fallback, placeholders = {}) => {
@@ -74,6 +77,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
             this.dataset = { trips: [], daily: [], summary: {} };
             this.fetchRequestId = 0;
+            this.battery = null; // GET /api/analytics/battery payload
+            this.batteryRequestId = 0;
             this.el = {
                 subtitleBadge: document.getElementById('analytics-subtitle-badge'),
                 vehicleGroup: document.getElementById('analytics-vehicle-group'),
@@ -83,6 +88,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 filterStrip: document.getElementById('analytics-filter-strip'),
                 countrySelect: document.getElementById('analytics-country-select'),
                 timeOfDay: document.getElementById('analytics-time-of-day'),
+                driveMode: document.getElementById('analytics-drive-mode'),
                 minDistInput: document.getElementById('analytics-min-dist'),
                 minDistUnit: document.getElementById('min-dist-unit-label'),
                 resetBtn: document.getElementById('analytics-reset-btn'),
@@ -132,6 +138,7 @@ document.addEventListener('DOMContentLoaded', () => {
             this.boundControls = {
                 country: [this.el.countrySelect, 'value'],
                 timeOfDay: [this.el.timeOfDay, 'value'],
+                driveMode: [this.el.driveMode, 'value'],
                 minDist: [this.el.minDistInput, 'value'],
                 trendMetric: [this.el.trendMetric, 'value'],
                 trendCompare: [this.el.trendCompare, 'value'],
@@ -155,7 +162,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 mileageShow90: [this.el.mileageShow90, 'checked'],
                 mileageShow365: [this.el.mileageShow365, 'checked'],
                 mileageAllowIncomplete: [this.el.mileageAllowIncomplete, 'checked'],
+                batteryShowRange: [document.getElementById('battery-show-range'), 'checked'],
             };
+            this.metricDefaults = this.createMetricDefaults();
+            this.batteryPanel = new window.BatteryPanel(document.getElementById('battery-section'), {
+                onSaved: () => Promise.all([this.fetchBattery(), this.fetchDataset()]),
+            });
             this.mileagePanel = new window.MileagePanel({
                 canvas: document.getElementById('mileage-chart'),
                 unitSelect: this.el.mileageUnit,
@@ -185,6 +197,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 defaultPreset: DEFAULT_STATE.timeRange.preset,
                 onChange: () => this.onScopeChange(),
             });
+        }
+
+        createMetricDefaults(kept = []) {
+            const { trendMetric, breakdownMetric, scatterY, corrTarget } = this.el;
+            return new window.ElectricMetricDefaults({ trendMetric, breakdownMetric, scatterY, corrTarget }, kept);
         }
 
         // --- State persistence -------------------------------------------------
@@ -234,14 +251,19 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 el[prop] = state[key];
             });
+            this.metricDefaults = this.createMetricDefaults(state.keptFuelMetrics);
             this.updateBasisToggle();
             this.updateFilterBadge();
         }
 
         saveState() {
-            const state = { timeRange: this.timeRange.getState(), trendBasis: this.trendBasis };
+            const state = {
+                timeRange: this.timeRange.getState(),
+                trendBasis: this.trendBasis,
+                keptFuelMetrics: [...this.metricDefaults.kept],
+            };
             Object.entries(this.boundControls).forEach(([key, [el, prop]]) => {
-                if (el) state[key] = el[prop];
+                if (el) state[key] = this.metricDefaults.selects[key] ? this.metricDefaults.chosenValue(key) : el[prop];
             });
             localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
         }
@@ -283,6 +305,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return [
                 this.el.countrySelect.value && this.el.countrySelect.value !== 'all',
                 this.el.timeOfDay.value !== 'all',
+                this.el.driveMode.value !== 'all',
                 !Number.isNaN(minDist) && minDist > 0,
             ].filter(Boolean).length;
         }
@@ -333,6 +356,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 params.set('min_distance_km', minDistKm.toFixed(3));
             }
             if (this.el.timeOfDay.value !== 'all') params.set('time_of_day', this.el.timeOfDay.value);
+            if (this.el.driveMode.value !== 'all') params.set('drive_mode', this.el.driveMode.value);
             return params;
         }
 
@@ -346,6 +370,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (requestId !== this.fetchRequestId) return;
                 this.dataset = dataset;
                 const trips = dataset.trips || [];
+                if (trips.length > 0) {
+                    this.metricDefaults.apply(
+                        window.ElectricMetricDefaults.isElectricOnly(dataset.summary), dataset.summary.has_kwh_data
+                    );
+                }
                 if (trips.length > 0) this.timeRange.setDataBounds(trips[0].date, trips[trips.length - 1].date);
                 this.renderAll();
             } catch (err) {
@@ -355,11 +384,35 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
+        /** The battery history follows the vehicle and time range; trip filters do not apply to charging. */
+        async fetchBattery() {
+            const vin = this.el.vehicleSelect?.value;
+            if (!vin) return;
+            const requestId = ++this.batteryRequestId;
+            const params = new URLSearchParams({ vin });
+            const { startDate, endDate } = this.timeRange.getRange();
+            if (startDate) params.set('start_date', startDate);
+            if (endDate) params.set('end_date', endDate);
+            try {
+                const battery = await window.apiClient.getJson(`api/analytics/battery?${params.toString()}`);
+                if (requestId !== this.batteryRequestId) return;
+                this.battery = battery;
+                const flags = this.engine.getUnitFlags();
+                this.renderKPIs(this.engine.getDefinitions(flags), flags);
+                this.renderBattery();
+            } catch (err) {
+                if (requestId !== this.batteryRequestId) return;
+                console.error('Failed to fetch battery data:', err);
+                window.showErrorToast?.(`Failed to load battery data: ${err.message}`);
+            }
+        }
+
         onScopeChange() {
             this.correlations.markStale();
             this.updateFilterBadge();
             this.saveState();
             this.fetchDataset();
+            this.fetchBattery();
             this.fetchMileage();
         }
 
@@ -393,6 +446,16 @@ document.addEventListener('DOMContentLoaded', () => {
             return t('analytics.no_data', 'No trip data matches the current filters.');
         }
 
+        /** "19.00 kWh/100km" only fits a card with a smaller unit. */
+        shrinkUnit(el) {
+            const sep = el.textContent.indexOf(' ');
+            if (sep < 0) return;
+            const span = document.createElement('span');
+            span.className = 'kpi-unit';
+            span.textContent = el.textContent.slice(sep + 1);
+            el.replaceChildren(`${el.textContent.slice(0, sep)} `, span);
+        }
+
         renderKPIs(defs, flags) {
             const s = this.dataset.summary || {};
             const trips = this.dataset.trips || [];
@@ -407,15 +470,39 @@ document.addEventListener('DOMContentLoaded', () => {
             kpi.tripsVal.textContent = String(tripCount);
             kpi.tripsSub.textContent = t('analytics.kpi_active_days', '{count} active days', { count: s.active_days || 0 });
 
-            const consSpec = defs.fuel_consumption_l_100km;
-            kpi.consVal.textContent = fmt(convert(s.weighted_consumption_l_100km, consSpec.key), consSpec);
+            // Trips without any fuel show electric consumption; plug-in hybrids show both.
+            const charging = this.battery && this.battery.vin === this.dataset.vin ? this.battery.charging_summary : null;
+            const isElectric = tripCount > 0 && !s.has_fuel_data && (s.has_battery_data || charging?.session_count > 0);
+            const elecSpec = s.has_kwh_data ? defs.battery_consumption_kwh_100km : defs.battery_consumption_pct_100km;
+            const elecText = fmt(convert(
+                s.has_kwh_data ? s.weighted_battery_consumption_kwh_100km : s.weighted_battery_consumption_pct_100km, elecSpec.key
+            ), elecSpec);
+            const usedText = s.has_kwh_data
+                ? fmt(s.total_battery_kwh, defs.battery_kwh, 1)
+                : fmt(s.total_battery_used_pct ?? null, defs.battery_used_pct, 0);
+
+            const consSpec = isElectric ? elecSpec : defs.fuel_consumption_l_100km;
+            const isPlugInHybrid = Boolean(s.has_fuel_data && s.has_battery_data);
+            kpi.consVal.closest('.kpi-strip').classList.toggle('kpi-plug-in', isElectric || isPlugInHybrid);
+            kpi.consVal.textContent = isElectric ? elecText : fmt(convert(s.weighted_consumption_l_100km, consSpec.key), consSpec);
             const medCons = this.engine.computeMedian(trips.map((tr) => this.engine.extractDisplayValue(tr, consSpec.key, defs, flags)));
             kpi.consSub.textContent = medCons !== null
                 ? `${t('analytics.kpi_median_trip', 'Median trip')}: ${fmt(medCons, consSpec)}`
                 : '';
+            if (isElectric) this.shrinkUnit(kpi.consVal);
+            if (isPlugInHybrid) kpi.consSub.textContent = `${t('analytics.kpi_electric', 'Electric')}: ${elecText}`;
 
             kpi.distVal.textContent = fmt(convert(s.total_distance_km || 0, 'distance_km'), defs.distance_km, 0);
-            kpi.distSub.textContent = `${t('analytics.kpi_fuel_used', 'Fuel used')}: ${fmt(convert(s.total_fuel_liters || 0, 'fuel_liters'), defs.fuel_liters, 1)}`;
+            const fuelText = fmt(convert(s.total_fuel_liters || 0, 'fuel_liters'), defs.fuel_liters, 1);
+            if (isElectric) {
+                kpi.distSub.textContent = s.has_kwh_data
+                    ? `${t('analytics.kpi_electricity_used', 'Electricity used')}: ${usedText}`
+                    : `${t('analytics.kpi_battery_used', 'Battery used')}: ${usedText}`;
+            } else if (isPlugInHybrid) {
+                kpi.distSub.textContent = `${t('analytics.kpi_fuel_short', 'Fuel')}: ${fuelText} · ${t('analytics.kpi_electricity_short', 'Elec')}: ${usedText}`;
+            } else {
+                kpi.distSub.textContent = `${t('analytics.kpi_fuel_used', 'Fuel used')}: ${fuelText}`;
+            }
 
             kpi.evVal.textContent = fmt(s.weighted_ev_ratio_pct ?? null, defs.ev_ratio_pct);
             const evTimeShare = this.engine.weightedMean(trips, 'ev_time_ratio_pct', defs, flags);
@@ -427,7 +514,26 @@ document.addEventListener('DOMContentLoaded', () => {
             if (evDist > 0) {
                 evSubParts.push(fmt(convert(evDist, 'ev_distance_km'), defs.ev_distance_km, 0));
             }
+            if (isPlugInHybrid) {
+                evSubParts.push(t('analytics.kpi_ev_trips', '{count} all-electric trips', { count: s.pure_ev_trip_count }));
+            }
+            if (isElectric) {
+                kpi.evVal.textContent = '100% EV';
+                evSubParts.length = 0;
+                if (charging?.session_count > 0) {
+                    evSubParts.push(charging.total_added_kwh !== null
+                        ? `+${fmt(charging.total_added_kwh, defs.battery_kwh, 0)}`
+                        : `+${fmt(charging.total_added_soc_pct, defs.battery_used_pct, 0)}`);
+                    evSubParts.push(t('analytics.kpi_charges', '{count} charges', { count: charging.session_count }));
+                }
+                if (s.implied_full_ev_range_km) {
+                    evSubParts.push(t('analytics.kpi_full_range', '{distance} per full charge', {
+                        distance: `~${fmt(convert(s.implied_full_ev_range_km, 'distance_km'), defs.distance_km, 0)}`,
+                    }));
+                }
+            }
             kpi.evSub.textContent = evSubParts.join(' · ');
+            [kpi.consSub, kpi.distSub, kpi.evSub].forEach((el) => { el.title = el.textContent; }); // Long lines are cut off.
 
             kpi.speedVal.textContent = fmt(convert(s.weighted_average_speed_kmh, 'average_speed_kmh'), defs.average_speed_kmh);
             kpi.speedSub.textContent = s.weighted_highway_ratio_pct !== null && s.weighted_highway_ratio_pct !== undefined
@@ -600,12 +706,18 @@ document.addEventListener('DOMContentLoaded', () => {
         plotCorrelationPair(row) {
             this.el.scatterX.value = row.xKey;
             this.el.scatterY.value = row.yKey;
+            this.metricDefaults.onUserChoice('scatterY');
             // Mirror the table's outlier mode so the plot shows the same r and n as the clicked row.
             this.el.excludeOutliers.checked = this.el.corrExcludeOutliers.checked;
             this.saveState();
             const flags = this.engine.getUnitFlags();
             this.renderScatter(this.engine.getDefinitions(flags), flags);
             document.getElementById('factor-scatter-chart')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        renderBattery() {
+            const matches = this.dataset.vin === this.battery?.vin;
+            this.batteryPanel.render(this.battery, matches ? this.dataset.summary?.implied_full_ev_range_km : null);
         }
 
         renderAll() {
@@ -615,6 +727,7 @@ document.addEventListener('DOMContentLoaded', () => {
             this.renderTrend(defs, flags);
             this.renderBreakdown(defs, flags);
             this.renderScatter(defs, flags);
+            this.renderBattery();
             this.mileagePanel.render(this.timeRange.getRange());
             if (this.mileagePanel.data) this.serviceCard.render(this.mileagePanel.data);
         }
@@ -623,14 +736,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
         bindEvents() {
             this.el.filtersToggle.addEventListener('click', () => this.toggleFilterStrip());
-            [this.el.countrySelect, this.el.timeOfDay, this.el.minDistInput].forEach((ctrl) => {
+            [this.el.countrySelect, this.el.timeOfDay, this.el.driveMode, this.el.minDistInput].forEach((ctrl) => {
                 ctrl.addEventListener('change', () => this.onScopeChange());
             });
             this.el.resetBtn.addEventListener('click', () => {
                 this.el.countrySelect.value = DEFAULT_STATE.country;
                 this.el.timeOfDay.value = DEFAULT_STATE.timeOfDay;
+                this.el.driveMode.value = DEFAULT_STATE.driveMode;
                 this.el.minDistInput.value = DEFAULT_STATE.minDist;
                 this.onScopeChange();
+            });
+
+            // Registered before the listeners that save the state.
+            Object.entries(this.metricDefaults.selects).forEach(([key, select]) => {
+                select.addEventListener('change', () => this.metricDefaults.onUserChoice(key));
             });
 
             this.el.basisToggle.addEventListener('click', (event) => {
@@ -656,6 +775,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             this.el.swapBtn.addEventListener('click', () => {
                 [this.el.scatterX.value, this.el.scatterY.value] = [this.el.scatterY.value, this.el.scatterX.value];
+                this.metricDefaults.onUserChoice('scatterY');
                 this.saveState();
                 this.renderAll();
             });
@@ -672,6 +792,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
             });
             this.serviceCard.bind();
+            this.batteryPanel.bind(() => this.saveState());
 
             window.addEventListener('i18nUpdated', () => {
                 this.refreshMetricDropdowns();
@@ -707,10 +828,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     },
                 });
 
+                this.batteryPanel.aliases = new Map(vehicles.map((v) => [v.vin, v.alias || v.vin]));
                 await this.loadCountries(this.el.vehicleSelect.value, saved.country);
                 this.updateFilterBadge();
                 if (this.countActiveFilters() > 0) this.toggleFilterStrip(true);
-                await Promise.all([this.fetchDataset(), this.fetchMileage()]);
+                await Promise.all([this.fetchDataset(), this.fetchBattery(), this.fetchMileage()]);
             } catch (err) {
                 console.error('Failed to initialize Driving Statistics page:', err);
                 window.showErrorToast?.(`Failed to initialize statistics page: ${err.message}`);

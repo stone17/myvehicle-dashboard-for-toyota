@@ -1,10 +1,18 @@
 import datetime
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 
 from sqlalchemy.orm import Query, Session, defer
 
 from . import database, time_utils
+from .battery_analytics import (
+    BATTERY_TRIP_DEFAULTS,
+    MIN_RANGE_SAMPLE_PCT,
+    BatteryMatches,
+    TripBatteryMatcher,
+    is_pure_ev,
+    summarize_usage,
+)
 from .config import config_manager
 
 _LOGGER = logging.getLogger(__name__)
@@ -156,6 +164,7 @@ class TripRecordExtractor(BaseRecordAggregator):
                 round(overspeed_dist_km, 3) if overspeed_dist_km is not None else None
             ),
             "outside_temp_c": round(temp_c, 1) if temp_c is not None else None,
+            **BATTERY_TRIP_DEFAULTS,
         }
 
         for ratio_key, spec in ANALYTICS_RATIO_SPECS.items():
@@ -190,6 +199,12 @@ class DailyRecordAggregator(BaseRecordAggregator):
         "highway_distance_km": 0.0,
         "overspeed_distance_km": 0.0,
         "outside_temp_c": None,
+        "battery_used_pct": None,
+        "battery_kwh": None,
+        "battery_consumption_pct_100km": None,
+        "battery_consumption_kwh_100km": None,
+        "battery_matched_distance_km": 0.0,
+        "battery_kwh_distance_km": 0.0,
         **{ratio_key: None for ratio_key in ANALYTICS_RATIO_SPECS},
         **{score_key: None for score_key in ANALYTICS_SCORE_FIELDS},
     }
@@ -233,9 +248,22 @@ class DailyRecordAggregator(BaseRecordAggregator):
         trips: List[Dict[str, Any]],
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
+        battery_intervals: Sequence[Dict[str, Any]] = (),
     ) -> List[Dict[str, Any]]:
+        """Daily records; battery_intervals add the battery use of trips that share one pair of readings."""
         if not trips:
             return []
+
+        battery_by_day: Dict[str, List[Dict[str, Any]]] = {}
+        for usage in (*trips, *battery_intervals):
+            if usage.get("battery_used_pct") is not None:
+                battery_by_day.setdefault(usage["date"], []).append(usage)
+        # An idle day used 0 % only if the car reports its battery at all; otherwise the value stays unknown.
+        idle_battery = {
+            key: 0.0
+            for key in ("battery_used_pct", "battery_kwh")
+            if any(u.get(key) is not None for usages in battery_by_day.values() for u in usages)
+        }
 
         grouped: Dict[str, List[Dict[str, Any]]] = {}
         for trip in trips:
@@ -254,6 +282,7 @@ class DailyRecordAggregator(BaseRecordAggregator):
                         "weekday": day_dt.weekday(),
                         "month": day_dt.month,
                         **self.IDLE_DAY_DEFAULTS,
+                        **idle_battery,
                     }
                 )
                 continue
@@ -302,6 +331,7 @@ class DailyRecordAggregator(BaseRecordAggregator):
                 "overspeed_distance_km": round(total_os_dist, 3),
                 "outside_temp_c": self.weighted_average(day_trips, "outside_temp_c", "duration_min"),
             }
+            day_record.update(summarize_usage(battery_by_day.get(day_str, [])))
 
             for ratio_key in ANALYTICS_RATIO_SPECS:
                 day_record[ratio_key] = self.weighted_average(
@@ -321,7 +351,34 @@ class DailyRecordAggregator(BaseRecordAggregator):
 class OverallSummaryAggregator(BaseRecordAggregator):
     """Computes top-level KPI summary metrics across a filtered list of trips."""
 
-    def summarize(self, trips: List[Dict[str, Any]]) -> Dict[str, Any]:
+    @staticmethod
+    def _summarize_powertrain(
+        trips: Sequence[Dict[str, Any]], battery_intervals: Sequence[Dict[str, Any]]
+    ) -> Dict[str, Any]:
+        """Which energy the trips used, how much battery, and the electric range it implies."""
+        pure_ev = [t for t in trips if is_pure_ev(t.get("fuel_consumption_l_100km"))]
+        usage = summarize_usage((*trips, *battery_intervals))
+        ev_usage = summarize_usage((*pure_ev, *(i for i in battery_intervals if i["pure_ev"])))
+        ev_used_pct = ev_usage["battery_used_pct"] or 0.0
+        return {
+            "has_fuel_data": any((t.get("fuel_liters") or 0) > 0 for t in trips),
+            "has_battery_data": usage["battery_used_pct"] is not None,
+            "has_kwh_data": usage["battery_kwh"] is not None,
+            "pure_ev_trip_count": len(pure_ev),
+            "total_battery_used_pct": usage["battery_used_pct"],
+            "total_battery_kwh": usage["battery_kwh"],
+            "weighted_battery_consumption_pct_100km": usage["battery_consumption_pct_100km"],
+            "weighted_battery_consumption_kwh_100km": usage["battery_consumption_kwh_100km"],
+            "implied_full_ev_range_km": (
+                round(ev_usage["battery_matched_distance_km"] / ev_used_pct * 100.0, 1)
+                if ev_used_pct >= MIN_RANGE_SAMPLE_PCT
+                else None
+            ),
+        }
+
+    def summarize(
+        self, trips: List[Dict[str, Any]], battery_intervals: Sequence[Dict[str, Any]] = ()
+    ) -> Dict[str, Any]:
         if not trips:
             return {
                 "trip_count": 0,
@@ -335,6 +392,7 @@ class OverallSummaryAggregator(BaseRecordAggregator):
                 "weighted_average_speed_kmh": None,
                 "weighted_score_global": None,
                 "weighted_outside_temp_c": None,
+                **self._summarize_powertrain((), ()),
             }
 
         total_dist = sum(t["distance_km"] or 0.0 for t in trips)
@@ -374,6 +432,7 @@ class OverallSummaryAggregator(BaseRecordAggregator):
             "weighted_outside_temp_c": self.weighted_average(
                 trips, "outside_temp_c", "duration_min"
             ),
+            **self._summarize_powertrain(trips, battery_intervals),
         }
 
 
@@ -385,6 +444,7 @@ class AnalyticsService:
         self.trip_extractor = TripRecordExtractor(config_mgr=config_mgr)
         self.daily_aggregator = DailyRecordAggregator()
         self.summary_aggregator = OverallSummaryAggregator()
+        self.battery_matcher = TripBatteryMatcher(config_mgr)
 
     def build_filtered_query(
         self,
@@ -396,6 +456,7 @@ class AnalyticsService:
         min_distance_km: Optional[float] = None,
         max_distance_km: Optional[float] = None,
         time_of_day: str = "all",
+        drive_mode: str = "all",
     ) -> Query:
         """Builds the Trip query for the statistics page filters; raises ValueError for invalid ones."""
         if time_of_day not in ("all", "day", "night"):
@@ -420,6 +481,7 @@ class AnalyticsService:
             end_date=end_date,
             countries=countries,
             config_mgr=self.config_mgr,
+            drive_mode=drive_mode,
         )
 
         if min_distance_km is not None and min_distance_km > 0:
@@ -434,13 +496,25 @@ class AnalyticsService:
             )
         return query
 
-    def extract_records(self, query: Query) -> List[Dict[str, Any]]:
-        """Runs a Trip query and returns its normalized records in chronological order."""
+    def extract_records(
+        self, query: Query, battery: Optional[BatteryMatches] = None
+    ) -> List[Dict[str, Any]]:
+        """Runs a Trip query and returns its normalized records in chronological order.
+
+        Given battery matches fill the battery fields of the records.
+        """
+        return self._to_records(query.order_by(database.Trip.start_timestamp.asc()).all(), battery)
+
+    def _to_records(
+        self, trips: List[database.Trip], battery: Optional[BatteryMatches]
+    ) -> List[Dict[str, Any]]:
         records: List[Dict[str, Any]] = []
-        for orm_trip in query.order_by(database.Trip.start_timestamp.asc()).all():
+        for orm_trip in trips:
             try:
                 rec = self.trip_extractor.extract(orm_trip)
                 if rec is not None:
+                    if battery:
+                        rec.update(battery.fields(orm_trip.id))
                     records.append(rec)
             except Exception as err:
                 _LOGGER.error(
@@ -461,14 +535,18 @@ class AnalyticsService:
         if start_date and not end_date:
             end_date = time_utils.get_local_today(self.config_mgr).isoformat()
 
-        extracted_trips = self.extract_records(
-            self.build_filtered_query(db, vin, start_date=start_date, end_date=end_date, **filters)
-        )
+        query = self.build_filtered_query(db, vin, start_date=start_date, end_date=end_date, **filters)
+        orm_trips = query.order_by(database.Trip.start_timestamp.asc()).all()
+        battery = self.battery_matcher.match(db, orm_trips)
+        extracted_trips = self._to_records(orm_trips, battery)
 
         daily_records = self.daily_aggregator.aggregate(
-            extracted_trips, start_date=start_date, end_date=end_date
+            extracted_trips,
+            start_date=start_date,
+            end_date=end_date,
+            battery_intervals=battery.intervals,
         )
-        summary = self.summary_aggregator.summarize(extracted_trips)
+        summary = self.summary_aggregator.summarize(extracted_trips, battery.intervals)
 
         return {
             "vin": vin,

@@ -39,6 +39,26 @@ class UnitConverter:
             return cls.l100km_to_mpg_uk(l100km)
         return cls.l100km_to_mpg_us(l100km)
 
+    @classmethod
+    def kwh100km_to_mi_per_kwh(cls, kwh100km: Optional[float]) -> float:
+        if not kwh100km or kwh100km <= 0:
+            return 0.0
+        return 100.0 * cls.KM_TO_MI / kwh100km
+
+    @classmethod
+    def convert_electric_consumption(cls, kwh100km: Optional[float], unit_system: str) -> Optional[float]:
+        """kWh/100km for metric, mi/kWh for imperial units."""
+        if kwh100km is None or not unit_system.startswith("imperial"):
+            return kwh100km
+        return cls.kwh100km_to_mi_per_kwh(kwh100km)
+
+    @classmethod
+    def convert_soc_rate(cls, pct100km: Optional[float], unit_system: str) -> Optional[float]:
+        """Battery use in % per 100 km for metric, % per 100 mi for imperial units."""
+        if pct100km is None or not unit_system.startswith("imperial"):
+            return pct100km
+        return pct100km / cls.KM_TO_MI
+
     @staticmethod
     def _round(val: float, round_digits: Optional[int]) -> float:
         if round_digits is None:

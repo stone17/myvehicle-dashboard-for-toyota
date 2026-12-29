@@ -41,6 +41,11 @@ class UnitFormatter {
         return factor / l100km;
     }
 
+    kwh100kmToMiPerKwh(kwh100km) {
+        if (!kwh100km || kwh100km <= 0) return 0;
+        return (100 * this.KM_TO_MI) / kwh100km;
+    }
+
     convertDistance(km, isImperial = false) {
         if (km === null || km === undefined) return null;
         return isImperial ? km * this.KM_TO_MI : km;
@@ -73,8 +78,18 @@ class UnitFormatter {
             consumption: isImperial ? (isUk ? 'UK MPG' : 'US MPG') : 'L/100km',
             consumptionShort: isImperial ? (isUk ? 'mpg (UK)' : 'mpg (US)') : 'L/100km',
             fuel: isImperial ? (isUk ? 'UK gal' : 'US gal') : 'L',
+            electricConsumption: isImperial ? 'mi/kWh' : 'kWh/100km',
+            energy: 'kWh',
+            socRate: isImperial ? '%/100mi' : '%/100km',
             temperature: isFahrenheit ? '°F' : '°C',
         };
+    }
+
+    /** Minutes as "42 min" or "1h 25m". */
+    formatMinutes(minutes) {
+        if (minutes === null || minutes === undefined) return 'N/A';
+        const total = Math.round(minutes);
+        return total < 60 ? `${total} min` : `${Math.floor(total / 60)}h ${total % 60}m`;
     }
 
     formatDurationHms(seconds) {

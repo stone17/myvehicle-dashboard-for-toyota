@@ -1,7 +1,7 @@
 import datetime
 import json
 import logging
-from typing import Generator, List, Optional
+from typing import Generator, List, Optional, Tuple
 
 from sqlalchemy import (
     Boolean,
@@ -493,6 +493,26 @@ class DatabaseManager:
         return earliest_trip_ts
 
     @staticmethod
+    def local_day_bounds(
+        start_date: Optional[str], end_date: Optional[str], config_mgr=config_manager
+    ) -> Tuple[Optional[datetime.datetime], Optional[datetime.datetime]]:
+        """First and last second of a range of local days as naive UTC; None for an open end."""
+        bounds = []
+        for name, value, clock in (
+            ("start_date", start_date, datetime.time(0, 0)),
+            ("end_date", end_date, datetime.time(23, 59, 59)),
+        ):
+            if not value:
+                bounds.append(None)
+                continue
+            try:
+                local = datetime.datetime.combine(datetime.date.fromisoformat(value[:10]), clock)
+            except ValueError as e:
+                raise ValueError(f"Invalid {name} format. Use YYYY-MM-DD.") from e
+            bounds.append(time_utils.convert_to_naive_utc(time_utils.convert_from_local_naive(local, config_mgr)))
+        return bounds[0], bounds[1]
+
+    @staticmethod
     def apply_trip_filters(
         query,
         vin: str,
@@ -500,32 +520,17 @@ class DatabaseManager:
         end_date: Optional[str] = None,
         countries: Optional[str] = None,
         config_mgr=config_manager,
+        drive_mode: str = "all",
     ):
-        """Applies VIN, local date range, and country code filters to any Trip SQLAlchemy query."""
+        """Applies VIN, local date range, country code and drive mode filters to any Trip SQLAlchemy query."""
         if vin != "all":
             query = query.filter(Trip.vin == vin)
 
-        if start_date:
-            try:
-                start_dt = datetime.datetime.fromisoformat(start_date[:10]).replace(
-                    hour=0, minute=0, second=0
-                )
-                start_dt_aware = time_utils.convert_from_local_naive(start_dt, config_mgr)
-                start_dt_utc = time_utils.convert_to_naive_utc(start_dt_aware)
-                query = query.filter(Trip.start_timestamp >= start_dt_utc)
-            except ValueError as e:
-                raise ValueError("Invalid start_date format. Use YYYY-MM-DD.") from e
-
-        if end_date:
-            try:
-                end_dt = datetime.datetime.fromisoformat(end_date[:10]).replace(
-                    hour=23, minute=59, second=59
-                )
-                end_dt_aware = time_utils.convert_from_local_naive(end_dt, config_mgr)
-                end_dt_utc = time_utils.convert_to_naive_utc(end_dt_aware)
-                query = query.filter(Trip.start_timestamp <= end_dt_utc)
-            except ValueError as e:
-                raise ValueError("Invalid end_date format. Use YYYY-MM-DD.") from e
+        start, end = DatabaseManager.local_day_bounds(start_date, end_date, config_mgr)
+        if start:
+            query = query.filter(Trip.start_timestamp >= start)
+        if end:
+            query = query.filter(Trip.start_timestamp <= end)
 
         if countries:
             country_list = [c.strip() for c in countries.split(",") if c.strip()]
@@ -534,6 +539,15 @@ class DatabaseManager:
                     func.instr(Trip.countries, f'"{country}"') > 0 for country in country_list
                 ]
                 query = query.filter(or_(*country_filters))
+
+        if drive_mode == "ev_only":
+            query = query.filter(
+                (Trip.fuel_consumption_l_100km.is_(None)) | (Trip.fuel_consumption_l_100km <= 0)
+            )
+        elif drive_mode == "fuel_only":
+            query = query.filter(Trip.fuel_consumption_l_100km > 0)
+        elif drive_mode != "all":
+            raise ValueError("Invalid drive_mode parameter. Use 'all', 'ev_only', or 'fuel_only'.")
 
         return query
 
@@ -546,6 +560,7 @@ class DatabaseManager:
         end_date: Optional[str] = None,
         countries: Optional[str] = None,
         config_mgr=config_manager,
+        drive_mode: str = "all",
     ):
         """Builds a filtered SQLAlchemy query for Trip records (excluding route column)."""
         query = db.query(Trip).options(defer(Trip.route), defer(Trip.behaviours))
@@ -556,6 +571,7 @@ class DatabaseManager:
             end_date=end_date,
             countries=countries,
             config_mgr=config_mgr,
+            drive_mode=drive_mode,
         )
 
 

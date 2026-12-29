@@ -1,3 +1,4 @@
+import asyncio
 import datetime
 import logging
 from typing import Any, Callable, Dict, Optional
@@ -8,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from .. import database
 from ..analytics import AnalyticsService
+from ..battery_analytics import BatteryAnalyticsService
 from ..cache_manager import vehicle_cache
 from ..config import config_manager
 from ..mileage import MileageService
@@ -40,6 +42,12 @@ class ServicePlanUpdate(BaseModel):
             raise ValueError(f"Invalid last_service_date '{value}'. Use YYYY-MM-DD.") from err
 
 
+class BatteryConfigUpdate(BaseModel):
+    """Per-vehicle battery data; None clears the capacity, so energy is shown in % only."""
+
+    capacity_kwh: Optional[float] = Field(None, gt=0, le=300)
+
+
 class TripFilterParams:
     """Statistics page filters shared by the dataset and route endpoints (query parameters)."""
 
@@ -51,6 +59,7 @@ class TripFilterParams:
         min_distance_km: Optional[float] = Query(None, ge=0.0),
         max_distance_km: Optional[float] = Query(None, ge=0.0),
         time_of_day: str = Query("all"),
+        drive_mode: str = Query("all"),
     ):
         self.values: Dict[str, Any] = {
             "start_date": start_date,
@@ -59,6 +68,7 @@ class TripFilterParams:
             "min_distance_km": min_distance_km,
             "max_distance_km": max_distance_km,
             "time_of_day": time_of_day,
+            "drive_mode": drive_mode,
         }
 
 
@@ -206,3 +216,36 @@ def update_service_plan(vin: str, update: ServicePlanUpdate, db: Session = Depen
         _LOGGER.error(f"Failed to save service plan for VIN {vin}: {err}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to save service plan: {err}")
     return get_mileage(vin, db)
+
+
+@router.get("/battery")
+async def get_battery_analytics(
+    vin: str,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    db: Session = Depends(database.get_db),
+):
+    """Returns the battery level history, the charging sessions and their summary."""
+    try:
+        cached_vehicles = await vehicle_cache.get_vehicles()
+        service = BatteryAnalyticsService(config_mgr=config_manager)
+        return await asyncio.to_thread(service.build, db, vin, start_date, end_date, cached_vehicles)
+    except ValueError as err:
+        _LOGGER.warning(f"Invalid battery analytics query parameter: {err}")
+        raise HTTPException(status_code=400, detail=str(err))
+    except Exception as err:
+        _LOGGER.error(f"Failed to build battery analytics for VIN {vin}: {err}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to build battery analytics.")
+
+
+@router.post("/battery_config/{vin}")
+async def update_battery_config(vin: str, update: BatteryConfigUpdate, db: Session = Depends(database.get_db)):
+    """Stores the vehicle's battery capacity in user_config.yaml and returns the new battery data."""
+    if vin == "all":
+        raise HTTPException(status_code=400, detail="Select a single vehicle to configure its battery.")
+    try:
+        config_manager.merge_and_save({"battery": {"vehicles": {vin: update.model_dump()}}})
+    except Exception as err:
+        _LOGGER.error(f"Failed to save battery configuration for VIN {vin}: {err}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to save battery configuration: {err}")
+    return await get_battery_analytics(vin, db=db)

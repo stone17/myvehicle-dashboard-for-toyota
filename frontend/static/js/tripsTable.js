@@ -73,6 +73,8 @@
             if (consumptionUnit) {
                 consumptionUnit.textContent = labels.consumptionShort;
             }
+            const electricUnit = document.querySelector('th .unit[data-unit-type="electric-consumption"]');
+            if (electricUnit) electricUnit.textContent = labels.electricConsumption;
             document.querySelectorAll('th .unit[data-unit-type="temperature"]').forEach((span) => {
                 span.textContent = labels.temperature;
             });
@@ -96,7 +98,7 @@
 
         setCenteredMessage(message) {
             if (!this.tripsTableBody) return;
-            this.tripsTableBody.innerHTML = `<tr><td colspan="28" class="centered-cell">${message}</td></tr>`;
+            this.tripsTableBody.innerHTML = `<tr><td colspan="30" class="centered-cell">${message}</td></tr>`;
         }
 
         renderTable(trips) {
@@ -123,6 +125,11 @@
                     : `${window.safeLocaleDateString(ts, undefined, { timeZone: tz })}<br><span class="unit">${window.safeLocaleTimeString(ts, undefined, { timeZone: tz })}</span>`
             );
             const formatNumber = (num, digits = 2) => (num === null || num === undefined ? 'N/A' : Number(num).toFixed(digits));
+            const hasValue = (value) => value !== null && value !== undefined;
+            // Without electricity used there is no meaningful mi/kWh.
+            const formatElectric = (kwh100km) => formatNumber(
+                isImperial && hasValue(kwh100km) ? (uf.kwh100kmToMiPerKwh(kwh100km) || null) : kwh100km
+            );
             const formatDuration = (s) => uf.formatDurationHms(s);
             const formatBoolean = (b) => (b === null || b === undefined ? 'N/A' : (b ? 'Yes' : 'No'));
             const formatArray = (arr) => (arr && arr.length > 0 ? arr.join(', ') : 'N/A');
@@ -144,6 +151,9 @@
             let totalHdcChgDistKm = 0;
             let totalHdcChgDurS = 0;
             let validFuelTripsDistKm = 0;
+            let totalBatteryPct = null;
+            let totalBatteryKwh = 0;
+            let batteryKwhDistKm = 0;
             let tempWeightedSum = 0;
             let tempWeight = 0;
 
@@ -169,6 +179,11 @@
                 if (trip.hdc_power_duration_seconds) totalHdcPwrDurS += trip.hdc_power_duration_seconds;
                 if (trip.hdc_charge_distance_km) totalHdcChgDistKm += trip.hdc_charge_distance_km;
                 if (trip.hdc_charge_duration_seconds) totalHdcChgDurS += trip.hdc_charge_duration_seconds;
+                if (hasValue(trip.battery_used_pct)) totalBatteryPct = (totalBatteryPct ?? 0) + trip.battery_used_pct;
+                if (hasValue(trip.battery_kwh) && trip.distance_km) {
+                    totalBatteryKwh += trip.battery_kwh;
+                    batteryKwhDistKm += trip.distance_km;
+                }
                 // 0.0 °C is a valid reading: only skip missing temperatures.
                 if (trip.outside_temp_c !== null && trip.outside_temp_c !== undefined) {
                     const weight = trip.duration_seconds > 0 ? trip.duration_seconds : 1;
@@ -179,6 +194,7 @@
             const avgTempC = tempWeight > 0 ? tempWeightedSum / tempWeight : null;
 
             const avgFuelL100km = validFuelTripsDistKm > 0 ? (totalFuelLiters / validFuelTripsDistKm) * 100 : 0;
+            const avgElectric = batteryKwhDistKm > 0 ? (totalBatteryKwh / batteryKwhDistKm) * 100 : null;
             const avgMpg = uf.l100kmToMpg(avgFuelL100km, isUk);
             const avgSpeedKmh = totalDurS > 0 ? totalDistKm / (totalDurS / 3600) : 0;
 
@@ -207,6 +223,8 @@
                 <td data-column="score-const"></td>
                 <td data-column="ev-dist">${formatNumber(uf.convertDistance(totalEvDistKm, isImperial))}</td>
                 <td data-column="ev-dur">${formatDuration(totalEvDurS)}</td>
+                <td data-column="battery-used">${formatNumber(totalBatteryPct, 1)}</td>
+                <td data-column="electric-cons">${formatElectric(avgElectric)}</td>
                 <td data-column="hdc-eco-dist">${formatNumber(uf.convertDistance(totalHdcEcoDistKm, isImperial))}</td>
                 <td data-column="hdc-eco-dur">${formatDuration(totalHdcEcoDurS)}</td>
                 <td data-column="hdc-pwr-dist">${formatNumber(uf.convertDistance(totalHdcPwrDistKm, isImperial))}</td>
@@ -239,6 +257,8 @@
                     <td data-column="score-const">${trip.score_constant_speed || 'N/A'}</td>
                     <td data-column="ev-dist">${formatNumber(isImperial ? trip.ev_distance_mi : trip.ev_distance_km)}</td>
                     <td data-column="ev-dur">${formatDuration(trip.ev_duration_seconds)}</td>
+                    <td data-column="battery-used">${formatNumber(trip.battery_used_pct, 1)}</td>
+                    <td data-column="electric-cons">${formatElectric(trip.battery_consumption_kwh_100km)}</td>
                     <td data-column="hdc-eco-dist">${formatNumber(uf.convertDistance(trip.hdc_eco_distance_km, isImperial))}</td>
                     <td data-column="hdc-eco-dur">${formatDuration(trip.hdc_eco_duration_seconds)}</td>
                     <td data-column="hdc-pwr-dist">${formatNumber(uf.convertDistance(trip.hdc_power_distance_km, isImperial))}</td>

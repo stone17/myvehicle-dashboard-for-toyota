@@ -71,7 +71,11 @@
             "average_speed_kmh": "Average Speed",
             "max_speed_kmh": "Max Speed",
             "duration_seconds": "Trip Duration",
-            "none": "None"
+            "none": "None",
+            "battery_consumption_kwh_100km": "Electric Consumption",
+            "battery_consumption_pct_100km": "Battery Drain",
+            "battery_level": "Battery Level",
+            "battery_range": "EV Range"
         },
         "status": {
             "locked": "Locked",
@@ -365,7 +369,10 @@
         "security_user_added": "Account added.",
         "remote_control_locked_title": "Remote control is refused",
         "remote_control_locked_unsecure": "Remote vehicle control is refused because the dashboard is running without a login wall (ALLOW_UNSECURE=true). Set ALLOW_UNSECURE=false in your compose file, restart the container, and sign in with a Full Access account to enable remote commands.",
-        "remote_control_locked_unsecure_addon": "Remote vehicle control is refused because the dashboard is running without a login. Turn on “Require login” on the app's Configuration tab in Home Assistant, restart the app, and sign in with a Full Access account to enable remote commands."
+        "remote_control_locked_unsecure_addon": "Remote vehicle control is refused because the dashboard is running without a login. Turn on “Require login” on the app's Configuration tab in Home Assistant, restart the app, and sign in with a Full Access account to enable remote commands.",
+        "charging_poll": "Poll more often while charging",
+        "charging_interval": "Interval while charging (seconds)",
+        "charging_poll_desc": "Starts after a regular update has found the vehicle charging and ends when charging stops."
     },
     "trips": {
         "title": "Trip History",
@@ -428,7 +435,9 @@
             "hdc_pwr_dur": "HDC Pwr Dur.",
             "hdc_chg_dist": "HDC Chg Dist.",
             "hdc_chg_dur": "HDC Chg Dur.",
-            "outside_temp": "Outdoor Temp."
+            "outside_temp": "Outdoor Temp.",
+            "battery_used": "Battery %",
+            "electric_cons": "Electric Cons."
         },
         "backfill": "Backfill Trip History",
         "fetch_week": "Fetch Last Week",
@@ -467,7 +476,9 @@
             "end_address": "End Address",
             "duration": "Duration",
             "max_speed": "Max Speed",
-            "outside_temp": "Outdoor Temp."
+            "outside_temp": "Outdoor Temp.",
+            "battery_used": "Battery Used",
+            "electric_cons": "Electric Cons."
         },
         "start_time": "Start Time",
         "end_time": "End Time",
@@ -486,7 +497,8 @@
             "none_on_trip": "None on this trip",
             "unavailable": "Not available for this trip",
             "position_estimated": "Approximate position"
-        }
+        },
+        "filter_by_drive_mode": "Filter by Drive Mode"
     },
     "logs": {
         "title": "Application Logs",
@@ -626,7 +638,15 @@
             "score_acceleration": "Acceleration Score",
             "score_braking": "Braking Score",
             "score_constant_speed": "Constant Speed Score",
-            "outside_temp_c": "Outdoor Temperature"
+            "outside_temp_c": "Outdoor Temperature",
+            "battery_consumption_kwh_100km": "Electric Consumption",
+            "battery_kwh": "Electricity Used",
+            "battery_consumption_pct_100km": "Battery Drain",
+            "battery_used_pct": "Battery Used",
+            "eco_ratio_pct": "Eco Zone Share",
+            "power_ratio_pct": "Power Zone Share",
+            "charge_ratio_pct": "Regen / Charge Share",
+            "overspeed_ratio_pct": "Overspeed Share"
         },
         "correlations_title": "Parameter Correlations",
         "correlations_parameter": "Parameter:",
@@ -712,7 +732,47 @@
         "service_save_failed": "Could not save the service plan",
         "service_invalid_number": "Please enter a positive number.",
         "service_auto": "auto",
-        "service_anchor_no_history": "No {categories} record in the service history: assuming services at every {distance}"
+        "service_anchor_no_history": "No {categories} record in the service history: assuming services at every {distance}",
+        "drive_mode": "Drive Mode:",
+        "drive_all": "All Trips",
+        "drive_ev_only": "Without Fuel (EV)",
+        "drive_fuel_only": "With Fuel",
+        "kpi_electric": "Electric",
+        "kpi_electricity_used": "Electricity used",
+        "kpi_battery_used": "Battery used",
+        "kpi_fuel_short": "Fuel",
+        "kpi_electricity_short": "Elec",
+        "kpi_ev_trips": "{count} all-electric trips",
+        "kpi_charges": "{count} charges",
+        "kpi_full_range": "{distance} per full charge",
+        "battery_title": "Battery Level & Range",
+        "battery_level": "Battery level",
+        "battery_charging": "Charging",
+        "battery_show_range": "Electric range",
+        "battery_hint": "Level at every data update; trip filters do not apply.",
+        "battery_no_readings": "No battery level recorded in this period.",
+        "charging_title": "Charging & Battery",
+        "battery_configure": "Set battery capacity",
+        "battery_no_sessions": "No charging recorded in this period.",
+        "battery_form_hint": "The capacity turns battery percent into kWh. Leave it empty to show percent only.",
+        "battery_capacity": "Battery capacity",
+        "battery_sessions": "Charging sessions",
+        "battery_added": "Charge added",
+        "battery_avg_levels": "Avg plug-in → unplug",
+        "battery_full_range": "Range per full charge",
+        "battery_capacity_hint": "Set the battery capacity with ⚙ to also see energy in kWh.",
+        "battery_capacity_hint_all": "Select a single vehicle to set its battery capacity and see energy in kWh.",
+        "battery_status_completed": "Completed",
+        "battery_status_charging": "Charging",
+        "battery_status_unplugged": "Unplugged",
+        "battery_col_start": "Start",
+        "battery_col_vehicle": "Vehicle",
+        "battery_col_level": "Level",
+        "battery_col_added": "Added",
+        "battery_col_duration": "Duration",
+        "battery_saved": "Battery capacity saved.",
+        "battery_save_failed": "Could not save the battery capacity",
+        "battery_invalid_capacity": "Please enter a capacity between 0 and 300 kWh."
     },
     "routes": {
         "title": "Compare Trips",

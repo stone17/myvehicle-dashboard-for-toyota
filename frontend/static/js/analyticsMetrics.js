@@ -7,21 +7,31 @@
     const METRIC_SPECS = [
         { key: 'fuel_consumption_l_100km', fallback: 'Fuel Consumption', category: 'efficiency', unitType: 'consumption', weightKey: 'distance_km', color: '#e11d48' },
         { key: 'fuel_liters', fallback: 'Fuel Used', category: 'efficiency', unitType: 'volume', isAdditive: true, decimals: 2, color: '#f97316' },
+        { key: 'battery_consumption_kwh_100km', fallback: 'Electric Consumption', category: 'efficiency', unitType: 'electric_consumption', weightKey: 'distance_km', dailyWeightKey: 'battery_kwh_distance_km', color: '#0d9488' },
+        { key: 'battery_kwh', fallback: 'Electricity Used', category: 'efficiency', unitType: 'energy', isAdditive: true, color: '#0891b2' },
         { key: 'distance_km', fallback: 'Distance', category: 'efficiency', unitType: 'distance', isAdditive: true, color: '#2563eb' },
         { key: 'ev_ratio_pct', fallback: 'EV Distance Share', category: 'hybrid', unitType: 'percent', weightKey: 'distance_km', color: '#16a34a' },
         { key: 'ev_time_ratio_pct', fallback: 'EV Time Share', category: 'hybrid', unitType: 'percent', weightKey: 'duration_min', color: '#10b981' },
         { key: 'ev_distance_km', fallback: 'EV Distance', category: 'hybrid', unitType: 'distance', isAdditive: true, color: '#22c55e' },
         { key: 'ev_duration_min', fallback: 'EV Time', category: 'hybrid', unitType: 'minutes', isAdditive: true, color: '#14b8a6' },
+        { key: 'battery_consumption_pct_100km', fallback: 'Battery Drain', category: 'hybrid', unitType: 'soc_rate', weightKey: 'distance_km', dailyWeightKey: 'battery_matched_distance_km', color: '#059669' },
+        { key: 'battery_used_pct', fallback: 'Battery Used', category: 'hybrid', unitType: 'soc_used', isAdditive: true, color: '#65a30d' },
+        { key: 'eco_ratio_pct', fallback: 'Eco Zone Share', category: 'hybrid', unitType: 'percent', weightKey: 'distance_km', color: '#4d7c0f' },
+        { key: 'power_ratio_pct', fallback: 'Power Zone Share', category: 'hybrid', unitType: 'percent', weightKey: 'distance_km', color: '#dc2626' },
+        { key: 'charge_ratio_pct', fallback: 'Regen / Charge Share', category: 'hybrid', unitType: 'percent', weightKey: 'distance_km', color: '#0284c7' },
         { key: 'average_speed_kmh', fallback: 'Average Speed', category: 'driving', unitType: 'speed', weightKey: 'duration_min', color: '#3b82f6' },
         { key: 'max_speed_kmh', fallback: 'Max Speed', category: 'driving', unitType: 'speed', decimals: 0, color: '#8b5cf6' },
         { key: 'duration_min', fallback: 'Duration', category: 'driving', unitType: 'minutes', isAdditive: true, color: '#64748b' },
         { key: 'highway_ratio_pct', fallback: 'Highway Share', category: 'driving', unitType: 'percent', weightKey: 'distance_km', color: '#d97706' },
+        { key: 'overspeed_ratio_pct', fallback: 'Overspeed Share', category: 'driving', unitType: 'percent', weightKey: 'distance_km', color: '#be123c' },
         { key: 'score_global', fallback: 'Driving Score', category: 'scores', unitType: 'points', weightKey: 'distance_km', color: '#06b6d4' },
         { key: 'score_acceleration', fallback: 'Acceleration Score', category: 'scores', unitType: 'points', weightKey: 'distance_km', color: '#6366f1' },
         { key: 'score_braking', fallback: 'Braking Score', category: 'scores', unitType: 'points', weightKey: 'distance_km', color: '#a855f7' },
         { key: 'score_constant_speed', fallback: 'Constant Speed Score', category: 'scores', unitType: 'points', weightKey: 'distance_km', color: '#ec4899' },
         { key: 'outside_temp_c', fallback: 'Outdoor Temperature', category: 'environment', unitType: 'temperature', weightKey: 'duration_min', decimals: 1, color: '#0ea5e9' },
     ];
+
+    const FUEL_METRIC = 'fuel_consumption_l_100km';
 
     const CATEGORY_FALLBACKS = {
         efficiency: 'Efficiency',
@@ -59,9 +69,13 @@
                 percent: '%',
                 minutes: 'min',
                 points: 'pts',
+                electric_consumption: labels.electricConsumption,
+                energy: labels.energy,
+                soc_rate: labels.socRate,
+                soc_used: '%',
                 temperature: labels.temperature,
             };
-            const decimalsByType = { consumption: flags.isImperial ? 1 : 2, points: 0 };
+            const decimalsByType = { consumption: flags.isImperial ? 1 : 2, points: 0, electric_consumption: 2, energy: 2 };
 
             const defs = {};
             METRIC_SPECS.forEach((spec) => {
@@ -105,6 +119,10 @@
             switch (spec.unitType) {
                 case 'consumption':
                     return rawVal > 0 ? uf.l100kmToMpg(rawVal, flags.isUk) : null;
+                case 'electric_consumption':
+                    return rawVal > 0 ? uf.kwh100kmToMiPerKwh(rawVal) : null;
+                case 'soc_rate':
+                    return rawVal / uf.KM_TO_MI;
                 case 'distance':
                 case 'speed':
                     return uf.convertDistance(rawVal, true);
@@ -133,7 +151,10 @@
                 if (!isNum(val)) return;
                 plainSum += val;
                 count++;
-                const w = spec.weightKey ? rec[spec.weightKey] : null;
+                const weightKey = (spec.dailyWeightKey && rec[spec.dailyWeightKey] !== undefined)
+                    ? spec.dailyWeightKey
+                    : spec.weightKey;
+                const w = weightKey ? rec[weightKey] : null;
                 if (isNum(w) && w > 0) {
                     weightedSum += val * w;
                     totalWeight += w;
@@ -337,6 +358,10 @@
                 case 'points':
                     return { min: 0, max: 100 };
                 case 'consumption':
+                case 'electric_consumption':
+                case 'energy':
+                case 'soc_rate':
+                case 'soc_used': // Not capped at 100 %: a day or period can use more with charging in between.
                 case 'volume':
                 case 'distance':
                 case 'speed':
@@ -629,5 +654,50 @@
         }
     }
 
+    /**
+     * Shows electric consumption instead of fuel consumption in metric selects while the selected trips
+     * burned no fuel. The fuel choice comes back with the next car that burns some, and a user who picks
+     * fuel consumption on an electric car keeps it.
+     */
+    class ElectricMetricDefaults {
+        constructor(selects, kept = []) {
+            this.selects = selects; // state key -> select element
+            this.kept = new Set(kept); // Keys whose fuel metric was picked on purpose.
+            this.replaced = new Set();
+            this.isElectric = false;
+        }
+
+        /** True when the summary describes trips of a car that drives on its battery only. */
+        static isElectricOnly(summary) {
+            return Boolean(summary && !summary.has_fuel_data && summary.has_battery_data);
+        }
+
+        apply(isElectric, hasKwh) {
+            this.isElectric = isElectric;
+            Object.entries(this.selects).forEach(([key, select]) => {
+                if (isElectric && (this.replaced.has(key) || (select.value === FUEL_METRIC && !this.kept.has(key)))) {
+                    select.value = hasKwh ? 'battery_consumption_kwh_100km' : 'battery_consumption_pct_100km';
+                    this.replaced.add(key);
+                } else if (!isElectric && this.replaced.delete(key)) {
+                    select.value = FUEL_METRIC;
+                }
+            });
+        }
+
+        /** Call when the user picks a metric. */
+        onUserChoice(key) {
+            if (!this.selects[key]) return;
+            this.replaced.delete(key);
+            if (this.isElectric && this.selects[key].value === FUEL_METRIC) this.kept.add(key);
+            else this.kept.delete(key);
+        }
+
+        /** The user's own choice, which is what should be stored. */
+        chosenValue(key) {
+            return this.replaced.has(key) ? FUEL_METRIC : this.selects[key].value;
+        }
+    }
+
+    window.ElectricMetricDefaults = ElectricMetricDefaults;
     window.analyticsMetrics = new AnalyticsMetricsEngine();
 })();

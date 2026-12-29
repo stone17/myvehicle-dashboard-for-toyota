@@ -71,7 +71,11 @@
             "average_speed_kmh": "Durchschnittsgeschw.",
             "max_speed_kmh": "Max. Geschw.",
             "duration_seconds": "Fahrtdauer",
-            "none": "Keine"
+            "none": "Keine",
+            "battery_consumption_kwh_100km": "Stromverbrauch",
+            "battery_consumption_pct_100km": "Akkuverbrauch",
+            "battery_level": "Akkustand",
+            "battery_range": "EV-Reichweite"
         },
         "status": {
             "locked": "Verriegelt",
@@ -365,7 +369,10 @@
         "security_user_added": "Konto hinzugefügt.",
         "remote_control_locked_title": "Fernsteuerung ist gesperrt",
         "remote_control_locked_unsecure": "Die Fernsteuerung des Fahrzeugs ist gesperrt, weil das Dashboard ohne Anmeldung läuft (ALLOW_UNSECURE=true). Setzen Sie ALLOW_UNSECURE=false in Ihrer Compose-Datei, starten Sie den Container neu und melden Sie sich mit einem Konto mit Vollzugriff an, um Fernbefehle zu aktivieren.",
-        "remote_control_locked_unsecure_addon": "Die Fernsteuerung des Fahrzeugs ist gesperrt, weil das Dashboard ohne Anmeldung läuft. Schalten Sie in Home Assistant im Tab „Konfiguration“ der App „Anmeldung verlangen“ ein, starten Sie die App neu und melden Sie sich mit einem Konto mit Vollzugriff an, um Fernbefehle zu aktivieren."
+        "remote_control_locked_unsecure_addon": "Die Fernsteuerung des Fahrzeugs ist gesperrt, weil das Dashboard ohne Anmeldung läuft. Schalten Sie in Home Assistant im Tab „Konfiguration“ der App „Anmeldung verlangen“ ein, starten Sie die App neu und melden Sie sich mit einem Konto mit Vollzugriff an, um Fernbefehle zu aktivieren.",
+        "charging_poll": "Während des Ladens häufiger abrufen",
+        "charging_interval": "Intervall während des Ladens (Sekunden)",
+        "charging_poll_desc": "Beginnt, sobald ein regulärer Abruf das Fahrzeug beim Laden erkannt hat, und endet mit dem Ladevorgang."
     },
     "trips": {
         "title": "Fahrten",
@@ -428,7 +435,9 @@
             "hdc_pwr_dur": "HDC Pwr Dauer",
             "hdc_chg_dist": "HDC Ladung Dist.",
             "hdc_chg_dur": "HDC Ladung Dauer",
-            "outside_temp": "Außentemp."
+            "outside_temp": "Außentemp.",
+            "battery_used": "Akku %",
+            "electric_cons": "Stromverbr."
         },
         "backfill": "Fahrten nachtragen",
         "fetch_week": "Letzte Woche abrufen",
@@ -467,7 +476,9 @@
             "end_address": "Zieladresse",
             "duration": "Dauer",
             "max_speed": "Max. Geschw.",
-            "outside_temp": "Außentemp."
+            "outside_temp": "Außentemp.",
+            "battery_used": "Akku verbraucht",
+            "electric_cons": "Stromverbr."
         },
         "start_time": "Startzeit",
         "end_time": "Endzeit",
@@ -486,7 +497,8 @@
             "none_on_trip": "Keine auf dieser Fahrt",
             "unavailable": "Für diese Fahrt nicht verfügbar",
             "position_estimated": "Ungefähre Position"
-        }
+        },
+        "filter_by_drive_mode": "Nach Antriebsart filtern"
     },
     "logs": {
         "title": "Anwendungsprotokolle",
@@ -626,7 +638,15 @@
             "score_acceleration": "Beschleunigung",
             "score_braking": "Bremsen",
             "score_constant_speed": "Gleichmäßige Geschwindigkeit",
-            "outside_temp_c": "Außentemperatur"
+            "outside_temp_c": "Außentemperatur",
+            "battery_consumption_kwh_100km": "Stromverbrauch",
+            "battery_kwh": "Verbrauchter Strom",
+            "battery_consumption_pct_100km": "Akkuverbrauch",
+            "battery_used_pct": "Verbrauchter Akku",
+            "eco_ratio_pct": "Anteil Eco-Bereich",
+            "power_ratio_pct": "Anteil Power-Bereich",
+            "charge_ratio_pct": "Anteil Rekuperation / Laden",
+            "overspeed_ratio_pct": "Anteil über Tempolimit"
         },
         "correlations_title": "Parameter-Korrelationen",
         "correlations_parameter": "Parameter:",
@@ -712,7 +732,47 @@
         "service_save_failed": "Inspektionsplan konnte nicht gespeichert werden",
         "service_invalid_number": "Bitte eine positive Zahl eingeben.",
         "service_auto": "auto",
-        "service_anchor_no_history": "Kein {categories}-Eintrag in der Servicehistorie: Inspektion alle {distance} angenommen"
+        "service_anchor_no_history": "Kein {categories}-Eintrag in der Servicehistorie: Inspektion alle {distance} angenommen",
+        "drive_mode": "Antriebsart:",
+        "drive_all": "Alle Fahrten",
+        "drive_ev_only": "Ohne Kraftstoff (EV)",
+        "drive_fuel_only": "Mit Kraftstoff",
+        "kpi_electric": "Elektrisch",
+        "kpi_electricity_used": "Verbrauchter Strom",
+        "kpi_battery_used": "Akku verbraucht",
+        "kpi_fuel_short": "Kraftst.",
+        "kpi_electricity_short": "Strom",
+        "kpi_ev_trips": "{count} rein elektrische Fahrten",
+        "kpi_charges": "{count} Ladevorgänge",
+        "kpi_full_range": "{distance} pro voller Ladung",
+        "battery_title": "Akkustand & Reichweite",
+        "battery_level": "Akkustand",
+        "battery_charging": "Laden",
+        "battery_show_range": "Elektrische Reichweite",
+        "battery_hint": "Stand bei jeder Datenaktualisierung; Fahrtfilter gelten hier nicht.",
+        "battery_no_readings": "In diesem Zeitraum wurde kein Akkustand erfasst.",
+        "charging_title": "Laden & Akku",
+        "battery_configure": "Akkukapazität festlegen",
+        "battery_no_sessions": "In diesem Zeitraum wurde kein Ladevorgang erfasst.",
+        "battery_form_hint": "Mit der Kapazität werden Akkuprozente in kWh umgerechnet. Leer lassen, um nur Prozent anzuzeigen.",
+        "battery_capacity": "Akkukapazität",
+        "battery_sessions": "Ladevorgänge",
+        "battery_added": "Geladen",
+        "battery_avg_levels": "Ø Einstecken → Ausstecken",
+        "battery_full_range": "Reichweite pro voller Ladung",
+        "battery_capacity_hint": "Legen Sie mit ⚙ die Akkukapazität fest, um auch die Energie in kWh zu sehen.",
+        "battery_capacity_hint_all": "Wählen Sie ein einzelnes Fahrzeug, um dessen Akkukapazität festzulegen und die Energie in kWh zu sehen.",
+        "battery_status_completed": "Abgeschlossen",
+        "battery_status_charging": "Lädt",
+        "battery_status_unplugged": "Ausgesteckt",
+        "battery_col_start": "Beginn",
+        "battery_col_vehicle": "Fahrzeug",
+        "battery_col_level": "Stand",
+        "battery_col_added": "Geladen",
+        "battery_col_duration": "Dauer",
+        "battery_saved": "Akkukapazität gespeichert.",
+        "battery_save_failed": "Akkukapazität konnte nicht gespeichert werden",
+        "battery_invalid_capacity": "Bitte geben Sie eine Kapazität zwischen 0 und 300 kWh ein."
     },
     "routes": {
         "title": "Fahrten vergleichen",

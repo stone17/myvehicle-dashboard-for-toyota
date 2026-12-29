@@ -179,6 +179,9 @@ class SettingsPage {
         if (this.fixedTimeSettingsDiv) {
             this.fixedTimeSettingsDiv.classList.toggle('hidden', mode !== 'fixed_time');
         }
+        document.getElementById('charging-poll-settings')?.classList.toggle(
+            'hidden', !document.getElementById('charging-poll-enabled')?.checked
+        );
     }
 
     toggleGeocodingProviderFields() {
@@ -250,6 +253,9 @@ class SettingsPage {
 
             setVal('refresh-interval', polling.interval_seconds || 3600);
             setVal('fixed-time', polling.fixed_time || '07:00');
+            const chargingPollEl = document.getElementById('charging-poll-enabled');
+            if (chargingPollEl) chargingPollEl.checked = Boolean(polling.charging_poll_enabled);
+            setVal('charging-interval', polling.charging_interval_seconds || 900);
             this.togglePollingInputs();
 
             setVal('api-retries', config.api_retries || 3);
@@ -328,6 +334,7 @@ class SettingsPage {
         document.querySelectorAll('input[name="poll_mode"]').forEach((radio) => {
             radio.addEventListener('change', () => this.togglePollingInputs());
         });
+        document.getElementById('charging-poll-enabled')?.addEventListener('change', () => this.togglePollingInputs());
 
         if (this.geocodingProviderSelect) {
             this.geocodingProviderSelect.addEventListener('change', () => this.toggleGeocodingProviderFields());
@@ -374,6 +381,8 @@ class SettingsPage {
                             mode: formData.get('poll_mode'),
                             interval_seconds: parseInt(formData.get('interval_seconds'), 10),
                             fixed_time: formData.get('fixed_time'),
+                            charging_poll_enabled: formData.has('charging_poll_enabled'),
+                            charging_interval_seconds: Math.max(60, parseInt(formData.get('charging_interval_seconds'), 10) || 900),
                         },
                     },
                 };

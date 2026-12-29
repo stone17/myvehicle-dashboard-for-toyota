@@ -142,6 +142,15 @@
     text-overflow: ellipsis;
 }
 
+/* Plug-in cars show longer texts: a small unit and wrapped lines instead of cut-off ones. */
+.kpi-plug-in .kpi-sub {
+    white-space: normal;
+}
+
+.kpi-unit {
+    font-size: 0.55em;
+}
+
 /* --- Chart Panels --- */
 .analytics-chart-panel {
     background: var(--card-bg);
@@ -237,6 +246,10 @@
 .swatch-mean { background-color: #d97706; }
 .swatch-trend { background-color: #e11d48; }
 .swatch-binned { background-color: #0ea5e9; }
+/* Keep in sync with BATTERY_COLORS in analyticsBattery.js */
+.swatch-battery { background-color: #2563eb; }
+.swatch-charging { background-color: #d97706; }
+.swatch-range { background-color: #0d9488; }
 
 .analytics-canvas-wrap {
     position: relative;
@@ -413,6 +426,25 @@
     display: flex;
     gap: 8px;
     margin-top: 10px;
+}
+
+/* --- Battery & Charging --- */
+.battery-legend {
+    cursor: default;
+}
+
+.correlations-table-wrap.battery-sessions {
+    max-height: 210px;
+    margin-top: 10px;
+}
+
+.battery-sessions .correlations-table {
+    font-size: 0.8em;
+}
+
+.battery-sessions .correlations-table th,
+.battery-sessions .correlations-table td {
+    padding: 4px 3px;
 }
 
 /* --- Parameter Correlations --- */

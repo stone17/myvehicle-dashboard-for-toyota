@@ -170,6 +170,11 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             const setUIState = () => {
+                // Battery level and range come from the readings, so there is no value per trip to count.
+                const isDailyOnly = leftMetricSelect.selectedOptions[0]?.dataset.dailyOnly !== undefined;
+                histogramToggleBtn.disabled = isDailyOnly;
+                if (isDailyOnly) histogramToggleBtn.classList.remove('active');
+
                 const isHistogram = histogramToggleBtn.classList.contains('active');
                 const isRollingAvg = rollingAvgBtnLeft.classList.contains('active') || rollingAvgBtnRight.classList.contains('active');
 
@@ -211,7 +216,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 updateChart();
             });
 
-            leftMetricSelect.addEventListener('change', updateChart);
+            leftMetricSelect.addEventListener('change', () => {
+                setUIState();
+                updateChart();
+            });
             rightMetricSelect.addEventListener('change', updateChart);
             periodSelect.addEventListener('change', updateChart);
 

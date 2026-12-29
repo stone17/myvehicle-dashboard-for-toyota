@@ -46,6 +46,14 @@
             </select>
         </div>
         <div class="filter-field">
+            <label for="analytics-drive-mode" data-i18n="analytics.drive_mode">Drive Mode:</label>
+            <select id="analytics-drive-mode">
+                <option value="all" selected data-i18n="analytics.drive_all">All Trips</option>
+                <option value="ev_only" data-i18n="analytics.drive_ev_only">Without Fuel (EV)</option>
+                <option value="fuel_only" data-i18n="analytics.drive_fuel_only">With Fuel</option>
+            </select>
+        </div>
+        <div class="filter-field">
             <label for="analytics-min-dist"><span data-i18n="analytics.min_distance">Min Trip Distance:</span> <span id="min-dist-unit-label" class="unit-hint">(km)</span></label>
             <input type="number" id="analytics-min-dist" min="0" max="500" step="0.5" value="0" placeholder="0">
         </div>
@@ -135,6 +143,54 @@
         </div>
         <p class="chart-stats-footer" id="trend-footer"></p>
     </section>
+
+    <div class="mileage-grid hidden" id="battery-section">
+        <section class="panel analytics-chart-panel">
+            <div class="panel-header analytics-panel-header">
+                <h3 data-i18n="analytics.battery_title">Battery Level &amp; Range</h3>
+            </div>
+            <div class="series-toggles-row">
+                <span class="series-toggle battery-legend"><span class="swatch swatch-battery"></span><span data-i18n="analytics.battery_level">Battery level</span></span>
+                <span class="series-toggle battery-legend"><span class="swatch swatch-charging"></span><span data-i18n="analytics.battery_charging">Charging</span></span>
+                <label class="series-toggle">
+                    <input type="checkbox" id="battery-show-range">
+                    <span class="swatch swatch-range"></span>
+                    <span data-i18n="analytics.battery_show_range">Electric range</span>
+                </label>
+            </div>
+            <div class="analytics-canvas-wrap mileage-canvas-wrap">
+                <canvas id="battery-chart"></canvas>
+            </div>
+            <p class="mileage-hint" data-i18n="analytics.battery_hint">Level at every data update; trip filters do not apply.</p>
+        </section>
+
+        <section class="panel analytics-chart-panel service-forecast-panel">
+            <div class="panel-header analytics-panel-header">
+                <h3 data-i18n="analytics.charging_title">Charging &amp; Battery</h3>
+                <button type="button" id="battery-edit-btn" class="small-btn secondary-btn service-edit-btn admin-only hidden" aria-expanded="false" aria-controls="battery-config-form" data-i18n-title="analytics.battery_configure" title="Set battery capacity">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94a7.07 7.07 0 0 0 .06-.94 7.07 7.07 0 0 0-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.03 7.03 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 13.9 2h-3.8a.5.5 0 0 0-.49.42l-.36 2.54c-.59.24-1.13.56-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 8.48a.5.5 0 0 0 .12.64l2.03 1.58a7.07 7.07 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.3.6.22l2.39-.96c.5.38 1.04.7 1.63.94l.36 2.54c.04.24.25.42.49.42h3.8c.24 0 .45-.18.49-.42l.36-2.54c.59-.24 1.13-.56 1.63-.94l2.39.96c.22.08.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"></path></svg>
+                </button>
+            </div>
+            <div id="battery-body">
+                <dl class="service-facts" id="battery-facts"></dl>
+                <p id="battery-capacity-hint" class="mileage-hint hidden"></p>
+                <p id="battery-sessions-empty" class="service-forecast-message hidden" data-i18n="analytics.battery_no_sessions">No charging recorded in this period.</p>
+                <div id="battery-sessions" class="correlations-table-wrap battery-sessions hidden"></div>
+            </div>
+            <form id="battery-config-form" class="service-plan-form hidden" novalidate>
+                <p class="mileage-hint" data-i18n="analytics.battery_form_hint">The capacity turns battery percent into kWh. Leave it empty to show percent only.</p>
+                <div class="service-form-grid">
+                    <label for="battery-capacity"><span data-i18n="analytics.battery_capacity">Battery capacity</span> <span class="unit-hint">(kWh)</span></label>
+                    <input type="number" id="battery-capacity" min="0.1" max="300" step="0.1">
+                </div>
+                <div class="form-buttons">
+                    <button type="submit" class="small-btn" data-i18n="analytics.service_save">Save</button>
+                    <button type="button" id="battery-cancel-btn" class="small-btn secondary-btn" data-i18n="analytics.service_cancel">Cancel</button>
+                </div>
+            </form>
+            <p id="battery-config-status" class="status-message"></p>
+        </section>
+    </div>
 
     <div class="mileage-grid">
         <section class="panel analytics-chart-panel mileage-panel">
@@ -353,6 +409,8 @@
 <script src="static/js/analyticsCharts.js?v={{ cache_buster }}"></script>
 <script src="static/js/analyticsCorrelations.js?v={{ cache_buster }}"></script>
 <script src="static/js/analyticsMileage.js?v={{ cache_buster }}"></script>
+<script src="static/js/sortableTable.js?v={{ cache_buster }}"></script>
+<script src="static/js/analyticsBattery.js?v={{ cache_buster }}"></script>
 <script src="static/js/serviceForecastCard.js?v={{ cache_buster }}"></script>
 <script src="static/js/analytics.js?v={{ cache_buster }}"></script>
 {% endblock %}

@@ -7,6 +7,7 @@ document.addEventListener('DOMContentLoaded', () => {
             this.vinSelect = document.getElementById('global-vehicle-select');
             this.vehicleSelectorGroup = document.getElementById('vehicle-selector-group');
             this.countrySelect = document.getElementById('country-select');
+            this.driveModeSelect = document.getElementById('trips-drive-mode');
 
             this.filterAreaBtn = document.getElementById('filter-area-btn');
             this.filterStartAreaBtn = document.getElementById('filter-start-area-btn');
@@ -47,7 +48,7 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         }
 
-        buildDateAndCountryParams() {
+        buildFilterParams() {
             const params = new URLSearchParams();
             const { startDate, endDate } = this.timeRange.getRange();
             if (startDate) params.append('start_date', startDate);
@@ -57,6 +58,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (selectedCountries.length > 0 && !selectedCountries.includes('all')) {
                 params.append('countries', selectedCountries.join(','));
             }
+            if (this.driveModeSelect.value !== 'all') params.append('drive_mode', this.driveModeSelect.value);
             return params;
         }
 
@@ -64,7 +66,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const selectedCountries = Array.from(this.countrySelect.selectedOptions).map((opt) => opt.value);
             const filters = {
                 timeRange: this.timeRange.getState(),
-                countries: selectedCountries
+                countries: selectedCountries,
+                driveMode: this.driveModeSelect.value
             };
             localStorage.setItem(TRIP_FILTERS_STORAGE_KEY, JSON.stringify(filters));
         }
@@ -77,6 +80,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             try {
                 const savedFilters = JSON.parse(raw);
+                this.driveModeSelect.value = savedFilters?.driveMode || 'all';
                 const rangeState = savedFilters && (savedFilters.timeRange
                     || (savedFilters.period ? window.TimeRangePicker.fromLegacy(savedFilters) : null));
                 if (rangeState) {
@@ -162,7 +166,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const requestId = ++this.tripsRequestId;
             try {
-                const params = this.buildDateAndCountryParams();
+                const params = this.buildFilterParams();
                 params.set('sort_by', this.tableCtrl.currentSort.by);
                 params.set('sort_direction', this.tableCtrl.currentSort.direction);
                 params.set('unit_system', window.appConfig?.unit_system || 'metric');
@@ -219,7 +223,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const selectedCountries = Array.from(this.countrySelect.selectedOptions).map((opt) => opt.value);
             const hasCountryFilter = selectedCountries.length > 0 && !selectedCountries.includes('all');
 
-            if (hasMapFilter || hasCountryFilter) {
+            if (hasMapFilter || hasCountryFilter || this.driveModeSelect.value !== 'all') {
                 this.filterStatusIndicator.textContent = '(Filter Active)';
                 this.filterStatusIndicator.classList.add('visible');
             } else {
@@ -262,7 +266,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (window.showErrorToast) window.showErrorToast('Please select a vehicle first.');
                     return;
                 }
-                const filterParams = this.buildDateAndCountryParams();
+                const filterParams = this.buildFilterParams();
                 this.mapCtrl.showBulkHeatmap(selectedVin, filterParams);
             });
 
@@ -280,6 +284,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     allOption.selected = true;
                 }
 
+                this.saveTripFilters();
+                this.loadTrips(true);
+            });
+
+            this.driveModeSelect.addEventListener('change', () => {
                 this.saveTripFilters();
                 this.loadTrips(true);
             });
@@ -318,7 +327,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (window.showErrorToast) window.showErrorToast('Please select a vehicle first.');
                     return;
                 }
-                const params = this.buildDateAndCountryParams();
+                const params = this.buildFilterParams();
                 params.set('vin', selectedVin);
                 params.set('unit_system', window.appConfig?.unit_system || 'metric');
                 window.location.href = `api/export/trips.csv?${params.toString()}`;

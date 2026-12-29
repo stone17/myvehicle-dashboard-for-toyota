@@ -13,6 +13,8 @@ The defaults are in `backend/default_config.yaml` and should not be changed. The
     *   `mode`: Can be `interval` (poll every X seconds) or `fixed_time` (poll once per day at a specific time).
     *   `interval_seconds`: The interval for `interval` mode.
     *   `fixed_time`: The time for `fixed_time` mode (e.g., `"07:00"`).
+    *   `charging_poll_enabled`: Poll more often while a vehicle is charging (default `false`). Works in both modes. It starts once a regular poll has found the vehicle charging, and ends when charging stops.
+    *   `charging_interval_seconds`: The interval while charging (default `900`, at least `60`). It is only used if it is shorter than the normal schedule.
 *   `timezone`: IANA timezone used for all displayed dates and day boundaries (e.g., `Europe/Berlin`). Defaults to `UTC`.
 *   `unit_system`: `metric` (km, L/100km, °C), `imperial_us` (miles, US MPG, °F) or `imperial_uk` (miles, UK MPG, °C).
 *   `geocoding`: Reverse geocoding of trip addresses.
@@ -30,6 +32,14 @@ The defaults are in `backend/default_config.yaml` and should not be changed. The
     *   `warn_km` / `warn_days`: How far ahead to remind you.
     *   `notify`: Show the reminder on every page.
     *   `history_categories`: Service history categories that count as a service (default `MNT`; empty accepts every record).
+*   `battery.vehicles.<vin>.capacity_kwh`: Battery capacity of a vehicle in kWh (up to 300). It turns battery percent into kWh; without it, battery use is shown in percent. Can also be set in the *Charging & Battery* card on the Statistics page. Use the usable (net) capacity for the most accurate values.
+
+    ```yaml
+    battery:
+      vehicles:
+        YOUR_VIN:
+          capacity_kwh: 64.0
+    ```
 *   `database`: Copies of the database, see [Backup](installation.md#backup--moving-to-another-installation).
     *   `copies_to_keep`: How many copies saved before an import are kept (1–10, default `3`).
 *   `mqtt`: Broker connection and published sensors, see [Home Assistant](home-assistant.md) and [Domoticz](domoticz.md).

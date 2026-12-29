@@ -47,6 +47,14 @@
                     <input type="checkbox" id="routes-both-directions" checked>
                     <span data-i18n="routes.both">Both directions</span>
                 </label>
+                <label class="inline-control-label">
+                    <span data-i18n="analytics.drive_mode">Drive Mode:</span>
+                    <select id="routes-drive-mode">
+                        <option value="all" selected data-i18n="analytics.drive_all">All Trips</option>
+                        <option value="ev_only" data-i18n="analytics.drive_ev_only">Without Fuel (EV)</option>
+                        <option value="fuel_only" data-i18n="analytics.drive_fuel_only">With Fuel</option>
+                    </select>
+                </label>
             </div>
             <p id="routes-message" class="correlations-hint hidden"></p>
             <div id="routes-list" class="correlations-table-wrap routes-list-wrap hidden"></div>

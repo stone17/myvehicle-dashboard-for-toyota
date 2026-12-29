@@ -159,7 +159,7 @@ def test_trips_template_and_table_support_outside_temperature():
     assert 'data-sort="outside_temp_c"' in html
     assert 'data-unit-type="temperature"' in html
     table_js = (root / "frontend" / "static" / "js" / "tripsTable.js").read_text(encoding="utf-8")
-    assert 'colspan="28"' in table_js
+    assert 'colspan="30"' in table_js
     assert "cb.defaultChecked" in table_js
     assert table_js.count('data-column="outside-temp"') == 2
 

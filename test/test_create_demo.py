@@ -6,10 +6,18 @@ import sqlite3
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+import yaml
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from backend.analytics import AnalyticsService
+from backend.battery_analytics import BatteryAnalyticsService
 
 SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "demo" / "create_demo.py"
+DEMO_CAPACITY_KWH = {"DEMO0VIN000000001": None, "DEMO0VIN000000002": 18.1, "DEMO0VIN000000003": 64.0}
 
 
 def run_script(*args, extra_env=None):
@@ -97,17 +105,52 @@ def test_phev_and_bev_profiles_populate_ev_telemetry_and_readings(tmp_path, flag
         assert vehicle["dashboard"]["fuel_level"] is None
 
 
-def test_all_profile_seeds_all_three_powertrains(tmp_path):
-    folder = tmp_path / "demo_all"
+@pytest.fixture(scope="module")
+def all_demo(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("all") / "demo_all"
     result = run_script(folder, "--all", "--last-day", "2026-12-24")
     assert result.returncode == 0, result.stderr
+    return folder
 
-    vehicles = json.loads((folder / "data" / "vehicle_data.json").read_text(encoding="utf-8"))["vehicles"]
+
+def test_all_profile_seeds_all_three_powertrains(all_demo):
+    vehicles = json.loads((all_demo / "data" / "vehicle_data.json").read_text(encoding="utf-8"))["vehicles"]
     assert [v["vin"] for v in vehicles] == [
         "DEMO0VIN000000001",
         "DEMO0VIN000000002",
         "DEMO0VIN000000003",
     ]
+
+
+def test_all_profile_has_battery_readings_sessions_and_consumption(all_demo):
+    config_mgr = SimpleNamespace(
+        settings=yaml.safe_load((all_demo / "data" / "user_config.yaml").read_text(encoding="utf-8"))
+    )
+    engine = create_engine(f"sqlite:///{all_demo / 'data' / 'mytoyota.db'}")
+    try:
+        with sessionmaker(bind=engine)() as db:
+            batteries = {vin: BatteryAnalyticsService(config_mgr).build(db, vin) for vin in DEMO_CAPACITY_KWH}
+            summaries = {vin: AnalyticsService(config_mgr).build_dataset(db, vin)["summary"] for vin in DEMO_CAPACITY_KWH}
+    finally:
+        engine.dispose()
+
+    hybrid, *plug_ins = DEMO_CAPACITY_KWH
+    assert batteries[hybrid]["has_battery_data"] is False
+    assert batteries[hybrid]["readings"] == [] and batteries[hybrid]["sessions"] == []
+    assert summaries[hybrid]["has_fuel_data"] is True and summaries[hybrid]["has_battery_data"] is False
+
+    for vin in plug_ins:
+        battery, summary = batteries[vin], summaries[vin]
+        assert battery["capacity_kwh"] == DEMO_CAPACITY_KWH[vin]
+        assert len(battery["readings"]) > 300
+        assert all(0 <= r["battery_level"] <= 100 for r in battery["readings"])
+        assert len(battery["sessions"]) > 50
+        assert battery["sessions"][0]["status"] == "charging"  # Matches the live status of the demo.
+        assert {s["status"] for s in battery["sessions"][1:]} == {"completed"}
+        assert summary["has_kwh_data"] is True
+        assert 12 < summary["weighted_battery_consumption_kwh_100km"] < 25
+        assert summary["implied_full_ev_range_km"] > 50
+    assert [summaries[vin]["has_fuel_data"] for vin in plug_ins] == [True, False]
 
 
 def test_refuses_existing_installation(tmp_path):

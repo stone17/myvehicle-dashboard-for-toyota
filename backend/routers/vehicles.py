@@ -7,6 +7,12 @@ from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from .. import database, fetcher, time_utils
+from ..battery_analytics import (
+    BATTERY_TRIP_METRICS,
+    BatteryAnalyticsService,
+    TripBatteryMatcher,
+    summarize_usage,
+)
 from ..cache_manager import vehicle_cache
 from ..config import config_manager
 
@@ -80,11 +86,26 @@ async def get_vehicle_data(db: Session = Depends(database.get_db)):
 
 @router.get("/{vin}/history")
 def get_vehicle_history(
-    vin: str, days: int = 30, db: Session = Depends(database.get_db)
+    vin: str,
+    days: int = 30,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    db: Session = Depends(database.get_db),
 ):
-    """Returns historical odometer and fuel readings for a vehicle."""
-    start_date = time_utils.get_naive_utc_now(config_manager) - datetime.timedelta(days=days)
-    filters = [database.VehicleReading.timestamp >= start_date]
+    """Returns historical odometer, fuel and battery readings; local dates take precedence over days."""
+    try:
+        start, end = database.db_manager.local_day_bounds(start_date, end_date, config_manager)
+    except ValueError as e:
+        _LOGGER.warning(f"Invalid history date range: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
+    if start is None and end is None:
+        start = time_utils.get_naive_utc_now(config_manager) - datetime.timedelta(days=days)
+
+    filters = []
+    if start is not None:
+        filters.append(database.VehicleReading.timestamp >= start)
+    if end is not None:
+        filters.append(database.VehicleReading.timestamp <= end)
     if vin != "all":
         filters.append(database.VehicleReading.vin == vin)
 
@@ -106,6 +127,29 @@ def get_vehicle_history(
         reading_dicts.append(reading_dict)
 
     return reading_dicts
+
+
+def _match_battery(db: Session, filters: list) -> tuple:
+    """The trips passing the filters and the battery use that belongs to them."""
+    columns = (getattr(database.Trip, name) for name in ("id", "vin", "start_timestamp", "end_timestamp", "distance_km"))
+    trips = db.query(*columns).filter(*filters).order_by(database.Trip.start_timestamp.asc()).all()
+    return trips, TripBatteryMatcher(config_manager).match(db, trips)
+
+
+def _daily_battery_data(db: Session, vin: str, since: datetime.datetime, trip_filters: list) -> dict:
+    """Battery level, electric range and battery use per local day (only days with such data)."""
+    trips, battery = _match_battery(db, trip_filters)
+    usage: dict = {}
+    for trip in trips:
+        day = time_utils.convert_utc_to_local_aware(trip.start_timestamp, config_manager).date().isoformat()
+        usage.setdefault(day, []).append({"distance_km": trip.distance_km, **battery.fields(trip.id)})
+    for interval in battery.intervals:
+        usage.setdefault(interval["date"], []).append(interval)
+
+    daily = BatteryAnalyticsService(config_manager).daily_levels(db, vin, since)
+    for day, records in usage.items():
+        daily.setdefault(day, {}).update(summarize_usage(records))
+    return daily
 
 
 @router.get("/{vin}/daily_summary")
@@ -185,8 +229,15 @@ def get_daily_summary(
             daily_data[day_str]["duration_seconds"] = r.total_duration or 0
             daily_data[day_str]["max_speed"] = r.max_speed
 
+    # The period may begin with a trip, but the battery level is averaged over whole days.
+    first_day_start, _ = database.db_manager.local_day_bounds(start_date_for_range.isoformat(), None, config_manager)
+    battery_data = _daily_battery_data(db, vin, first_day_start, filters)
+    battery_defaults = {"battery_level": None, "battery_range": None, **summarize_usage([])}
+
     return [
         {
+            **battery_defaults,
+            **battery_data.get(day, {}),
             "date": day,
             "distance_km": round(data["distance"], 2),
             "fuel_total_l": round(data["fuel"], 2),
@@ -260,7 +311,7 @@ def get_trip_data(
 ):
     """Returns raw metric values across individual trips in a period."""
     valid_metrics = {c.name for c in database.Trip.__table__.columns} - {"route", "behaviours"}
-    if metric not in valid_metrics:
+    if metric not in valid_metrics and metric not in BATTERY_TRIP_METRICS:
         raise HTTPException(
             status_code=400, detail=f"Invalid metric specified: {metric}"
         )
@@ -279,6 +330,11 @@ def get_trip_data(
     filters = [database.Trip.start_timestamp >= start_date_filter]
     if vin != "all":
         filters.append(database.Trip.vin == vin)
+
+    if metric in BATTERY_TRIP_METRICS:
+        trips, battery = _match_battery(db, filters)
+        values = [battery.fields(trip.id)[metric] for trip in trips]
+        return {"values": [value for value in values if value is not None]}
 
     query_result = db.query(getattr(database.Trip, metric)).filter(*filters).all()
     values = [item[0] for item in query_result if item[0] is not None]
@@ -302,6 +358,7 @@ def get_heatmap_data(
     area_bounds: Optional[str] = Query(None),
     start_bounds: Optional[str] = Query(None),
     end_bounds: Optional[str] = Query(None),
+    drive_mode: str = Query("all"),
     db: Session = Depends(database.get_db),
 ):
     """Returns GPS route coordinates across filtered trips in a single bulk query."""
@@ -314,6 +371,7 @@ def get_heatmap_data(
             end_date=end_date,
             countries=countries,
             config_mgr=config_manager,
+            drive_mode=drive_mode,
         )
         if area_bounds:
             south, west, north, east = _parse_bbox_param(area_bounds)

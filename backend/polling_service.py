@@ -3,14 +3,18 @@ import datetime
 import json
 import logging
 import time
-from typing import Optional
+from typing import Iterable, Optional
 
 from . import fetcher
 from . import time_utils
 from .cache_manager import vehicle_cache
 from .config import config_manager
+from .vehicle_parser import is_charging
 
 _LOGGER = logging.getLogger(__name__)
+
+DEFAULT_CHARGING_INTERVAL_SECONDS = 900.0
+MIN_CHARGING_INTERVAL_SECONDS = 60.0
 
 
 class PollingService:
@@ -62,7 +66,48 @@ class PollingService:
         return all_vehicles_data
 
     @staticmethod
-    def calculate_next_sleep_seconds() -> float:
+    def _polling_settings() -> dict:
+        return config_manager.settings.get("web_server", {}).get("polling") or {}
+
+    @classmethod
+    def charging_interval_seconds(cls, vehicles: Iterable[dict]) -> Optional[float]:
+        """Seconds between polls while a vehicle charges; None if none does or the option is off."""
+        polling_settings = cls._polling_settings()
+        if polling_settings.get("charging_poll_enabled") is not True:
+            return None
+        if not any(is_charging((v.get("dashboard") or {}).get("charging_status")) for v in vehicles):
+            return None
+        try:
+            interval = float(
+                polling_settings.get("charging_interval_seconds") or DEFAULT_CHARGING_INTERVAL_SECONDS
+            )
+        except (TypeError, ValueError) as e:
+            _LOGGER.warning(f"Invalid charging_interval_seconds, using {DEFAULT_CHARGING_INTERVAL_SECONDS:.0f}: {e}")
+            interval = DEFAULT_CHARGING_INTERVAL_SECONDS
+        return max(MIN_CHARGING_INTERVAL_SECONDS, interval)
+
+    @classmethod
+    def calculate_next_sleep_seconds(cls, vehicles: Iterable[dict] = ()) -> float:
+        """Seconds until the next poll: the schedule, or sooner while one of the cached vehicles charges."""
+        sleep_seconds = cls._scheduled_sleep_seconds()
+        charging_interval = cls.charging_interval_seconds(vehicles)
+        if charging_interval is None or charging_interval >= sleep_seconds:
+            return sleep_seconds
+        _LOGGER.info(f"A vehicle is charging. Next poll in {int(charging_interval)} seconds.")
+        return charging_interval
+
+    async def _charging_candidates(self) -> list:
+        """The cached vehicles, or none if faster polling while charging is off."""
+        if self._polling_settings().get("charging_poll_enabled") is not True:
+            return []
+        try:
+            return await vehicle_cache.get_vehicles()
+        except Exception as e:
+            _LOGGER.error(f"Could not read the charging state of the vehicles: {e}", exc_info=True)
+            return []
+
+    @staticmethod
+    def _scheduled_sleep_seconds() -> float:
         """Computes seconds until the next scheduled poll based on interval or fixed_time mode."""
         web_server_settings = config_manager.settings.get("web_server", {})
         polling_settings = web_server_settings.get("polling", {})
@@ -113,6 +158,8 @@ class PollingService:
 
     async def _run_loop(self, initial_delay: float = 0.0) -> None:
         if initial_delay > 0:
+            charging_interval = self.charging_interval_seconds(await self._charging_candidates())
+            initial_delay = min(initial_delay, charging_interval or initial_delay)
             _LOGGER.info(f"Cache is fresh. Scheduling first fetch in {int(initial_delay)} seconds.")
             woken_early = await self._sleep_interruptible(initial_delay)
             if woken_early:
@@ -129,7 +176,7 @@ class PollingService:
 
             try:
                 while True:
-                    sleep_seconds = self.calculate_next_sleep_seconds()
+                    sleep_seconds = self.calculate_next_sleep_seconds(await self._charging_candidates())
                     woken_early = await self._sleep_interruptible(sleep_seconds)
                     if not woken_early:
                         break
