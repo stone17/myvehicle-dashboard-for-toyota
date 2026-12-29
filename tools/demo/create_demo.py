@@ -15,6 +15,7 @@ import json
 import math
 import os
 import random
+import shlex
 import shutil
 import sys
 from pathlib import Path
@@ -800,6 +801,17 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def start_commands(path, windows: bool = os.name == "nt") -> list:
+    """The command that starts the demo; Windows shells set environment variables in their own ways."""
+    server = "python -m uvicorn backend.main:app"
+    if windows:
+        return [
+            f'Command Prompt:  cd /d "{path}" && set "ALLOW_UNSECURE=true" && {server}',
+            f'PowerShell:      cd "{path}"; $env:ALLOW_UNSECURE="true"; {server}',
+        ]
+    return [f"cd {shlex.quote(str(path))} && ALLOW_UNSECURE=true {server}"]
+
+
 def main() -> None:
     args = parse_args()
     folder = DemoFolder(args.folder)
@@ -809,7 +821,7 @@ def main() -> None:
     count = DemoSeeder(folder, last_day, profiles).seed()
     summary = ", ".join(f"{p.alias} ({p.key.upper()})" for p in profiles)
     print(f"Created {count} trips across {len(profiles)} vehicle(s): {summary}. Start the demo with:")
-    print(f"  cd {folder.path} && ALLOW_UNSECURE=true uvicorn backend.main:app")
+    print("\n".join(f"  {line}" for line in start_commands(folder.path)))
 
 
 if __name__ == "__main__":

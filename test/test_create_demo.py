@@ -1,5 +1,6 @@
 """Tests for the demo generator (tools/demo/create_demo.py)."""
 
+import importlib.util
 import json
 import os
 import sqlite3
@@ -163,3 +164,17 @@ def test_refuses_existing_installation(tmp_path):
     assert result.returncode != 0
     assert "not a demo folder" in result.stderr
     assert database.read_text() == "real trips"
+
+
+def test_start_command_fits_the_shell():
+    spec = importlib.util.spec_from_file_location("create_demo", SCRIPT)
+    create_demo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(create_demo)
+
+    assert create_demo.start_commands("/tmp/my demo", windows=False) == [
+        "cd '/tmp/my demo' && ALLOW_UNSECURE=true python -m uvicorn backend.main:app"
+    ]
+    cmd, powershell = create_demo.start_commands(r"E:\tmp\demo", windows=True)
+    # The quotes keep cmd from adding the space before && to the value.
+    assert r'cd /d "E:\tmp\demo" && set "ALLOW_UNSECURE=true" && python -m uvicorn' in cmd
+    assert '$env:ALLOW_UNSECURE="true"; python -m uvicorn' in powershell

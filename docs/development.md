@@ -39,8 +39,10 @@ python tools/demo/create_demo.py /tmp/demo --phev    # RAV4 Plug-in Hybrid (pure
 python tools/demo/create_demo.py /tmp/demo --bev     # Toyota bZ4X (battery electric)
 python tools/demo/create_demo.py /tmp/demo --all     # All three vehicles in one dashboard
 cd /tmp/demo
-ALLOW_UNSECURE=true uvicorn backend.main:app
+ALLOW_UNSECURE=true python -m uvicorn backend.main:app
 ```
+
+On Windows, the script prints the matching start command for the Command Prompt and PowerShell.
 
 The script only writes to a new or empty folder, or replaces a demo it created earlier, so your own data is safe. The routes in `tools/demo/roads.json` come from [OSRM](https://project-osrm.org/) and are based on data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 
