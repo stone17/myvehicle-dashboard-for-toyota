@@ -11,6 +11,7 @@ from sqlalchemy import case
 from sqlalchemy.orm import Session
 
 from .. import database, time_utils
+from ..battery_analytics import BATTERY_TRIP_METRICS, TripBatteryMatcher
 from ..config import config_manager
 from ..route_events import BehaviourLocator
 from ..units import UnitConverter
@@ -94,6 +95,27 @@ CSV_COLUMN_SPECS: List[Tuple[str, Callable[[Any, str], Any]]] = [
     ("outside_temp_{temp}", lambda t, u: UnitConverter.convert_temperature(t.outside_temp_c, u, round_digits=1)),
 ]
 
+# Battery use is not stored but derived from the readings; the extractors convert the value of a trip.
+BATTERY_CSV_COLUMN_SPECS: List[Tuple[str, str, Callable[[Any, str], Any]]] = [
+    ("battery_used_pct", "battery_used_pct", lambda v, _u: v),
+    ("battery_consumption_pct_100{dist}", "battery_consumption_pct_100km", UnitConverter.convert_soc_rate),
+    ("battery_kwh", "battery_kwh", lambda v, _u: v),
+    ("battery_consumption_{elec}", "battery_consumption_kwh_100km", UnitConverter.convert_electric_consumption),
+]
+
+
+def _sort_by_battery(trips: List[dict], sort_by: str, sort_direction: str, unit_system: str) -> List[dict]:
+    """Sorts by the displayed value, like the stored columns: missing values (and 0 mi/kWh) always come last."""
+
+    def shown(trip: dict) -> Optional[float]:
+        if sort_by == "battery_consumption_kwh_100km" and unit_system.startswith("imperial"):
+            return UnitConverter.kwh100km_to_mi_per_kwh(trip[sort_by]) or None
+        return trip[sort_by]
+
+    known = [trip for trip in trips if shown(trip) is not None]
+    missing = [trip for trip in trips if shown(trip) is None]
+    return sorted(known, key=shown, reverse=sort_direction == "desc") + missing
+
 
 @router.get("/trips")
 def get_trips(
@@ -104,14 +126,17 @@ def get_trips(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     countries: Optional[str] = Query(None),
+    drive_mode: str = Query("all"),
     db: Session = Depends(database.get_db),
 ):
-    """Returns imported trips for a vehicle with sorting, date, and country filtering."""
+    """Returns imported trips for a vehicle with sorting, date, country and drive mode filtering."""
     valid_sort_columns = {c.name for c in database.Trip.__table__.columns} - _HEAVY_JSON_COLUMNS
-    if sort_by not in valid_sort_columns:
+    is_battery_sort = sort_by in BATTERY_TRIP_METRICS
+    if sort_by not in valid_sort_columns and not is_battery_sort:
         raise HTTPException(status_code=400, detail="Invalid sort_by parameter.")
 
-    sort_column_name = _resolve_sort_column(sort_by, unit_system)
+    # Battery values are derived after the query, which only provides the order of equal ones.
+    sort_column_name = "start_timestamp" if is_battery_sort else _resolve_sort_column(sort_by, unit_system)
     if sort_direction not in ("asc", "desc"):
         raise HTTPException(status_code=400, detail="Invalid sort_direction parameter.")
     sort_expressions = _build_sort_expression(sort_column_name, sort_direction)
@@ -124,12 +149,14 @@ def get_trips(
             end_date=end_date,
             countries=countries,
             config_mgr=config_manager,
+            drive_mode=drive_mode,
         )
     except ValueError as e:
         _LOGGER.warning(f"Invalid trip filter query parameter: {e}")
         raise HTTPException(status_code=400, detail=str(e))
 
     trips = query.order_by(*sort_expressions).all()
+    battery = TripBatteryMatcher(config_manager).match(db, trips)
 
     trip_dicts = []
     for trip in trips:
@@ -144,6 +171,7 @@ def get_trips(
         trip_dict["end_timestamp"] = time_utils.convert_utc_to_local_aware(
             trip.end_timestamp, config_manager
         )
+        trip_dict.update(battery.fields(trip.id))
         trip_dicts.append(trip_dict)
 
     if unit_system.startswith("imperial"):
@@ -159,7 +187,7 @@ def get_trips(
             trip["mpg"] = UnitConverter.l100km_to_mpg_us(fuel_l100km)
             trip["mpg_uk"] = UnitConverter.l100km_to_mpg_uk(fuel_l100km)
 
-    return trip_dicts
+    return _sort_by_battery(trip_dicts, sort_by, sort_direction, unit_system) if is_battery_sort else trip_dicts
 
 
 @router.post("/raw_responses/check_trips")
@@ -241,6 +269,7 @@ def export_trips_to_csv(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     countries: Optional[str] = Query(None),
+    drive_mode: str = Query("all"),
     db: Session = Depends(database.get_db),
 ):
     """Exports the filtered list of trips to a semicolon-delimited CSV file."""
@@ -252,12 +281,14 @@ def export_trips_to_csv(
             end_date=end_date,
             countries=countries,
             config_mgr=config_manager,
+            drive_mode=drive_mode,
         )
     except ValueError as e:
         _LOGGER.warning(f"Invalid CSV export filter parameter: {e}")
         raise HTTPException(status_code=400, detail=str(e))
 
     trips = query.order_by(database.Trip.start_timestamp.desc()).all()
+    battery = TripBatteryMatcher(config_manager).match(db, trips)
 
     output = io.StringIO()
     writer = csv.writer(output, delimiter=";")
@@ -271,14 +302,19 @@ def export_trips_to_csv(
             if is_imperial
             else "l_100km"
         ),
+        "elec": "mi_per_kwh" if is_imperial else "kwh_100km",
         "temp": "f" if unit_system == "imperial_us" else "c",
     }
 
-    headers = [tpl.format(**unit_tokens) for tpl, _ in CSV_COLUMN_SPECS]
+    headers = [spec[0].format(**unit_tokens) for spec in (*CSV_COLUMN_SPECS, *BATTERY_CSV_COLUMN_SPECS)]
     writer.writerow(headers)
 
     for trip in trips:
-        writer.writerow([extractor(trip, unit_system) for _, extractor in CSV_COLUMN_SPECS])
+        values = battery.fields(trip.id)
+        writer.writerow(
+            [extractor(trip, unit_system) for _, extractor in CSV_COLUMN_SPECS]
+            + [extractor(values[key], unit_system) for _, key, extractor in BATTERY_CSV_COLUMN_SPECS]
+        )
 
     output.seek(0)
     return StreamingResponse(

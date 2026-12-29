@@ -3,11 +3,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const FEET_PER_METER = 3.28084;
     const RADIUS_OPTIONS_M = [50, 100, 200, 300, 500, 1000];
     const { ANY_PLACE } = window.RouteFilter;
-    // Metrics summarized for the selected route, in display order.
+    const FUEL_METRICS = ['fuel_consumption_l_100km', 'fuel_liters'];
+    // Metrics summarized for the selected route, in display order; those without data are left out.
     const STAT_METRICS = [
-        'fuel_consumption_l_100km', 'fuel_liters', 'duration_min', 'distance_km', 'average_speed_kmh',
+        ...FUEL_METRICS, 'battery_consumption_kwh_100km', 'battery_kwh', 'battery_consumption_pct_100km',
+        'battery_used_pct', 'duration_min', 'distance_km', 'average_speed_kmh',
         'ev_ratio_pct', 'score_global', 'outside_temp_c',
     ];
+    const BATTERY_TRIP_METRICS = ['battery_consumption_kwh_100km', 'battery_consumption_pct_100km'];
     const TRIP_METRICS = [
         'duration_min', 'distance_km', 'average_speed_kmh', 'ev_ratio_pct', 'outside_temp_c',
     ];
@@ -16,6 +19,8 @@ document.addEventListener('DOMContentLoaded', () => {
         tripId: null,
         radius: '100',
         bothDirections: true,
+        driveMode: 'all',
+        keptFuelMetrics: [],
         metric: 'fuel_consumption_l_100km',
         view: 'histogram',
         compare: 'outside_temp_c',
@@ -61,10 +66,12 @@ document.addEventListener('DOMContentLoaded', () => {
             this.controls = {
                 radius: [byId('radius'), 'value'],
                 bothDirections: [byId('both-directions'), 'checked'],
+                driveMode: [byId('drive-mode'), 'value'],
                 metric: [byId('metric'), 'value'],
                 view: [byId('view'), 'value'],
                 compare: [byId('compare'), 'value'],
             };
+            this.metricDefaults = this.createMetricDefaults();
             this.distributionChart = new FactorBreakdownChart(byId('distribution-chart'));
             this.compareChart = new FactorScatterChart(byId('compare-chart'));
             this.routeMap = new window.RouteMap(byId('map'), {
@@ -94,6 +101,10 @@ document.addEventListener('DOMContentLoaded', () => {
             this.detailRequestId = 0;
         }
 
+        createMetricDefaults(kept = []) {
+            return new window.ElectricMetricDefaults({ metric: this.control('metric') }, kept);
+        }
+
         control(key) {
             return this.controls[key][0];
         }
@@ -115,12 +126,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 // An option that no longer exists leaves a select empty.
                 if (prop === 'value' && !el.value) el.value = DEFAULT_STATE[key];
             });
+            this.metricDefaults = this.createMetricDefaults(state.keptFuelMetrics);
         }
 
         saveState() {
-            const state = { timeRange: this.timeRange.getState(), tripId: this.selectedTripId };
+            const state = {
+                timeRange: this.timeRange.getState(),
+                tripId: this.selectedTripId,
+                keptFuelMetrics: [...this.metricDefaults.kept],
+            };
             Object.entries(this.controls).forEach(([key, [el, prop]]) => {
-                state[key] = el[prop];
+                state[key] = this.metricDefaults.selects[key] ? this.metricDefaults.chosenValue(key) : el[prop];
             });
             localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
         }
@@ -128,11 +144,11 @@ document.addEventListener('DOMContentLoaded', () => {
         // --- Controls ----------------------------------------------------------------
 
         bind() {
-            ['radius', 'bothDirections'].forEach((key) => {
+            ['radius', 'bothDirections', 'driveMode'].forEach((key) => {
                 this.control(key).addEventListener('change', () => this.onScopeChange());
             });
             ['metric', 'view', 'compare'].forEach((key) => {
-                this.control(key).addEventListener('change', () => this.onMetricChange());
+                this.control(key).addEventListener('change', () => this.onMetricChange(key));
             });
             [this.el.start, this.el.stop].forEach((select) => {
                 select.addEventListener('change', () => this.onPlaceChange());
@@ -166,7 +182,8 @@ document.addEventListener('DOMContentLoaded', () => {
             this.loadList();
         }
 
-        onMetricChange() {
+        onMetricChange(key) {
+            this.metricDefaults.onUserChoice(key);
             this.saveState();
             if (this.details) this.renderMetric();
         }
@@ -179,6 +196,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 radius_m: this.control('radius').value,
                 both_directions: String(this.control('bothDirections').checked),
             });
+            const driveMode = this.control('driveMode').value;
+            if (driveMode !== 'all') params.set('drive_mode', driveMode);
             const { startDate, endDate } = this.timeRange.getRange();
             if (startDate) params.set('start_date', startDate);
             if (endDate) params.set('end_date', endDate);
@@ -196,6 +215,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (requestId !== this.listRequestId) return;
                 this.list = list;
                 this.details = null;
+                if (list.routes.length > 0) {
+                    this.metricDefaults.apply(this.isElectricList(), this.hasRouteValue('battery_consumption_kwh_100km'));
+                }
                 const dates = list.routes.flatMap((r) => [r.first_trip, r.last_trip]).filter(Boolean).sort();
                 if (dates.length > 0) this.timeRange.setDataBounds(dates[0].slice(0, 10), dates[dates.length - 1].slice(0, 10));
                 this.populatePlaces();
@@ -267,6 +289,16 @@ document.addEventListener('DOMContentLoaded', () => {
             return window.RouteFilter.visibleRoutes(
                 this.list?.routes || [], this.el.start.value, this.el.stop.value, this.control('bothDirections').checked
             );
+        }
+
+        hasRouteValue(field) {
+            return this.list.routes.some((r) => r[field] > 0);
+        }
+
+        /** True when the listed trips burned no fuel but used the battery. */
+        isElectricList() {
+            return !this.hasRouteValue('fuel_consumption_l_100km')
+                && BATTERY_TRIP_METRICS.some((field) => this.hasRouteValue(field));
         }
 
         /** Selects the preferred route if it is listed, otherwise the most driven one. */
@@ -352,6 +384,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 text: (r) => labels.get(r[field]),
                 title: (r) => labels.get(r[field]),
             });
+            const electricKey = this.hasRouteValue('battery_consumption_kwh_100km')
+                ? 'battery_consumption_kwh_100km' : 'battery_consumption_pct_100km';
+            const consumptionKey = this.isElectricList() || this.control('driveMode').value === 'ev_only'
+                ? electricKey : 'fuel_consumption_l_100km';
             this.routeTable.render([
                 placeColumn('start', 'start_place', t('col_start', 'Start')),
                 placeColumn('stop', 'end_place', t('col_stop', 'Stop')),
@@ -363,7 +399,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     text: (r) => (r.trip_count === r.total_count ? String(r.trip_count) : `${r.trip_count} / ${r.total_count}`),
                 },
                 metricColumn('distance_km', 'average_distance_km', defs.distance_km.label),
-                metricColumn('fuel_consumption_l_100km', 'fuel_consumption_l_100km', defs.fuel_consumption_l_100km.label),
+                metricColumn(consumptionKey, consumptionKey, defs[consumptionKey].label),
             ], routes);
         }
 
@@ -386,6 +422,15 @@ document.addEventListener('DOMContentLoaded', () => {
             this.el.legendBack.classList.toggle('hidden', route.reverse_count === 0);
             this.renderMapNote();
             this.renderMetric();
+        }
+
+        /** The metrics worth showing for the selected route: no fuel for electric cars, no battery without readings. */
+        relevantMetrics(keys) {
+            const batteryKeys = STAT_METRICS.filter((key) => key.startsWith('battery_'));
+            return keys.filter((key) => {
+                if (FUEL_METRICS.includes(key)) return !this.isElectricList();
+                return !batteryKeys.includes(key) || this.details.trips.some((trip) => (trip[key] ?? null) !== null);
+            });
         }
 
         /** Everything that depends on the selected metric. */
@@ -437,7 +482,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 ta('typical_range', 'Typical (25–75%)'), t('col_range', 'Min – Max'),
             ]));
             const tbody = document.createElement('tbody');
-            STAT_METRICS.forEach((key) => {
+            this.relevantMetrics(STAT_METRICS).forEach((key) => {
                 const spec = defs[key];
                 const spread = this.engine.computeSpread(this.details.trips, key, defs, flags);
                 if (!spread) return;
@@ -453,7 +498,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 tr.classList.toggle('selected', key === this.control('metric').value);
                 tr.addEventListener('click', () => {
                     this.control('metric').value = key;
-                    this.onMetricChange();
+                    this.onMetricChange('metric');
                 });
                 tbody.appendChild(tr);
             });
@@ -550,7 +595,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     return diff === null ? '—' : `${diff > 0 ? '+' : ''}${formatMetric(diff, metric)}`;
                 },
             });
-            TRIP_METRICS.filter((key) => key !== metric.key).forEach((key) => columns.push(metricColumn(key)));
+            // Percent is only of interest while the battery capacity, and so the energy, is unknown.
+            const battery = this.relevantMetrics(BATTERY_TRIP_METRICS).slice(0, 1);
+            [...battery, ...TRIP_METRICS].filter((key) => key !== metric.key).forEach((key) => columns.push(metricColumn(key)));
             this.tripTable.render(columns, this.details.trips);
         }
 

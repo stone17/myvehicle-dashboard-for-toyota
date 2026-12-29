@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from . import database, time_utils
 from .analytics import AnalyticsService
+from .battery_analytics import BatteryMatches, summarize_usage
 from .config import config_manager
 
 _LOGGER = logging.getLogger(__name__)
@@ -216,7 +217,7 @@ class TripRouteService:
     """Finds repeated routes and returns their trips for comparison."""
 
     ROUTE_COLUMNS = (
-        "id", "start_timestamp", "start_lat", "start_lon", "end_lat", "end_lon",
+        "id", "vin", "start_timestamp", "end_timestamp", "start_lat", "start_lon", "end_lat", "end_lon",
         "start_address", "end_address", "distance_km", "fuel_consumption_l_100km",
     )
 
@@ -266,16 +267,25 @@ class TripRouteService:
 
     def _matching_ids(self, db: Session, vin: str, filters: Dict[str, Any]) -> Optional[Set[int]]:
         """Trip IDs passing the page filters, or None when no filter is set."""
-        if all(value is None or (key == "time_of_day" and value == "all") for key, value in filters.items()):
+        if all(
+            value is None or (key in ("time_of_day", "drive_mode") and value == "all")
+            for key, value in filters.items()
+        ):
             return None
         query = self.analytics.build_filtered_query(db, vin, **filters)
         return {trip_id for (trip_id,) in query.with_entities(database.Trip.id)}
 
-    def _summarize(self, route: TripRoute, matching: Optional[Set[int]]) -> Dict[str, Any]:
+    def _match_battery(self, db: Session, routes: List[TripRoute]) -> BatteryMatches:
+        return self.analytics.battery_matcher.match(db, (trip for route in routes for trip in route.trips))
+
+    def _summarize(
+        self, route: TripRoute, matching: Optional[Set[int]], battery: BatteryMatches
+    ) -> Dict[str, Any]:
         trips = [t for t in route.trips if matching is None or t.id in matching]
         distances = [t.distance_km for t in trips if t.distance_km is not None]
         fueled = [t for t in trips if t.distance_km and t.fuel_consumption_l_100km is not None]
         fueled_km = sum(t.distance_km for t in fueled)
+        usage = summarize_usage({"distance_km": t.distance_km, **battery.fields(t.id)} for t in trips)
         starts = [t.start_timestamp for t in trips if t.start_timestamp]
         return {
             "trip_id": route.trip_id,
@@ -290,6 +300,8 @@ class TripRouteService:
                 if fueled_km > 0
                 else None
             ),
+            "battery_consumption_kwh_100km": usage["battery_consumption_kwh_100km"],
+            "battery_consumption_pct_100km": usage["battery_consumption_pct_100km"],
             "first_trip": time_utils.to_local_iso(min(starts), self.config_mgr) if starts else None,
             "last_trip": time_utils.to_local_iso(max(starts), self.config_mgr) if starts else None,
         }
@@ -315,7 +327,8 @@ class TripRouteService:
         matching = self._matching_ids(db, vin, filters)
         index = self._build_index(db, vin, radius_m, both_directions)
         repeated = [r for r in index.routes if len(r.trips) >= MIN_ROUTE_TRIPS]
-        summaries = [s for s in (self._summarize(r, matching) for r in repeated) if s["trip_count"] > 0]
+        battery = self._match_battery(db, repeated)
+        summaries = [s for s in (self._summarize(r, matching, battery) for r in repeated) if s["trip_count"] > 0]
         summaries.sort(key=lambda s: (s["trip_count"], s["total_count"], s["last_trip"] or ""), reverse=True)
 
         selected = index.route_of(selected_trip_id)
@@ -348,13 +361,14 @@ class TripRouteService:
         if route is None:
             return None
         trip_ids = self._trip_ids(route, matching)
+        battery = self._match_battery(db, [route])
         records = self.analytics.extract_records(
-            self.analytics.build_filtered_query(db, vin).filter(database.Trip.id.in_(trip_ids))
+            self.analytics.build_filtered_query(db, vin).filter(database.Trip.id.in_(trip_ids)), battery
         )
         for record in records:
             record["reversed"] = record["id"] in route.reversed_ids
         return {
-            "route": self._summarize(route, matching),
+            "route": self._summarize(route, matching, battery),
             "start": index.place(route.start_place),
             "end": index.place(route.end_place),
             "trips": records,

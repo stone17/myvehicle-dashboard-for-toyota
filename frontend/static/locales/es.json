@@ -71,7 +71,11 @@
             "average_speed_kmh": "Velocidad Media",
             "max_speed_kmh": "Velocidad Máxima",
             "duration_seconds": "Duración del Viaje",
-            "none": "Ninguno"
+            "none": "Ninguno",
+            "battery_consumption_kwh_100km": "Consumo Eléctrico",
+            "battery_consumption_pct_100km": "Descarga de Batería",
+            "battery_level": "Nivel de Batería",
+            "battery_range": "Autonomía EV"
         },
         "status": {
             "locked": "Bloqueado",
@@ -365,7 +369,10 @@
         "security_user_added": "Cuenta añadida.",
         "remote_control_locked_title": "Control remoto bloqueado",
         "remote_control_locked_unsecure": "El control remoto del vehículo está bloqueado porque el panel funciona sin inicio de sesión (ALLOW_UNSECURE=true). Establezca ALLOW_UNSECURE=false en su archivo compose, reinicie el contenedor e inicie sesión con una cuenta de acceso completo para activar los comandos remotos.",
-        "remote_control_locked_unsecure_addon": "El control remoto del vehículo está bloqueado porque el panel funciona sin inicio de sesión. Active «Exigir inicio de sesión» en la pestaña Configuración de la aplicación en Home Assistant, reinicie la aplicación e inicie sesión con una cuenta de acceso completo para activar los comandos remotos."
+        "remote_control_locked_unsecure_addon": "El control remoto del vehículo está bloqueado porque el panel funciona sin inicio de sesión. Active «Exigir inicio de sesión» en la pestaña Configuración de la aplicación en Home Assistant, reinicie la aplicación e inicie sesión con una cuenta de acceso completo para activar los comandos remotos.",
+        "charging_poll": "Consultar con más frecuencia durante la carga",
+        "charging_interval": "Intervalo durante la carga (segundos)",
+        "charging_poll_desc": "Empieza cuando una actualización normal detecta que el vehículo se está cargando y termina al acabar la carga."
     },
     "trips": {
         "title": "Historial de Viajes",
@@ -428,7 +435,9 @@
             "hdc_pwr_dur": "Dur. HDC Pwr",
             "hdc_chg_dist": "Dist. Carga HDC",
             "hdc_chg_dur": "Dur. Carga HDC",
-            "outside_temp": "Temp. exterior"
+            "outside_temp": "Temp. exterior",
+            "battery_used": "Batería %",
+            "electric_cons": "Cons. Eléctrico"
         },
         "backfill": "Completar Historial de Viajes",
         "fetch_week": "Obtener Última Semana",
@@ -467,7 +476,9 @@
             "end_address": "Dirección Final",
             "duration": "Duración",
             "max_speed": "Velocidad Máxima",
-            "outside_temp": "Temp. exterior"
+            "outside_temp": "Temp. exterior",
+            "battery_used": "Batería Usada",
+            "electric_cons": "Cons. Eléctrico"
         },
         "start_time": "Hora de Inicio",
         "end_time": "Hora de Fin",
@@ -486,7 +497,8 @@
             "none_on_trip": "Ninguno en este viaje",
             "unavailable": "No disponible para este viaje",
             "position_estimated": "Posición aproximada"
-        }
+        },
+        "filter_by_drive_mode": "Filtrar por Modo de Conducción"
     },
     "logs": {
         "title": "Registros de la Aplicación",
@@ -626,7 +638,15 @@
             "score_acceleration": "Puntuación de aceleración",
             "score_braking": "Puntuación de frenado",
             "score_constant_speed": "Puntuación de velocidad constante",
-            "outside_temp_c": "Temperatura exterior"
+            "outside_temp_c": "Temperatura exterior",
+            "battery_consumption_kwh_100km": "Consumo eléctrico",
+            "battery_kwh": "Electricidad usada",
+            "battery_consumption_pct_100km": "Descarga de batería",
+            "battery_used_pct": "Batería usada",
+            "eco_ratio_pct": "Proporción zona Eco",
+            "power_ratio_pct": "Proporción zona Power",
+            "charge_ratio_pct": "Proporción regeneración / carga",
+            "overspeed_ratio_pct": "Proporción exceso de velocidad"
         },
         "correlations_title": "Correlaciones de parámetros",
         "correlations_parameter": "Parámetro:",
@@ -712,7 +732,47 @@
         "service_save_failed": "No se pudo guardar el plan de revisión",
         "service_invalid_number": "Introduzca un número positivo.",
         "service_auto": "auto",
-        "service_anchor_no_history": "Ningún registro {categories} en el historial: se asume una revisión cada {distance}"
+        "service_anchor_no_history": "Ningún registro {categories} en el historial: se asume una revisión cada {distance}",
+        "drive_mode": "Modo de conducción:",
+        "drive_all": "Todos los viajes",
+        "drive_ev_only": "Sin combustible (EV)",
+        "drive_fuel_only": "Con combustible",
+        "kpi_electric": "Eléctrico",
+        "kpi_electricity_used": "Electricidad usada",
+        "kpi_battery_used": "Batería usada",
+        "kpi_fuel_short": "Comb.",
+        "kpi_electricity_short": "Elec.",
+        "kpi_ev_trips": "{count} viajes 100 % eléctricos",
+        "kpi_charges": "{count} cargas",
+        "kpi_full_range": "{distance} por carga completa",
+        "battery_title": "Nivel de batería y autonomía",
+        "battery_level": "Nivel de batería",
+        "battery_charging": "Cargando",
+        "battery_show_range": "Autonomía eléctrica",
+        "battery_hint": "Nivel en cada actualización de datos; los filtros de viajes no se aplican.",
+        "battery_no_readings": "No se registró ningún nivel de batería en este periodo.",
+        "charging_title": "Carga y batería",
+        "battery_configure": "Definir la capacidad de la batería",
+        "battery_no_sessions": "No se registró ninguna carga en este periodo.",
+        "battery_form_hint": "La capacidad convierte el porcentaje de batería en kWh. Déjelo vacío para mostrar solo el porcentaje.",
+        "battery_capacity": "Capacidad de la batería",
+        "battery_sessions": "Sesiones de carga",
+        "battery_added": "Carga añadida",
+        "battery_avg_levels": "Media al enchufar → desenchufar",
+        "battery_full_range": "Autonomía por carga completa",
+        "battery_capacity_hint": "Defina la capacidad de la batería con ⚙ para ver también la energía en kWh.",
+        "battery_capacity_hint_all": "Seleccione un solo vehículo para definir la capacidad de su batería y ver la energía en kWh.",
+        "battery_status_completed": "Completada",
+        "battery_status_charging": "Cargando",
+        "battery_status_unplugged": "Desenchufado",
+        "battery_col_start": "Inicio",
+        "battery_col_vehicle": "Vehículo",
+        "battery_col_level": "Nivel",
+        "battery_col_added": "Añadido",
+        "battery_col_duration": "Duración",
+        "battery_saved": "Capacidad de la batería guardada.",
+        "battery_save_failed": "No se pudo guardar la capacidad de la batería",
+        "battery_invalid_capacity": "Introduzca una capacidad entre 0 y 300 kWh."
     },
     "routes": {
         "title": "Comparar viajes",

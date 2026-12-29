@@ -24,7 +24,7 @@ _LOGGER = logging.getLogger(__name__)
 router = APIRouter(prefix="/api", tags=["system"])
 
 # Configuration keys a view-only account may read (display preferences only, no integrations or secrets).
-VIEWER_CONFIG_KEYS = ("unit_system", "timezone", "dashboard_sensors", "service_reminder")
+VIEWER_CONFIG_KEYS = ("unit_system", "timezone", "dashboard_sensors", "service_reminder", "battery")
 
 
 class MqttTestRequest(BaseModel):

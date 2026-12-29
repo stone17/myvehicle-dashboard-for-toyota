@@ -1,7 +1,15 @@
 (function () {
+    // Consumption averages over several days: total used per total distance (daily_summary fields).
+    const CONSUMPTION_TOTALS = {
+        fuel_consumption_l_100km: { used: 'fuel_total_l', distance: 'distance_km', noDistance: 0 },
+        battery_consumption_kwh_100km: { used: 'battery_kwh', distance: 'battery_kwh_distance_km', noDistance: null },
+        battery_consumption_pct_100km: { used: 'battery_used_pct', distance: 'battery_matched_distance_km', noDistance: null },
+    };
+
     class DashboardCharts {
         constructor() {
             this.vehicleCharts = {};
+            this.chartRequestIds = {};
             this.bindThemeUpdates();
         }
 
@@ -99,6 +107,33 @@
                     color: '#777',
                     isDuration: true
                 },
+                battery_consumption_kwh_100km: {
+                    label: t('dashboard.metrics.battery_consumption_kwh_100km', 'Electric Consumption'),
+                    unit: { metric: 'kWh/100km', imperial: 'mi/kWh' },
+                    color: '#0d9488',
+                    spanGaps: true,
+                    convert: (val) => uf.kwh100kmToMiPerKwh(val) || null
+                },
+                battery_consumption_pct_100km: {
+                    label: t('dashboard.metrics.battery_consumption_pct_100km', 'Battery Drain'),
+                    unit: { metric: '%/100km', imperial: '%/100mi' },
+                    color: '#059669',
+                    spanGaps: true,
+                    convert: (val) => val / kmToMi
+                },
+                battery_level: {
+                    label: t('dashboard.metrics.battery_level', 'Battery Level'),
+                    unit: { metric: '%', imperial: '%' },
+                    color: '#2563eb',
+                    spanGaps: true
+                },
+                battery_range: {
+                    label: t('dashboard.metrics.battery_range', 'EV Range'),
+                    unit: { metric: 'km', imperial: 'mi' },
+                    color: '#7c3aed',
+                    spanGaps: true,
+                    convert: (val) => val * kmToMi
+                },
                 none: {
                     label: t('dashboard.metrics.none', 'None'),
                     unit: { metric: '', imperial: '' },
@@ -134,20 +169,21 @@
             return `${contextString} Avg. ${config.label}: <strong>${avg.toFixed(1)} ${unit}</strong> (Median: <strong>${median.toFixed(1)} ${unit}</strong>)`;
         }
 
-        calculateWeightedRollingAverage(dailyData, windowSize = 7) {
+        calculateWeightedRollingAverage(dailyData, windowSize = 7, metric = 'fuel_consumption_l_100km') {
+            const totals = CONSUMPTION_TOTALS[metric];
             const rollingAverages = [];
             for (let i = 0; i < dailyData.length; i++) {
                 if (i < windowSize - 1) {
                     rollingAverages.push(null);
                 } else {
-                    let totalFuel = 0;
+                    let totalUsed = 0;
                     let totalDistance = 0;
                     for (let j = 0; j < windowSize; j++) {
                         const dataPoint = dailyData[i - j];
-                        totalFuel += dataPoint.fuel_total_l || 0;
-                        totalDistance += dataPoint.distance_km || 0;
+                        totalUsed += dataPoint[totals.used] || 0;
+                        totalDistance += dataPoint[totals.distance] || 0;
                     }
-                    const average = totalDistance > 0 ? (totalFuel / totalDistance) * 100 : 0;
+                    const average = totalDistance > 0 ? (totalUsed / totalDistance) * 100 : totals.noDistance;
                     rollingAverages.push(average);
                 }
             }
@@ -176,6 +212,7 @@
         }
 
         async renderHistoryChart(vin, canvas, metric1, metric2, period, isHistogram, isRollingAvgLeft, isRollingAvgRight) {
+            const requestId = (this.chartRequestIds[vin] = (this.chartRequestIds[vin] || 0) + 1);
             if (this.vehicleCharts[vin]) {
                 this.vehicleCharts[vin].destroy();
                 delete this.vehicleCharts[vin];
@@ -187,6 +224,7 @@
 
                 try {
                     const countData = await window.apiClient.getJson(`api/vehicles/${vin}/trip_count?period=${period}`);
+                    if (requestId !== this.chartRequestIds[vin]) return;
                     const tripCountEl = canvas.closest('.charts-panel').querySelector('.trip-count');
                     if (tripCountEl) tripCountEl.textContent = `(${countData.trip_count} trips)`;
                 } catch (error) {
@@ -197,6 +235,7 @@
 
                 if (isHistogram) {
                     const tripData = await window.apiClient.getJson(`api/vehicles/${vin}/trip_data?period=${period}&metric=${metric1}`);
+                    if (requestId !== this.chartRequestIds[vin]) return;
                     summaryContainer.innerHTML = this.calculateSummary(tripData.values, metric1, isImperial, metricConfig, 'trip') || '';
                     this.renderHistogramPlot(canvas, tripData.values, metric1, isImperial, metricConfig, vin, summaryContainer);
                 } else {
@@ -210,6 +249,7 @@
                     }
 
                     const dailyData = await window.apiClient.getJson(`api/vehicles/${vin}/daily_summary?period=${adjustedPeriod}`);
+                    if (requestId !== this.chartRequestIds[vin]) return;
                     this.renderLineChart(canvas, dailyData, metric1, metric2, isImperial, metricConfig, vin, isRollingAvgLeft, isRollingAvgRight, period);
 
                     const summary1 = this.calculateSummary(dailyData.map((d) => d[metric1]), metric1, isImperial, metricConfig, 'day');
@@ -217,6 +257,7 @@
                     summaryContainer.innerHTML = [summary1, summary2].filter(Boolean).join('<br>');
                 }
             } catch (error) {
+                if (requestId !== this.chartRequestIds[vin]) return;
                 console.error(`[renderHistoryChart] CRITICAL ERROR for VIN ${vin}:`, error);
                 const summaryContainer = canvas.closest('.charts-panel').querySelector('.chart-summary');
                 if (summaryContainer) {
@@ -259,8 +300,8 @@
                 let data;
 
                 if (isRollingAvgY) {
-                    if (metric === 'fuel_consumption_l_100km') {
-                        data = this.calculateWeightedRollingAverage(dailyData);
+                    if (CONSUMPTION_TOTALS[metric]) {
+                        data = this.calculateWeightedRollingAverage(dailyData, 7, metric);
                     } else {
                         data = this.calculateSimpleRollingAverage(dailyData.map((d) => d[metric]));
                     }
@@ -282,7 +323,8 @@
                     tension: 0.1,
                     fill: !isRollingAvgY,
                     borderDash: isRollingAvgY ? [5, 5] : [],
-                    pointRadius: isRollingAvgY ? 0 : 2
+                    pointRadius: isRollingAvgY ? 0 : 2,
+                    spanGaps: Boolean(config.spanGaps)
                 };
             };
 

@@ -10,6 +10,9 @@ web_server:
     mode: interval
     interval_seconds: 3600
     fixed_time: 07:00
+    # Poll more often while a car is charging, in both modes.
+    charging_poll_enabled: false
+    charging_interval_seconds: 900
 log_history_size: 200
 save_raw_responses: false
 raw_responses_retention: always
@@ -112,6 +115,9 @@ update_check:
 database:
   # Before an import, the current database is saved as a copy; the oldest ones are deleted (1 to 10).
   copies_to_keep: 3
+battery:
+  # Optional per-VIN battery capacity in kWh (e.g. vehicles: { "VIN": { capacity_kwh: 18.1 } }).
+  vehicles: {}
 service_reminder:
   interval_km: 15000
   interval_months: 12

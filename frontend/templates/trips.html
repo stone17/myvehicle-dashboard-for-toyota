@@ -47,6 +47,12 @@
                     <div class="form-group">
                         <h4 data-i18n="trips.filter_by_country">Filter by Country</h4>
                         <select id="country-select" multiple></select>
+                        <h4 data-i18n="trips.filter_by_drive_mode">Filter by Drive Mode</h4>
+                        <select id="trips-drive-mode">
+                            <option value="all" selected data-i18n="analytics.drive_all">All Trips</option>
+                            <option value="ev_only" data-i18n="analytics.drive_ev_only">Without Fuel (EV)</option>
+                            <option value="fuel_only" data-i18n="analytics.drive_fuel_only">With Fuel</option>
+                        </select>
                     </div>
                 </div>
 
@@ -78,6 +84,8 @@
                         <hr class="column-selector-divider">
                         <label><input type="checkbox" data-column="ev-dist"> <span data-i18n="trips.cols.ev_dist">EV Dist.</span></label>
                         <label><input type="checkbox" data-column="ev-dur"> <span data-i18n="trips.cols.ev_dur">EV Dur.</span></label>
+                        <label><input type="checkbox" data-column="battery-used"> <span data-i18n="trips.cols.battery_used">Battery %</span></label>
+                        <label><input type="checkbox" data-column="electric-cons"> <span data-i18n="trips.cols.electric_cons">Electric Cons.</span></label>
                         <label><input type="checkbox" data-column="hdc-eco-dist"> <span data-i18n="trips.cols.hdc_eco_dist">Eco Dist.</span></label>
                         <label><input type="checkbox" data-column="hdc-eco-dur"> <span data-i18n="trips.cols.hdc_eco_dur">Eco Dur.</span></label>
                         <label><input type="checkbox" data-column="hdc-pwr-dist"> <span data-i18n="trips.cols.hdc_pwr_dist">Power Dist.</span></label>
@@ -144,6 +152,8 @@
                             <th class="sortable" data-column="score-const" data-sort="score_constant_speed"><span data-i18n="trips.headers.score_const">Score (Const.)</span><span class="sort-indicator"></span></th>
                             <th class="sortable" data-column="ev-dist" data-sort="ev_distance_km"><span data-i18n="trips.headers.ev_dist">EV Dist.</span><span class="sort-indicator"></span><br><span class="unit" data-unit-type="distance">km</span></th>
                             <th class="sortable" data-column="ev-dur" data-sort="ev_duration_seconds"><span data-i18n="trips.headers.ev_dur">EV Dur.</span><span class="sort-indicator"></span></th>
+                            <th class="sortable" data-column="battery-used" data-sort="battery_used_pct"><span data-i18n="trips.headers.battery_used">Battery Used</span><span class="sort-indicator"></span><br><span class="unit">%</span></th>
+                            <th class="sortable" data-column="electric-cons" data-sort="battery_consumption_kwh_100km"><span data-i18n="trips.headers.electric_cons">Electric Cons.</span><span class="sort-indicator"></span><br><span class="unit" data-unit-type="electric-consumption">kWh/100km</span></th>
                             <th class="sortable" data-column="hdc-eco-dist" data-sort="hdc_eco_distance_km"><span data-i18n="trips.headers.hdc_eco_dist">Eco Dist.</span><span class="sort-indicator"></span><br><span class="unit" data-unit-type="distance">km</span></th>
                             <th class="sortable" data-column="hdc-eco-dur" data-sort="hdc_eco_duration_seconds"><span data-i18n="trips.headers.hdc_eco_dur">Eco Dur.</span><span class="sort-indicator"></span></th>
                             <th class="sortable" data-column="hdc-pwr-dist" data-sort="hdc_power_distance_km"><span data-i18n="trips.headers.hdc_pwr_dist">Power Dist.</span><span class="sort-indicator"></span><br><span class="unit" data-unit-type="distance">km</span></th>

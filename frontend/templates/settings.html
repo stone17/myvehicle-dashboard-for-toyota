@@ -314,6 +314,14 @@
                         <input type="time" id="fixed-time" name="fixed_time">
                     </div>
                 </div>
+                <div class="form-group">
+                    <label><input type="checkbox" id="charging-poll-enabled" name="charging_poll_enabled"> <span data-i18n="settings.charging_poll">Poll more often while charging</span></label>
+                    <div id="charging-poll-settings" class="hidden">
+                        <label for="charging-interval" data-i18n="settings.charging_interval">Interval while charging (seconds)</label>
+                        <input type="number" id="charging-interval" name="charging_interval_seconds" min="60" step="60" value="900">
+                        <p data-i18n="settings.charging_poll_desc">Starts after a regular update has found the vehicle charging and ends when charging stops.</p>
+                    </div>
+                </div>
                 <button type="submit" data-i18n="settings.save_polling">Save Polling Settings</button>
                 <p id="polling-status-message" class="status-message"></p>
             </form>

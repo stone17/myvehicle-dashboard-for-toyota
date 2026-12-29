@@ -71,7 +71,11 @@
             "average_speed_kmh": "Gemiddelde snelheid",
             "max_speed_kmh": "Max snelheid",
             "duration_seconds": "Rit duur",
-            "none": "Niet"
+            "none": "Niet",
+            "battery_consumption_kwh_100km": "Elektriciteitsverbruik",
+            "battery_consumption_pct_100km": "Accuverbruik",
+            "battery_level": "Accuniveau",
+            "battery_range": "EV-actieradius"
         },
         "status": {
             "locked": "Vergrendeld",
@@ -365,7 +369,10 @@
         "security_user_added": "Account toegevoegd.",
         "remote_control_locked_title": "Bediening op afstand geweigerd",
         "remote_control_locked_unsecure": "Bediening van het voertuig op afstand is geweigerd omdat het dashboard zonder aanmelding draait (ALLOW_UNSECURE=true). Stel ALLOW_UNSECURE=false in je compose-bestand in, herstart de container en meld je aan met een account met volledige toegang om opdrachten op afstand in te schakelen.",
-        "remote_control_locked_unsecure_addon": "Bediening van het voertuig op afstand is geweigerd omdat het dashboard zonder aanmelding draait. Zet ‘Aanmelden verplicht’ aan op het tabblad Configuratie van de app in Home Assistant, herstart de app en meld je aan met een account met volledige toegang om opdrachten op afstand in te schakelen."
+        "remote_control_locked_unsecure_addon": "Bediening van het voertuig op afstand is geweigerd omdat het dashboard zonder aanmelding draait. Zet ‘Aanmelden verplicht’ aan op het tabblad Configuratie van de app in Home Assistant, herstart de app en meld je aan met een account met volledige toegang om opdrachten op afstand in te schakelen.",
+        "charging_poll": "Vaker opvragen tijdens het laden",
+        "charging_interval": "Interval tijdens het laden (seconden)",
+        "charging_poll_desc": "Begint zodra een normale update ziet dat het voertuig laadt en stopt wanneer het laden eindigt."
     },
     "trips": {
         "title": "Ritten historie",
@@ -428,7 +435,9 @@
             "hdc_pwr_dur": "HDC Pwr Duur",
             "hdc_chg_dist": "HDC Chg Afst.",
             "hdc_chg_dur": "HDC Chg Duur",
-            "outside_temp": "Buitentemp."
+            "outside_temp": "Buitentemp.",
+            "battery_used": "Accu %",
+            "electric_cons": "Elek. verbruik"
         },
         "backfill": "Ritten historie aanvullen",
         "fetch_week": "Haal de laatste week",
@@ -467,7 +476,9 @@
             "end_address": "Naar adres",
             "duration": "Reistijd",
             "max_speed": "Max snelheid",
-            "outside_temp": "Buitentemp."
+            "outside_temp": "Buitentemp.",
+            "battery_used": "Accu verbruikt",
+            "electric_cons": "Elek. verbruik"
         },
         "start_time": "Begin tijd",
         "end_time": "Eind tijd",
@@ -486,7 +497,8 @@
             "none_on_trip": "Geen tijdens deze rit",
             "unavailable": "Niet beschikbaar voor deze rit",
             "position_estimated": "Geschatte positie"
-        }
+        },
+        "filter_by_drive_mode": "Filter op rijmodus"
     },
     "logs": {
         "title": "Applicatie logboek",
@@ -626,7 +638,15 @@
             "score_acceleration": "Score acceleratie",
             "score_braking": "Score remmen",
             "score_constant_speed": "Score constante snelheid",
-            "outside_temp_c": "Buitentemperatuur"
+            "outside_temp_c": "Buitentemperatuur",
+            "battery_consumption_kwh_100km": "Elektriciteitsverbruik",
+            "battery_kwh": "Verbruikte elektriciteit",
+            "battery_consumption_pct_100km": "Accuverbruik",
+            "battery_used_pct": "Verbruikte accu",
+            "eco_ratio_pct": "Aandeel Eco-zone",
+            "power_ratio_pct": "Aandeel Power-zone",
+            "charge_ratio_pct": "Aandeel regeneratie / laden",
+            "overspeed_ratio_pct": "Aandeel te snel"
         },
         "correlations_title": "Parametercorrelaties",
         "correlations_parameter": "Parameter:",
@@ -712,7 +732,47 @@
         "service_save_failed": "Onderhoudsplan kon niet worden opgeslagen",
         "service_invalid_number": "Voer een positief getal in.",
         "service_auto": "auto",
-        "service_anchor_no_history": "Geen {categories}-record in de onderhoudshistorie: onderhoud aangenomen elke {distance}"
+        "service_anchor_no_history": "Geen {categories}-record in de onderhoudshistorie: onderhoud aangenomen elke {distance}",
+        "drive_mode": "Rijmodus:",
+        "drive_all": "Alle ritten",
+        "drive_ev_only": "Zonder brandstof (EV)",
+        "drive_fuel_only": "Met brandstof",
+        "kpi_electric": "Elektrisch",
+        "kpi_electricity_used": "Elektriciteit verbruikt",
+        "kpi_battery_used": "Accu verbruikt",
+        "kpi_fuel_short": "Brandst.",
+        "kpi_electricity_short": "Elek.",
+        "kpi_ev_trips": "{count} volledig elektrische ritten",
+        "kpi_charges": "{count} laadbeurten",
+        "kpi_full_range": "{distance} per volle lading",
+        "battery_title": "Accuniveau & actieradius",
+        "battery_level": "Accuniveau",
+        "battery_charging": "Opladen",
+        "battery_show_range": "Elektrische actieradius",
+        "battery_hint": "Niveau bij elke gegevensupdate; ritfilters gelden hier niet.",
+        "battery_no_readings": "Geen accuniveau geregistreerd in deze periode.",
+        "charging_title": "Laden & accu",
+        "battery_configure": "Accucapaciteit instellen",
+        "battery_no_sessions": "Geen laadbeurten geregistreerd in deze periode.",
+        "battery_form_hint": "Met de capaciteit wordt het accupercentage omgerekend naar kWh. Laat leeg om alleen procenten te tonen.",
+        "battery_capacity": "Accucapaciteit",
+        "battery_sessions": "Laadsessies",
+        "battery_added": "Bijgeladen",
+        "battery_avg_levels": "Gem. inpluggen → uitpluggen",
+        "battery_full_range": "Actieradius per volle lading",
+        "battery_capacity_hint": "Stel de accucapaciteit in met ⚙ om ook de energie in kWh te zien.",
+        "battery_capacity_hint_all": "Selecteer één voertuig om de accucapaciteit in te stellen en de energie in kWh te zien.",
+        "battery_status_completed": "Voltooid",
+        "battery_status_charging": "Bezig met laden",
+        "battery_status_unplugged": "Losgekoppeld",
+        "battery_col_start": "Start",
+        "battery_col_vehicle": "Voertuig",
+        "battery_col_level": "Niveau",
+        "battery_col_added": "Geladen",
+        "battery_col_duration": "Duur",
+        "battery_saved": "Accucapaciteit opgeslagen.",
+        "battery_save_failed": "Accucapaciteit kon niet worden opgeslagen",
+        "battery_invalid_capacity": "Voer een capaciteit tussen 0 en 300 kWh in."
     },
     "routes": {
         "title": "Ritten vergelijken",

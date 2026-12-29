@@ -138,6 +138,11 @@
             if (chargeStatus && typeof chargeStatus === 'string') {
                 chargeStatus = chargeStatus.replace(/([A-Z])/g, ' $1').trim();
                 chargeStatus = chargeStatus.charAt(0).toUpperCase() + chargeStatus.slice(1);
+                // The vehicle only reports the remaining time while it is charging.
+                const minutesLeft = dashboard.charge_minutes_remaining;
+                if (typeof minutesLeft === 'number' && minutesLeft > 0) {
+                    chargeStatus += ` (${window.unitFormatter.formatMinutes(minutesLeft)})`;
+                }
             }
             setVal('.charging_status', chargeStatus);
             setVal('.vin-value', vehicleToRender.vin);
